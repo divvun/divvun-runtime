@@ -6,3 +6,7 @@ docs/site
 .x
 playground/src-tauri/gen/apple/build.xcconfig
 lol_ts/
+
+# The npm package build output (js/build.mjs)
+js/runtime/pkg/
+js/runtime/dist/

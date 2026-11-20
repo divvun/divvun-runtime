@@ -12,14 +12,11 @@
 //! tell these cases apart.
 //!
 //! On wasm, threads are pooled and reused: a thread that finishes its work
-//! waits for more. On the web, a thread cannot start until the glue's URL is
-//! known (see [`set_glue_url`]), and a Web Worker does not start while the
-//! thread that asked for it is blocked. The runtime blocks while it waits for
-//! a thread, so start the threads it will need with [`start`], and await
-//! that, before running a pipeline. Each command that keeps a thread
+//! waits for more. Each command that keeps a thread
 //! ([`Worker`](crate::util::worker::Worker)) holds one for as long as it
-//! lives, and every blocking task holds one while it runs. The page's main
-//! thread may not block at all, so drive the runtime from a worker.
+//! lives, and every blocking task holds one while it runs. On the web, no
+//! thread starts before [`start_host`] names the thread that creates them,
+//! which must never block.
 
 #[cfg(all(threads, target_family = "wasm"))]
 mod pool;
@@ -29,7 +26,9 @@ mod web;
 #[cfg(all(threads, target_family = "wasm"))]
 pub use pool::start;
 #[cfg(web_threads)]
-pub use web::set_glue_url;
+pub(crate) use web::sleep as sleep_on_host;
+#[cfg(web_threads)]
+pub use web::start_host;
 
 /// A blocking task that ended without an answer: it panicked, or no thread
 /// could be started to run it.
@@ -46,7 +45,7 @@ impl std::error::Error for BlockingTaskFailed {}
 
 /// Start a thread named `name` running `f`. Nothing waits for it to end.
 #[cfg(not(target_family = "wasm"))]
-pub(crate) fn spawn<F>(name: &str, f: F) -> std::io::Result<()>
+pub fn spawn<F>(name: &str, f: F) -> std::io::Result<()>
 where
     F: FnOnce() + Send + 'static,
 {
@@ -59,7 +58,7 @@ where
 /// Run `f` on a pooled thread, starting one if none is idle. Nothing waits
 /// for it to end. Pooled threads are shared, so `name` names none of them.
 #[cfg(all(threads, target_family = "wasm"))]
-pub(crate) fn spawn<F>(_name: &str, f: F) -> std::io::Result<()>
+pub fn spawn<F>(_name: &str, f: F) -> std::io::Result<()>
 where
     F: FnOnce() + Send + 'static,
 {

@@ -1,13 +1,17 @@
 use std::any::Any;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::HashMap, fmt::Display, sync::Arc};
 
-use crate::modules::{CommandRunner, PipelineEvent, PipelineValueRx, PipelineValueTx, Tap, TapFn};
+use crate::modules::{
+    CommandRunner, Envelope, InputId, PipelineEvent, PipelineValueRx, PipelineValueTx, Tap, TapFn,
+};
 use futures_util::Stream;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -407,17 +411,16 @@ pub enum Error {
 
 pub struct PipelineHandle {
     handles: Vec<JoinHandle<Result<(), crate::modules::Error>>>,
-    input: Arc<Mutex<PipelineValueTx>>,
+    input: PipelineValueTx,
     output: PipelineValueRx,
+    next_input: AtomicU64,
+    /// The inputs whose streams have not ended, for `cancel`.
+    in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
 }
 
 impl Drop for PipelineHandle {
     fn drop(&mut self) {
-        let _ = self
-            .input
-            .try_lock()
-            .map(|x| x.send(PipelineEvent::Close))
-            .unwrap();
+        let _ = self.input.send(Envelope::close());
         for handle in self.handles.iter() {
             handle.abort();
         }
@@ -428,74 +431,128 @@ impl Drop for PipelineHandle {
 type PipelineStream =
     Pin<Box<dyn Stream<Item = Result<PipelineValue, crate::modules::Error>> + Send + 'static>>;
 
-impl PipelineHandle {
-    pub async fn forward(&mut self, input: PipelineValue) -> PipelineStream {
-        let input_lock = Arc::clone(&self.input);
-        let mut rx = self.output.resubscribe();
+/// An input whose stream has not ended. Dropped before it ends, which is
+/// how a caller that stops reading gives the input up, it cancels the input.
+struct InFlight {
+    id: InputId,
+    input: PipelineValueTx,
+    in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
+    ended: bool,
+}
 
-        let output = Box::pin(async_stream::stream! {
-            tracing::debug!("pipeline: acquiring input lock");
-            let guard = input_lock.lock().await;
-            tracing::debug!("pipeline: sending input");
-            match guard.send(PipelineEvent::Value(input)) {
-                Ok(_) => (),
-                Err(e) => {
-                    tracing::error!("pipeline: failed to send input: {e}");
-                    yield Err(crate::modules::Error::msg(e.to_string()));
-                    return;
-                }
-            }
-            if let Err(e) = guard.send(PipelineEvent::Finish) {
-                tracing::error!("pipeline: failed to finish input: {e}");
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        self.in_flight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.id);
+        if !self.ended {
+            tracing::debug!("pipeline: input {} given up, cancelling it", self.id);
+            let _ = self.input.send(Envelope {
+                input: self.id,
+                event: PipelineEvent::Cancel,
+            });
+        }
+    }
+}
+
+impl PipelineHandle {
+    /// Runs `input` through the pipeline, and streams the values it gives.
+    /// Inputs may overlap: each stream has its own input's values, and the
+    /// stages take the inputs in the order they were given. Dropping the
+    /// stream before it ends cancels its input.
+    pub async fn forward(&self, input: PipelineValue) -> PipelineStream {
+        let id = self.next_input.fetch_add(1, Ordering::Relaxed);
+        // Subscribed before the input goes in, so no value of it is missed.
+        let mut rx = self.output.resubscribe();
+        self.in_flight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id);
+        let flight = InFlight {
+            id,
+            input: self.input.clone(),
+            in_flight: Arc::clone(&self.in_flight),
+            ended: false,
+        };
+        let sent = self
+            .input
+            .send(Envelope {
+                input: id,
+                event: PipelineEvent::Value(input),
+            })
+            .and_then(|_| {
+                self.input.send(Envelope {
+                    input: id,
+                    event: PipelineEvent::Finish,
+                })
+            });
+
+        Box::pin(async_stream::stream! {
+            // The whole guard moves in, so it lives as long as the stream;
+            // the block would otherwise take only the flag it assigns.
+            let mut flight = flight;
+            if let Err(e) = sent {
+                tracing::error!("pipeline: failed to send input {id}: {e}");
+                flight.ended = true;
                 yield Err(crate::modules::Error::msg(e.to_string()));
                 return;
             }
-
-            tracing::debug!("pipeline: waiting for output");
+            tracing::debug!("pipeline: waiting for the output of input {id}");
             loop {
                 match rx.recv().await {
-                    Ok(PipelineEvent::Value(input)) => {
-                        tracing::debug!("pipeline: received output");
-                        yield Ok(input)
-                    },
-                    Ok(PipelineEvent::Error(e)) => {
-                        tracing::error!("pipeline: received error: {e:?}");
+                    Ok(Envelope { event: PipelineEvent::Close, .. }) => {
+                        tracing::debug!("pipeline: received Close");
+                        flight.ended = true;
+                        break;
+                    }
+                    Ok(envelope) if envelope.input != id => continue,
+                    Ok(Envelope { event: PipelineEvent::Value(value), .. }) => {
+                        tracing::debug!("pipeline: received output of input {id}");
+                        yield Ok(value)
+                    }
+                    Ok(Envelope { event: PipelineEvent::Error(e), .. }) => {
+                        tracing::error!("pipeline: input {id} failed: {e:?}");
+                        flight.ended = true;
                         yield Err(e);
                         break;
-                    },
-                    Ok(PipelineEvent::Cancel) => {
-                        // Ends *this* forward() call's stream. The pipeline is
-                        // still alive; the next forward() will get a fresh stream.
-                        tracing::debug!("pipeline: received Cancel");
+                    }
+                    Ok(Envelope { event: PipelineEvent::Finish | PipelineEvent::Cancel, .. }) => {
+                        tracing::debug!("pipeline: input {id} ended");
+                        flight.ended = true;
                         break;
                     }
-                    Ok(PipelineEvent::Close) => {
-                        tracing::debug!("pipeline: received Close");
+                    Err(RecvError::Closed) => {
+                        tracing::error!("pipeline: the output closed before input {id} ended");
+                        flight.ended = true;
+                        yield Err(crate::modules::Error::msg("the pipeline stopped"));
                         break;
                     }
-                    Ok(PipelineEvent::Finish) => {
-                        tracing::debug!("pipeline: received Finish");
-                        break;
-                    }
-                    Err(e) => {
+                    Err(e @ RecvError::Lagged(_)) => {
                         tracing::error!("pipeline: recv error: {e}");
                         yield Err(crate::modules::Error::msg(e.to_string()));
                     }
                 }
             }
-        });
-
-        output
+        })
     }
 
-    /// Send a Cancel signal through the pipeline. Each command discards any
-    /// in-flight emission for the current input but stays alive; the next
-    /// `forward()` call works normally. Does NOT drop the handle or abort
-    /// task handles — use `drop(handle)` for that. Infallible: a send error
-    /// means the pipeline is already dead, which is fine.
+    /// Cancels every input whose stream has not ended: each stage drops the
+    /// work in flight for them, and their streams end. The pipeline stays
+    /// alive for the next input; drop the handle to end it. Infallible: a
+    /// send error means the pipeline is already dead, which is fine.
     pub async fn cancel(&self) {
-        let guard = self.input.lock().await;
-        let _ = guard.send(PipelineEvent::Cancel);
+        let in_flight = self
+            .in_flight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        for id in in_flight {
+            let _ = self.input.send(Envelope {
+                input: id,
+                event: PipelineEvent::Cancel,
+            });
+        }
     }
 }
 
@@ -609,7 +666,7 @@ impl Pipe {
                     InputValue::Single(x) => {
                         let parent_input = cache.get(&*x.r#ref).unwrap().clone();
                         let parent_output = parent_input.subscribe();
-                        let (child_input, child_output) = broadcast::channel::<PipelineEvent>(16);
+                        let (child_input, child_output) = broadcast::channel::<Envelope>(16);
 
                         let tap = tap.clone().map(|x| Tap {
                             key: key.to_string().into(),
@@ -682,8 +739,10 @@ impl Pipe {
 
         Ok(PipelineHandle {
             handles: handles.into_values().collect(),
-            input: Arc::new(Mutex::new(main_input_tx)),
+            input: main_input_tx,
             output: main_output_rx,
+            next_input: AtomicU64::new(1),
+            in_flight: Default::default(),
         })
     }
 }

@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("usage: tokenize_fixture <pipeline-dir>")?;
 
     let bundle = Bundle::from_path(&dir).await?;
-    let mut pipe = bundle.create(serde_json::json!({})).await?;
+    let pipe = bundle.create(serde_json::json!({})).await?;
 
     for input in INPUTS {
         println!("=== {input}");

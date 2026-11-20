@@ -43,8 +43,16 @@ impl Bundle {
     /// The pipelines of the bundle archive `bytes` (a `.drb`), without
     /// loading any of them.
     pub async fn metadata_from_bytes(bytes: Vec<u8>) -> Result<Arc<PipelineBundle>, Error> {
+        Self::metadata_from_memory(Arc::new(MemoryBundle::new(bytes)?)).await
+    }
+
+    /// The pipelines of a bundle archive held in memory, without loading any
+    /// of them.
+    pub async fn metadata_from_memory(
+        archive: Arc<MemoryBundle>,
+    ) -> Result<Arc<PipelineBundle>, Error> {
         let context = Context {
-            data: modules::DataRef::Memory(MemoryBundle::new(bytes)?),
+            data: modules::DataRef::Memory(archive),
             dev: false,
             base_path: None,
         };
@@ -54,19 +62,22 @@ impl Bundle {
     /// Load the default pipeline of the bundle archive `bytes` (a `.drb`),
     /// held in memory: how a build without the `fs` feature reads a bundle.
     pub async fn from_bytes(bytes: Vec<u8>) -> Result<Bundle, Error> {
-        Self::_from_bytes_named(bytes, None).await
+        Self::from_memory(Arc::new(MemoryBundle::new(bytes)?), None).await
     }
 
     pub async fn from_bytes_named(bytes: Vec<u8>, pipeline_name: &str) -> Result<Bundle, Error> {
-        Self::_from_bytes_named(bytes, Some(pipeline_name)).await
+        Self::from_memory(Arc::new(MemoryBundle::new(bytes)?), Some(pipeline_name)).await
     }
 
-    async fn _from_bytes_named(
-        bytes: Vec<u8>,
+    /// Load the pipeline `pipeline_name`, or the default one, of a bundle
+    /// archive held in memory. Pipelines loaded from one archive share the
+    /// models they have in common, for as long as any of them holds one.
+    pub async fn from_memory(
+        archive: Arc<MemoryBundle>,
         pipeline_name: Option<&str>,
     ) -> Result<Bundle, Error> {
         let context = Context {
-            data: modules::DataRef::Memory(MemoryBundle::new(bytes)?),
+            data: modules::DataRef::Memory(archive),
             dev: false,
             base_path: None,
         };

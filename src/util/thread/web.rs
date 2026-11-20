@@ -1,29 +1,88 @@
 //! Threads as Web Workers. Each imports the module's wasm-bindgen glue,
-//! instantiates the module over the shared memory, runs one closure and
-//! closes.
+//! instantiates the module over the shared memory, and runs its closure.
+//!
+//! A Web Worker does not start while the thread that created it is blocked,
+//! and every thread of the runtime blocks, so all of them are created by the
+//! host: the thread that called [`start_host`], which must never block. Any
+//! thread may ask for one; the request waits in a queue the host serves.
 
-use std::cell::OnceCell;
 use std::io;
+use std::rc::Rc;
 use std::sync::OnceLock;
+use std::time::Duration;
 
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::oneshot;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 type Job = Box<dyn FnOnce() + Send>;
 
-static GLUE_URL: OnceLock<String> = OnceLock::new();
+/// A thread to start: its name, and the address of the leaked `Box<Job>` it
+/// runs.
+struct Request {
+    name: String,
+    job: usize,
+}
+
+static QUEUE: OnceLock<UnboundedSender<Request>> = OnceLock::new();
+
+/// Timers for the host to set: how long, and who to tell when it is up.
+static TIMERS: OnceLock<UnboundedSender<(Duration, oneshot::Sender<()>)>> = OnceLock::new();
 
 const WORKER_JS: &str = include_str!("worker.js");
 
-/// Where the module's wasm-bindgen glue, built with `--target web`, is
-/// served from. A thread imports it to join the module, so no thread starts
-/// before this is set. The first call wins.
-pub fn set_glue_url(url: impl Into<String>) {
-    let _ = GLUE_URL.set(url.into());
+/// Make this thread the host, the one that creates every Web Worker, which
+/// import the glue from `glue_url` (wasm-bindgen's `--target web` output).
+/// The host must never wait for another thread, and must be a Web Worker
+/// itself: it still takes locks other threads hold, and a page's main thread
+/// traps waiting even for one of those. `on_trap` runs on the host when
+/// another thread traps, with the browser's message: the module's memory
+/// cannot be trusted after that.
+pub fn start_host(glue_url: String, on_trap: impl Fn(String) + 'static) -> io::Result<()> {
+    let (tx, mut rx) = unbounded_channel::<Request>();
+    QUEUE
+        .set(tx)
+        .map_err(|_| io::Error::new(io::ErrorKind::AlreadyExists, "the host is started"))?;
+    let script = script_url().map_err(js_error)?;
+    let on_trap: Rc<dyn Fn(String)> = Rc::new(on_trap);
+    wasm_bindgen_futures::spawn_local(async move {
+        while let Some(request) = rx.recv().await {
+            if let Err(e) = start_worker(&script, &glue_url, &request, &on_trap) {
+                // SAFETY: the worker that would have taken `job` never started.
+                drop(unsafe { Box::from_raw(request.job as *mut Job) });
+                tracing::error!("thread {} failed to start: {e:?}", request.name);
+            }
+        }
+    });
+
+    let (timers, mut set) = unbounded_channel::<(Duration, oneshot::Sender<()>)>();
+    let _ = TIMERS.set(timers);
+    wasm_bindgen_futures::spawn_local(async move {
+        while let Some((duration, up)) = set.recv().await {
+            wasm_bindgen_futures::spawn_local(async move {
+                gloo_timers::future::sleep(duration).await;
+                let _ = up.send(());
+            });
+        }
+    });
+    Ok(())
+}
+
+/// Waits `duration` on a timer the host sets. Before the host starts there
+/// is none, and it returns at once.
+pub(crate) async fn sleep(duration: Duration) {
+    let (up, wait) = oneshot::channel();
+    if TIMERS
+        .get()
+        .is_some_and(|timers| timers.send((duration, up)).is_ok())
+    {
+        let _ = wait.await;
+    }
 }
 
 /// Run the closure at `job` on this thread. Only `worker.js` calls this,
-/// once, with what [`spawn`] gave it.
+/// once, with what [`spawn`] queued.
 #[wasm_bindgen(js_name = "__divvun_runtime_thread_start")]
 pub fn thread_start(job: usize) {
     // SAFETY: `job` is the `Box<Job>` that `spawn` leaked for this worker,
@@ -32,73 +91,101 @@ pub fn thread_start(job: usize) {
     job();
 }
 
-/// Start a Web Worker named `name` running `f`. Nothing waits for it to end.
-///
-/// The worker starts once the browser gets to it, which can be long after
-/// this returns, and not at all while the thread that asked blocks without
-/// yielding to its event loop.
+/// Have the host start a Web Worker named `name` running `f`. Nothing waits
+/// for it to start or end.
 pub(super) fn spawn<F>(name: &str, f: F) -> io::Result<()>
 where
     F: FnOnce() + Send + 'static,
 {
-    let glue = GLUE_URL.get().ok_or_else(|| {
+    let queue = QUEUE.get().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
-            "no thread can start before util::thread::set_glue_url is called",
+            "no thread can start before util::thread::start_host is called",
         )
     })?;
+    let job = Box::into_raw(Box::new(Box::new(f) as Job)) as usize;
+    queue
+        .send(Request {
+            name: name.to_owned(),
+            job,
+        })
+        .map_err(|request| {
+            // SAFETY: the request carrying `job` was never queued.
+            drop(unsafe { Box::from_raw(request.0.job as *mut Job) });
+            io::Error::other("the host has stopped")
+        })
+}
 
+fn start_worker(
+    script: &str,
+    glue_url: &str,
+    request: &Request,
+    on_trap: &Rc<dyn Fn(String)>,
+) -> Result<(), JsValue> {
     let options = web_sys::WorkerOptions::new();
     options.set_type(web_sys::WorkerType::Module);
-    options.set_name(name);
-    let worker = script_url()
-        .and_then(|url| web_sys::Worker::new_with_options(&url, &options))
-        .map_err(js_error)?;
+    options.set_name(&request.name);
+    let worker = web_sys::Worker::new_with_options(script, &options)?;
 
-    let job = Box::into_raw(Box::new(Box::new(f) as Job));
-    // `worker.js` posts a message only when it could not join the module, so
-    // the closure is still here, never run.
-    let on_failure = Closure::once_into_js(move |event: web_sys::MessageEvent| {
-        // SAFETY: the worker never took `job`; nothing else holds it.
-        drop(unsafe { Box::from_raw(job) });
-        tracing::error!("thread failed to start: {:?}", event.data());
+    // `worker.js` posts once at most: that the closure trapped, or that the
+    // worker could not join the module, so the closure is still here, never
+    // run.
+    let job = request.job;
+    let name = request.name.clone();
+    let trapped = Rc::clone(on_trap);
+    let on_message = Closure::once_into_js(move |event: web_sys::MessageEvent| {
+        let data = event.data();
+        let field = |key: &str| {
+            js_sys::Reflect::get(&data, &JsValue::from_str(key))
+                .ok()
+                .and_then(|value| value.as_string())
+        };
+        if let Some(message) = field("trapped") {
+            trapped(message);
+        } else {
+            // SAFETY: the worker never took `job`; nothing else holds it.
+            drop(unsafe { Box::from_raw(job as *mut Job) });
+            let reason = field("failed").unwrap_or_else(|| format!("{data:?}"));
+            tracing::error!("thread {name} failed to start: {reason}");
+        }
     });
-    worker.set_onmessage(Some(on_failure.unchecked_ref()));
+    worker.set_onmessage(Some(on_message.unchecked_ref()));
+
+    // An error `worker.js` did not catch. It is reported, so it is handled:
+    // Deno would otherwise pass it on to the host's own parent, and end the
+    // host with it.
+    let on_trap = Rc::clone(on_trap);
+    let on_error =
+        Closure::<dyn FnMut(web_sys::ErrorEvent)>::new(move |event: web_sys::ErrorEvent| {
+            event.prevent_default();
+            on_trap(event.message());
+        })
+        .into_js_value();
+    worker.set_onerror(Some(on_error.unchecked_ref()));
 
     let message = js_sys::Array::of4(
-        &JsValue::from_str(glue),
+        &JsValue::from_str(glue_url),
         &wasm_bindgen::module(),
         &wasm_bindgen::memory(),
-        &JsValue::from(job as usize),
+        &JsValue::from(job),
     );
     if let Err(e) = worker.post_message(&message) {
         worker.terminate();
-        // SAFETY: the message carrying `job` was never sent.
-        drop(unsafe { Box::from_raw(job) });
-        return Err(js_error(e));
+        return Err(e);
     }
     Ok(())
 }
 
-/// A URL for `worker.js`. A blob URL belongs to the realm that made it, so
-/// every thread makes its own.
+/// A blob URL for `worker.js`, made on the host, where every worker is
+/// created.
 fn script_url() -> Result<String, JsValue> {
-    thread_local! {
-        static URL: OnceCell<String> = const { OnceCell::new() };
-    }
-    URL.with(|url| {
-        if let Some(url) = url.get() {
-            return Ok(url.clone());
-        }
-        let options = web_sys::BlobPropertyBag::new();
-        options.set_type("text/javascript");
-        let blob = web_sys::Blob::new_with_str_sequence_and_options(
-            &js_sys::Array::of1(&JsValue::from_str(WORKER_JS)),
-            &options,
-        )?;
-        let made = web_sys::Url::create_object_url_with_blob(&blob)?;
-        Ok(url.get_or_init(|| made).clone())
-    })
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type("text/javascript");
+    let blob = web_sys::Blob::new_with_str_sequence_and_options(
+        &js_sys::Array::of1(&JsValue::from_str(WORKER_JS)),
+        &options,
+    )?;
+    web_sys::Url::create_object_url_with_blob(&blob)
 }
 
 fn js_error(e: JsValue) -> io::Error {

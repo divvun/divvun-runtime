@@ -767,7 +767,7 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
 
     let captured: Arc<Mutex<Option<(PipelineValue, Command)>>> = Arc::new(Mutex::new(None));
 
-    let mut pipe = if let Some(step) = args.break_after.clone() {
+    let pipe = if let Some(step) = args.break_after.clone() {
         let captured = captured.clone();
         let tap = Arc::new(move |key: &str, cmd: &Command, event: &PipelineEvent| {
             let stop = key == step.as_str();

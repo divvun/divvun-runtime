@@ -1,6 +1,7 @@
 pub(crate) mod asset_cache;
 pub mod fluent_loader;
 pub mod thread;
+pub mod time;
 pub mod worker;
 
 pub(crate) use thread::spawn_blocking;

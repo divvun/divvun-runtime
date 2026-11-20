@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "lib": ["esnext", "dom", "deno.ns"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true
+  },
+  "imports": {
+    "./runtime/pkg/divvun_runtime_wasm.js": "./runtime/glue-stub.d.ts"
+  },
+  "lock": false,
+  "exclude": ["**/dist/", "**/pkg/", "**/node_modules/", "**/*.mjs"]
+}

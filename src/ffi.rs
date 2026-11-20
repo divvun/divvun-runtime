@@ -178,7 +178,7 @@ pub fn DRT_Bundle_runPipeline(
 
     Ok(RT.with(|rt| {
         rt.block_on(async move {
-            let mut pipe = bundle.create(config).await?;
+            let pipe = bundle.create(config).await?;
             let mut stream = pipe.forward(PipelineValue::String(s)).await;
 
             while let Some(Ok(input)) = stream.next().await {

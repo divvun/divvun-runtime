@@ -92,7 +92,7 @@ version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
 dependencies = [
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -103,7 +103,7 @@ checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -552,27 +552,11 @@ dependencies = [
 [[package]]
 name = "box-format"
 version = "0.4.0"
-source = "git+https://github.com/bbqsrc/box?rev=2333d401b1d06ef6c3aca9f32b0c33efd4b8b1b4#2333d401b1d06ef6c3aca9f32b0c33efd4b8b1b4"
-dependencies = [
- "box-fst 0.1.0 (git+https://github.com/bbqsrc/box?rev=2333d401b1d06ef6c3aca9f32b0c33efd4b8b1b4)",
- "byteorder",
- "fastvint",
- "hashbrown 0.17.1",
- "pathdiff",
- "serde_json",
- "tracing",
- "unic-normal",
- "unic-ucd",
-]
-
-[[package]]
-name = "box-format"
-version = "0.4.0"
 source = "git+https://github.com/bbqsrc/box#f1d1bae55c81ed667c8316daf319130563de0d3d"
 dependencies = [
  "async-walkdir",
  "blake3",
- "box-fst 0.1.0 (git+https://github.com/bbqsrc/box)",
+ "box-fst",
  "byteorder",
  "digest 0.11.3",
  "fastvint",
@@ -597,15 +581,6 @@ dependencies = [
  "xz2",
  "zstd",
  "zstd-safe",
-]
-
-[[package]]
-name = "box-fst"
-version = "0.1.0"
-source = "git+https://github.com/bbqsrc/box?rev=2333d401b1d06ef6c3aca9f32b0c33efd4b8b1b4#2333d401b1d06ef6c3aca9f32b0c33efd4b8b1b4"
-dependencies = [
- "fastvint",
- "hashbrown 0.17.1",
 ]
 
 [[package]]
@@ -1497,7 +1472,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1528,7 +1503,7 @@ name = "divvun-fst"
 version = "1.0.0-beta.13"
 source = "git+https://github.com/divvun/divvunspell#e64fc287228d6c90c01694687642994ec8b02f1e"
 dependencies = [
- "box-format 0.4.0 (git+https://github.com/bbqsrc/box)",
+ "box-format",
  "byteorder",
  "eieio",
  "fs_extra",
@@ -1593,7 +1568,7 @@ dependencies = [
  "async-stream",
  "async-trait",
  "bitmask-enum",
- "box-format 0.4.0 (git+https://github.com/bbqsrc/box)",
+ "box-format",
  "cffi",
  "cg3",
  "divvun-fst",
@@ -1605,6 +1580,7 @@ dependencies = [
  "fluent-syntax",
  "futures-util",
  "glob",
+ "gloo-timers",
  "heck 0.5.0",
  "hfst",
  "hound",
@@ -1634,6 +1610,7 @@ dependencies = [
  "unic-langid",
  "vergen-gitcl",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -1641,7 +1618,7 @@ dependencies = [
 name = "divvun-runtime-cli"
 version = "0.4.0"
 dependencies = [
- "box-format 0.4.0 (git+https://github.com/bbqsrc/box)",
+ "box-format",
  "clap",
  "crossterm",
  "divvun-runtime",
@@ -1683,6 +1660,24 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "unsynn 0.2.1",
+]
+
+[[package]]
+name = "divvun-runtime-wasm"
+version = "0.1.0"
+dependencies = [
+ "box-format",
+ "divvun-runtime",
+ "futures-util",
+ "js-sys",
+ "miette",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-core",
+ "tracing-subscriber",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -1913,7 +1908,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2170,21 +2165,6 @@ name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
-
-[[package]]
-name = "foma"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "feb2587dc45f28475f7e9ffd8fa8346c95e98eec61e568ebcf401f667cf56af9"
-dependencies = [
- "bitflags 2.13.2",
- "flate2",
- "nfst-lexc",
- "nfst-xre",
- "smol_str",
- "tracing",
- "tracing-subscriber",
-]
 
 [[package]]
 name = "foreign-types"
@@ -2748,6 +2728,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gloo-timers"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbb143cf96099802033e0d4f4963b19fd2e0b728bcf076cd9cf7f6634f092994"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "gobject-sys"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2894,8 +2886,6 @@ version = "0.1.0"
 source = "git+https://github.com/divvun/hfst-rs#efd3e891980ef5812ec9fa4e201d35d6ba9c4f1a"
 dependencies = [
  "ariadne 0.5.1",
- "box-format 0.4.0 (git+https://github.com/bbqsrc/box?rev=2333d401b1d06ef6c3aca9f32b0c33efd4b8b1b4)",
- "foma",
  "glob",
  "hfst-openfst",
  "icu",
@@ -2905,7 +2895,6 @@ dependencies = [
  "nfst-xfst",
  "nfst-xre",
  "serde",
- "serde-xml-rs",
  "serde_json",
  "sha2 0.11.1",
  "smallvec",
@@ -2914,7 +2903,6 @@ dependencies = [
  "toml 1.2.1+spec-1.1.0",
  "tracing",
  "web-time",
- "zip",
 ]
 
 [[package]]
@@ -3077,7 +3065,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -3871,12 +3859,13 @@ dependencies = [
 
 [[package]]
 name = "js-sys"
-version = "0.3.105"
+version = "0.3.95"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce57d20d1ea864ce2ac172ab472d409214f4fd359f0b2a2775abdf522e2af99e"
+checksum = "2964e92d1d9dc3364cae4d718d93f227e3abb088e747d92e0395bfdedf1c12ca"
 dependencies = [
  "cfg-if",
  "futures-util",
+ "once_cell",
  "wasm-bindgen",
 ]
 
@@ -4266,7 +4255,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.20",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4426,7 +4415,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5587,7 +5576,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6023,7 +6012,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6107,7 +6096,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6688,7 +6677,7 @@ dependencies = [
  "serde_with",
  "swift-rs",
  "thiserror 2.0.20",
- "toml 0.9.12+spec-1.1.0",
+ "toml 1.2.1+spec-1.1.0",
  "url",
  "urlpattern",
  "uuid",
@@ -6713,10 +6702,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6770,7 +6759,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7178,7 +7167,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.20",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7228,7 +7217,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7721,9 +7710,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.128"
+version = "0.2.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aecb87a33d3b0c5e3b7aa46336eaf486cffafbd281b195e4c8b80d50df2351bf"
+checksum = "0bf938a0bacb0469e83c1e148908bd7d5a6010354cf4fb73279b7447422e3a89"
 dependencies = [
  "cfg-if",
  "once_cell",
@@ -7734,9 +7723,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-futures"
-version = "0.4.78"
+version = "0.4.68"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ef4c5d3d2cdf5c54f4231181768f5510842e350db025faf1f7163b1030ed928"
+checksum = "f371d383f2fb139252e0bfac3b81b265689bf45b6874af544ffa4c975ac1ebf8"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -7744,9 +7733,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.128"
+version = "0.2.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a690d511e3c1a8b3a55e33511e3c2c00c78415cd23650f32b808627f5696b9ed"
+checksum = "eeff24f84126c0ec2db7a449f0c2ec963c6a49efe0698c4242929da037ca28ed"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -7754,22 +7743,22 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.128"
+version = "0.2.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "411e4887f0071ef2d2164a9d5fdf2d20efbef78fccd3a78b0c10a1dc5295e48a"
+checksum = "9d08065faf983b2b80a79fd87d8254c409281cf7de75fc4b773019824196c904"
 dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.5",
+ "syn 2.0.119",
  "wasm-bindgen-shared",
 ]
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.128"
+version = "0.2.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81941cd78d0c92026c33e5e01312845a4cb1e9af3407f9134b100dd03144103e"
+checksum = "5fd04d9e306f1907bd13c6361b5c6bfc7b3b3c095ed3f8a9246390f8dbdee129"
 dependencies = [
  "unicode-ident",
 ]
@@ -7789,9 +7778,9 @@ dependencies = [
 
 [[package]]
 name = "web-sys"
-version = "0.3.105"
+version = "0.3.95"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fbddc4a036f00ec4f18c83445bd3115cb306a91da554919a099d9222fe4a7f8"
+checksum = "4f2dfbb17949fa2088e5d39408c48368947b86f7834484e87b73de55bc14d97d"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -7921,7 +7910,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8747,12 +8736,11 @@ checksum = "08687262e7c0f1284b259686f322805a8adaa8ef4d7210e76448950b3f083bf7"
 dependencies = [
  "constant_time_eq 0.6.1",
  "crc32fast",
- "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",
  "memchr",
- "nix 0.30.1",
+ "nix 0.31.3",
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",

@@ -7,8 +7,8 @@ use tokio::task::JoinHandle;
 use crate::ast;
 
 use super::{
-    CommandRunner, Context, Error, PipelineEvent, PipelineValue, PipelineValueRx, PipelineValueTx,
-    PipelineValues, Tap,
+    CommandRunner, Context, Envelope, Error, Inbox, Interrupt, PipelineEvent, PipelineValue,
+    PipelineValueRx, PipelineValueTx, PipelineValues, Tap,
 };
 
 /// Streaming test command: trickles `count` values out one at a time, with
@@ -17,10 +17,10 @@ use super::{
 ///
 /// Exists so cancellation can be tested end-to-end before any real streaming
 /// command lands (e.g. the upcoming streaming `speech::tts`). Doubles as the
-/// reference implementation pattern for `forward_stream` overrides: the inner
-/// `tokio::select!` races a sleep against `input_rx.recv()` so a Cancel event
-/// arriving mid-emission halts the current input's stream and lets the
-/// command keep listening for the next input.
+/// reference implementation pattern for `forward_stream` overrides: each
+/// delay runs under `Inbox::watch`, so a Cancel for the input arriving
+/// mid-emission halts its values, and the command carries on with the next
+/// input.
 #[derive(facet::Facet)]
 pub struct Trickle {
     pub count: u32,
@@ -69,7 +69,7 @@ impl CommandRunner for Trickle {
 
     fn forward_stream(
         self: Arc<Self>,
-        mut input_rx: PipelineValueRx,
+        input_rx: PipelineValueRx,
         output: PipelineValueTx,
         _tap: Option<Tap>,
         _config: Arc<serde_json::Value>,
@@ -80,61 +80,53 @@ impl CommandRunner for Trickle {
 
         tokio::spawn(async move {
             tracing::debug!("{name}: forward_stream task started");
+            let mut inbox = Inbox::new(input_rx);
             loop {
-                let event = input_rx.recv().await.map_err(Error::wrap)?;
+                let Envelope { input, event } = inbox.next().await?;
                 match event {
                     PipelineEvent::Value(value) => {
-                        let s = value.try_into_string()?;
-                        let mut cancelled = false;
+                        if inbox.cancelled(input) {
+                            continue;
+                        }
+                        let s = match value.try_into_string() {
+                            Ok(s) => s,
+                            Err(e) => {
+                                let event = PipelineEvent::Error(e);
+                                output
+                                    .send(Envelope { input, event })
+                                    .map_err(Error::wrap)?;
+                                continue;
+                            }
+                        };
                         for i in 0..count {
-                            tokio::select! {
-                                biased;
-                                ev = input_rx.recv() => match ev.map_err(Error::wrap)? {
-                                    PipelineEvent::Cancel => {
-                                        tracing::debug!("{name}: Cancel mid-emission at i={i}");
-                                        output.send(PipelineEvent::Cancel).map_err(Error::wrap)?;
-                                        cancelled = true;
-                                        break;
-                                    }
-                                    PipelineEvent::Close => {
-                                        tracing::debug!("{name}: Close mid-emission at i={i}");
-                                        output.send(PipelineEvent::Close).map_err(Error::wrap)?;
-                                        return Ok(());
-                                    }
-                                    PipelineEvent::Error(e) => {
-                                        output.send(PipelineEvent::Error(e.clone())).map_err(Error::wrap)?;
-                                        return Err(e);
-                                    }
-                                    other => {
-                                        // Finish / Value arriving mid-stream is unusual; just pass through.
-                                        output.send(other).map_err(Error::wrap)?;
-                                    }
-                                },
-                                _ = tokio::time::sleep(delay) => {
-                                    let v: PipelineValue = format!("{s}#{i}").into();
-                                    output.send(PipelineEvent::Value(v)).map_err(Error::wrap)?;
+                            match inbox.watch(input, crate::util::time::sleep(delay)).await? {
+                                Ok(()) => {
+                                    let event = PipelineEvent::Value(format!("{s}#{i}").into());
+                                    output
+                                        .send(Envelope { input, event })
+                                        .map_err(Error::wrap)?;
+                                }
+                                Err(Interrupt::Cancelled) => {
+                                    tracing::debug!("{name}: Cancel mid-emission at i={i}");
+                                    break;
+                                }
+                                Err(Interrupt::Closed) => {
+                                    tracing::debug!("{name}: Close mid-emission at i={i}");
+                                    output.send(Envelope::close()).map_err(Error::wrap)?;
+                                    return Ok(());
                                 }
                             }
                         }
-                        if !cancelled {
-                            output.send(PipelineEvent::Finish).map_err(Error::wrap)?;
-                        }
-                    }
-                    PipelineEvent::Cancel => {
-                        output.send(PipelineEvent::Cancel).map_err(Error::wrap)?;
-                    }
-                    PipelineEvent::Finish => {
-                        output.send(PipelineEvent::Finish).map_err(Error::wrap)?;
-                    }
-                    PipelineEvent::Error(e) => {
-                        output
-                            .send(PipelineEvent::Error(e.clone()))
-                            .map_err(Error::wrap)?;
-                        return Err(e);
                     }
                     PipelineEvent::Close => {
-                        output.send(PipelineEvent::Close).map_err(Error::wrap)?;
+                        output.send(Envelope::close()).map_err(Error::wrap)?;
                         break;
+                    }
+                    // The input's Finish, Cancel or Error, passed on in its turn.
+                    event => {
+                        output
+                            .send(Envelope { input, event })
+                            .map_err(Error::wrap)?;
                     }
                 }
             }
@@ -153,6 +145,10 @@ mod tests {
     use serde_json::json;
     use tokio::sync::broadcast;
 
+    fn envelope(input: u64, event: PipelineEvent) -> Envelope {
+        Envelope { input, event }
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn cancel_stops_emission_keeps_command_alive() {
         let trickle = Arc::new(Trickle {
@@ -160,25 +156,31 @@ mod tests {
             delay_ms: 10,
         });
         let (in_tx, in_rx) = broadcast::channel(16);
-        let (out_tx, mut out_rx) = broadcast::channel(64);
+        let (out_tx, mut out_rx) = broadcast::channel(256);
         let handle = trickle
             .clone()
             .forward_stream(in_rx, out_tx, None, Arc::new(json!({})));
 
-        // 1. Send Input "a"; collect a few Value events.
+        // 1. Send input 1, "a", and its Finish; collect a few values.
         in_tx
-            .send(PipelineEvent::Value(PipelineValue::String("a".into())))
+            .send(envelope(
+                1,
+                PipelineEvent::Value(PipelineValue::String("a".into())),
+            ))
             .expect("send input");
+        in_tx
+            .send(envelope(1, PipelineEvent::Finish))
+            .expect("send finish");
 
         let mut received: Vec<String> = Vec::new();
         while received.len() < 3 {
-            match tokio::time::timeout(Duration::from_secs(2), out_rx.recv())
+            let out = tokio::time::timeout(Duration::from_secs(2), out_rx.recv())
                 .await
                 .expect("timed out waiting for value")
-                .expect("recv")
-            {
-                PipelineEvent::Value(PipelineValue::String(s)) => received.push(s),
-                _ => continue,
+                .expect("recv");
+            assert_eq!(out.input, 1, "a value of input 1 carries its id");
+            if let PipelineEvent::Value(PipelineValue::String(s)) = out.event {
+                received.push(s);
             }
         }
         assert_eq!(
@@ -186,67 +188,59 @@ mod tests {
             vec!["a#0".to_string(), "a#1".to_string(), "a#2".to_string()]
         );
 
-        // 2. Send Cancel; assert a Cancel echo arrives and no more "a#N" values
-        //    follow after that.
-        in_tx.send(PipelineEvent::Cancel).expect("send cancel");
+        // 2. Cancel input 1: its Finish and its Cancel come through, and no
+        //    more of its values after them.
+        in_tx
+            .send(envelope(1, PipelineEvent::Cancel))
+            .expect("send cancel");
 
         let mut saw_cancel = false;
-        let mut surprise_value: Option<String> = None;
         loop {
             match tokio::time::timeout(Duration::from_millis(500), out_rx.recv()).await {
-                Ok(Ok(PipelineEvent::Cancel)) => {
+                Ok(Ok(Envelope {
+                    input: 1,
+                    event: PipelineEvent::Cancel,
+                })) => {
                     saw_cancel = true;
                     break;
                 }
-                Ok(Ok(PipelineEvent::Value(PipelineValue::String(s)))) if s.starts_with("a#") => {
-                    // Tolerate a couple of in-flight emissions that crossed
-                    // the wire before Cancel was processed. The strict check
-                    // is "no more Values after the Cancel echo".
-                    received.push(s);
-                }
-                Ok(Ok(PipelineEvent::Value(PipelineValue::String(s)))) => {
-                    surprise_value = Some(s);
-                    break;
-                }
-                Ok(Ok(_)) => continue,
+                // A value already on its way before the Cancel was read.
+                Ok(Ok(Envelope { input: 1, .. })) => continue,
+                Ok(Ok(other)) => panic!("unexpected {other:?}"),
                 Ok(Err(_)) | Err(_) => break,
             }
         }
-        assert!(saw_cancel, "expected Cancel echo, got: {surprise_value:?}");
+        assert!(saw_cancel, "expected the Cancel for input 1");
 
-        // No more emissions from "a" should arrive after Cancel.
         let res = tokio::time::timeout(Duration::from_millis(80), out_rx.recv()).await;
-        match res {
-            Err(_) => {} // timeout — good, nothing more came
-            Ok(Ok(PipelineEvent::Value(PipelineValue::String(s)))) if s.starts_with("a#") => {
-                panic!("got '{s}' after Cancel echo — emission did not actually stop");
-            }
-            Ok(_) => {} // non-Value or recv error — fine
+        if let Ok(Ok(Envelope {
+            event: PipelineEvent::Value(PipelineValue::String(s)),
+            ..
+        })) = res
+        {
+            panic!("got '{s}' after the Cancel — emission did not stop");
         }
 
-        // 3. Send a fresh Input "b"; assert emission resumes for the new value.
+        // 3. Input 2, "b": the command is alive, and its values carry its id.
         in_tx
-            .send(PipelineEvent::Value(PipelineValue::String("b".into())))
+            .send(envelope(
+                2,
+                PipelineEvent::Value(PipelineValue::String("b".into())),
+            ))
             .expect("send second input");
 
-        let mut got_b = false;
-        for _ in 0..20 {
-            if let Ok(Ok(PipelineEvent::Value(PipelineValue::String(s)))) =
-                tokio::time::timeout(Duration::from_millis(200), out_rx.recv()).await
-            {
-                if s.starts_with("b#") {
-                    got_b = true;
-                    break;
-                }
-            }
-        }
+        let out = tokio::time::timeout(Duration::from_secs(1), out_rx.recv())
+            .await
+            .expect("the command emits for the next input")
+            .expect("recv");
+        assert_eq!(out.input, 2);
         assert!(
-            got_b,
-            "pipeline should be alive and emit for the next input"
+            matches!(&out.event, PipelineEvent::Value(PipelineValue::String(s)) if s == "b#0"),
+            "got {out:?}"
         );
 
-        // 4. Send Close; assert the task exits cleanly.
-        in_tx.send(PipelineEvent::Close).expect("send close");
+        // 4. Close: the task exits.
+        in_tx.send(Envelope::close()).expect("send close");
         let join = tokio::time::timeout(Duration::from_secs(1), handle).await;
         assert!(join.is_ok(), "task did not exit after Close within timeout");
     }

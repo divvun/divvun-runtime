@@ -67,7 +67,7 @@ async fn a_pipeline_runs_from_a_bundle_in_memory() {
     let bundle = Bundle::from_bytes(bytes).await.expect("the bundle loads");
     assert_eq!(bundle.list_pipelines(), ["disambiguate"]);
 
-    let mut pipe = bundle.create(json!({})).await.expect("a pipeline");
+    let pipe = bundle.create(json!({})).await.expect("a pipeline");
     let mut output = pipe.forward(PipelineValue::String(INPUT.into())).await;
     let mut text = String::new();
     while let Some(value) = output.next().await {

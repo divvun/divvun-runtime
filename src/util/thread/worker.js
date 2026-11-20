@@ -1,6 +1,9 @@
-// One thread of a module built with shared memory. The thread that started
-// this worker posts the glue's URL, the compiled module, the shared memory
-// and the address of the closure to run.
+// One thread of a module built with shared memory. The host, which started
+// this worker, posts the glue's URL, the compiled module, the shared memory
+// and the address of the closure to run. This worker posts back at most once:
+// `{ failed }` when it could not join the module, so the closure never ran,
+// or `{ trapped }` when the closure trapped. A trap in an async handler
+// would only reject its promise, which a browser never reports to the host.
 self.onmessage = async (event) => {
   const [glueUrl, module, memory, job] = event.data;
   let glue, instance;
@@ -8,12 +11,17 @@ self.onmessage = async (event) => {
     glue = await import(glueUrl);
     instance = await glue.default({ module_or_path: module, memory });
   } catch (e) {
-    // The closure never ran; the thread that started this one drops it.
-    self.postMessage(String(e?.stack ?? e));
+    self.postMessage({ failed: String(e?.stack ?? e) });
     self.close();
     return;
   }
-  glue.__divvun_runtime_thread_start(job);
+  try {
+    glue.__divvun_runtime_thread_start(job);
+  } catch (e) {
+    self.postMessage({ trapped: String(e?.message ?? e) });
+    self.close();
+    return;
+  }
   instance.__wbindgen_thread_destroy?.();
   self.close();
 };

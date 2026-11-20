@@ -1,0 +1,22 @@
+{
+  "name": "@divvun/runtime",
+  "version": "0.1.0",
+  "description": "Divvun Runtime for Web Workers: loads pipeline bundles and runs their pipelines (CG-3, HFST, spellers, jq), with the runtime's threads as Web Workers. WebAssembly with shared memory, for browsers and Deno.",
+  "keywords": ["divvun", "giellalt", "cg3", "hfst", "grammar-checker", "webassembly", "web-worker"],
+  "license": "GPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/divvun/divvun-runtime.git",
+    "directory": "js/runtime"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "private": true
+}

@@ -76,17 +76,111 @@ pub type PipelineValueFut = Pin<Box<dyn Future<Output = Result<PipelineValue, Er
 #[derive(Debug, Clone)]
 pub enum PipelineEvent {
     Value(PipelineValue),
+    /// The input failed. The pipeline stays alive for the inputs after it.
     Error(Error),
+    /// The input has no more values.
     Finish,
-    /// "Stop the work you're doing for this forward() call." Discard any in-flight
-    /// emission, forward downstream, then wait for the next value. The pipeline
-    /// stays alive — distinct from Close, which tears it down.
+    /// "Stop the work you're doing for this input." Drop the work in flight
+    /// for it and any of its values still to come, forward downstream, and
+    /// carry on with the next input. The pipeline stays alive — distinct from
+    /// Close, which tears it down.
     Cancel,
     Close,
 }
 
-pub type PipelineValueTx = Sender<PipelineEvent>;
-pub type PipelineValueRx = Receiver<PipelineEvent>;
+/// Which input of a pipeline handle an event belongs to. A handle numbers its
+/// inputs from 1, in the order it is given them; Close belongs to none, and
+/// carries 0.
+pub type InputId = u64;
+
+/// An event on its way through a pipeline, with the input it belongs to.
+/// Every stage passes an input's id on with whatever it makes of the input,
+/// so the handle can tell inputs' events apart however they overlap.
+#[derive(Debug, Clone)]
+pub struct Envelope {
+    pub input: InputId,
+    pub event: PipelineEvent,
+}
+
+impl Envelope {
+    pub fn close() -> Envelope {
+        Envelope {
+            input: 0,
+            event: PipelineEvent::Close,
+        }
+    }
+}
+
+pub type PipelineValueTx = Sender<Envelope>;
+pub type PipelineValueRx = Receiver<Envelope>;
+
+/// Why a stage stopped working on an input before the work was done.
+pub enum Interrupt {
+    /// A Cancel came for the input. It waits among the events read ahead, for
+    /// the stage to pass on in its turn.
+    Cancelled,
+    /// A Close came. The stage passes it on and ends.
+    Closed,
+}
+
+/// The events a stage reads: its channel, and the events it read ahead while
+/// it worked on an input, in the order they came.
+pub struct Inbox {
+    rx: PipelineValueRx,
+    ahead: std::collections::VecDeque<Envelope>,
+}
+
+impl Inbox {
+    pub fn new(rx: PipelineValueRx) -> Inbox {
+        Inbox {
+            rx,
+            ahead: std::collections::VecDeque::new(),
+        }
+    }
+
+    /// The next event: the first read ahead, or else the channel's next.
+    pub async fn next(&mut self) -> Result<Envelope, Error> {
+        match self.ahead.pop_front() {
+            Some(envelope) => Ok(envelope),
+            None => self.rx.recv().await.map_err(Error::wrap),
+        }
+    }
+
+    /// Whether `input` was cancelled among the events read ahead: its values
+    /// still to come are to be dropped.
+    pub fn cancelled(&self, input: InputId) -> bool {
+        self.ahead
+            .iter()
+            .any(|e| e.input == input && matches!(e.event, PipelineEvent::Cancel))
+    }
+
+    /// Runs `work` for `input`, reading the channel meanwhile. Stops `work`,
+    /// dropping it, at a Cancel for `input` or at a Close.
+    pub async fn watch<F: Future>(
+        &mut self,
+        input: InputId,
+        work: F,
+    ) -> Result<Result<F::Output, Interrupt>, Error> {
+        tokio::pin!(work);
+        loop {
+            tokio::select! {
+                output = &mut work => return Ok(Ok(output)),
+                next = self.rx.recv() => {
+                    let next = next.map_err(Error::wrap)?;
+                    let interrupt = match next.event {
+                        PipelineEvent::Close => Some(Interrupt::Closed),
+                        PipelineEvent::Cancel if next.input == input => Some(Interrupt::Cancelled),
+                        _ => None,
+                    };
+                    self.ahead.push_back(next);
+                    if let Some(interrupt) = interrupt {
+                        return Ok(Err(interrupt));
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// Owned interleaved floating-point audio produced by a pipeline stage.
 #[derive(Debug, Clone)]
@@ -462,7 +556,7 @@ pub enum DataRef {
     BoxFile(Box<BoxFileReader>),
     #[cfg(feature = "fs")]
     Path(PathBuf),
-    Memory(MemoryBundle),
+    Memory(Arc<MemoryBundle>),
 }
 
 /// A bundle's box archive held in memory. Its members are read in place,
@@ -1210,7 +1304,7 @@ where
 
     fn forward_stream(
         self: Arc<Self>,
-        mut input_rx: PipelineValueRx,
+        input_rx: PipelineValueRx,
         output: PipelineValueTx,
         tap: Option<Tap>,
         config: Arc<serde_json::Value>,
@@ -1222,70 +1316,70 @@ where
         let name = self.name().to_string();
         tokio::spawn(async move {
             tracing::debug!("{name}: forward_stream task started");
+            let mut inbox = Inbox::new(input_rx);
             loop {
-                let event = input_rx.recv().await.map_err(Error::wrap)?;
-                let this = this.clone();
+                let Envelope { input, event } = inbox.next().await?;
                 match event {
-                    PipelineEvent::Value(input) => {
-                        tracing::debug!("{name}: received input, forwarding");
-                        let outputs = match this.forward(input, config.clone()).await {
-                            Ok(outputs) => {
+                    PipelineEvent::Value(value) => {
+                        if inbox.cancelled(input) {
+                            tracing::debug!("{name}: input {input} was cancelled before its turn");
+                            continue;
+                        }
+                        tracing::debug!("{name}: received input {input}, forwarding");
+                        let work = this.clone().forward(value, config.clone());
+                        let outputs = match inbox.watch(input, work).await? {
+                            Ok(Ok(outputs)) => {
                                 tracing::debug!(
                                     "{name}: forward produced {} value(s)",
                                     outputs.0.len()
                                 );
                                 outputs
                             }
-                            Err(e) => {
+                            Ok(Err(e)) => {
                                 tracing::error!("{name}: forward error: {e:?}");
                                 output
-                                    .send(PipelineEvent::Error(e.clone()))
+                                    .send(Envelope {
+                                        input,
+                                        event: PipelineEvent::Error(e),
+                                    })
                                     .map_err(Error::wrap)?;
-                                return Err(e);
+                                continue;
+                            }
+                            Err(Interrupt::Cancelled) => {
+                                tracing::debug!("{name}: input {input} cancelled mid-forward");
+                                continue;
+                            }
+                            Err(Interrupt::Closed) => {
+                                output.send(Envelope::close()).map_err(Error::wrap)?;
+                                break;
                             }
                         };
 
-                        let mut stopped = false;
                         for value in outputs {
                             let event = PipelineEvent::Value(value);
                             if let Some(tap) = &tap {
                                 let tap_output = (tap.tap)(&tap.key, &tap.command, &event).await;
-                                match tap_output {
-                                    TapOutput::Continue => {}
-                                    TapOutput::Stop => {
-                                        stopped = true;
-                                        break;
-                                    }
+                                if let TapOutput::Stop = tap_output {
+                                    break;
                                 }
                             }
-                            output.send(event).map_err(Error::wrap)?;
+                            output
+                                .send(Envelope { input, event })
+                                .map_err(Error::wrap)?;
                         }
-                        if stopped {
-                            continue;
-                        }
-                    }
-                    PipelineEvent::Finish => {
-                        tracing::trace!("{name}: received Finish");
-                        output.send(PipelineEvent::Finish).map_err(Error::wrap)?;
-                    }
-                    PipelineEvent::Error(e) => {
-                        tracing::error!("{name}: received Error: {e:?}");
-                        output
-                            .send(PipelineEvent::Error(e.clone()))
-                            .map_err(Error::wrap)?;
-                        return Err(e);
-                    }
-                    PipelineEvent::Cancel => {
-                        tracing::debug!("{name}: received Cancel");
-                        // Stateless commands have no in-flight work to drop; just
-                        // forward the signal and keep listening. Streaming commands
-                        // override forward_stream to abort their inner emission.
-                        output.send(PipelineEvent::Cancel).map_err(Error::wrap)?;
                     }
                     PipelineEvent::Close => {
                         tracing::debug!("{name}: received Close");
-                        output.send(PipelineEvent::Close).map_err(Error::wrap)?;
+                        output.send(Envelope::close()).map_err(Error::wrap)?;
                         break;
+                    }
+                    // Finish, Cancel and an upstream Error end this input
+                    // downstream too.
+                    event => {
+                        tracing::trace!("{name}: passing on {event} for input {input}");
+                        output
+                            .send(Envelope { input, event })
+                            .map_err(Error::wrap)?;
                     }
                 }
             }

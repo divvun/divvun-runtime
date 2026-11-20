@@ -1,0 +1,46 @@
+[package]
+name = "divvun-runtime-wasm"
+# The version of @divvun/runtime, which is versioned on its own;
+# js/runtime/package.json repeats it, and a test checks the two agree. The
+# runtime it binds keeps its own version.
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/divvun/divvun-runtime"
+description = "wasm-bindgen glue behind @divvun/runtime, Divvun Runtime for Web Workers"
+# The glue reaches users only through the npm package under js/runtime, so the
+# crate is never published.
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Exports that panic and log on the host and on other threads, for the
+# JavaScript test suite. Only `js/build.mjs --test` turns it on, and that
+# build writes outside the package directory.
+test-hooks = []
+
+[dependencies]
+# Bundles load from their bytes: there is no file system in a Web Worker.
+divvun-runtime = { path = "../..", default-features = false, features = ["mod-hfst", "mod-cg3", "mod-divvun", "mod-ssml", "mod-jq"] }
+futures-util = { workspace = true }
+js-sys = "0.3.95"
+miette = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
+tracing = { workspace = true }
+tracing-core = "0.1.36"
+# The registry keeps the span bookkeeping that tracing asks of a subscriber;
+# the layer on it only filters and forwards events.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+# The wasm-bindgen CLI that writes the JavaScript glue must be this exact
+# version, or it refuses the module.
+wasm-bindgen = "=0.2.118"
+wasm-bindgen-futures = "0.4.68"
+
+[dev-dependencies]
+# The example that writes the suite's fixture bundles and the outputs the
+# native runtime gives for them, which the module must match.
+box-format = { workspace = true, features = ["writer"] }
+tokio = { workspace = true, features = ["full"] }

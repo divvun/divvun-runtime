@@ -793,7 +793,7 @@ pub async fn run_pipeline(
     });
 
     // Create pipeline with tap
-    let mut pipe = bundle
+    let pipe = bundle
         .create_with_tap(serde_json::json!({}), tap)
         .await
         .map_err(|e| format!("Failed to create pipeline: {}", e))?;

@@ -19,7 +19,7 @@ cg3 = { git = "https://github.com/divvun/cg3-rs" }
 divvun-fst = { git = "https://github.com/divvun/divvunspell", default-features = false }
 futures-util = "0.3.30"
 # Native pure-Rust HFST port (replaces the old C++ FFI wrapper hfst-rs).
-hfst = { git = "https://github.com/divvun/hfst-rs" }
+hfst = { git = "https://github.com/divvun/hfst-rs", default-features = false }
 indexmap = { version = "2.11.4", features = ["serde"] }
 inventory = "0.3.15"
 log = "0.4.20"
@@ -107,9 +107,11 @@ facet = { workspace = true }
 # Threads as Web Workers (util::thread), which need the shared memory that
 # `+atomics` builds.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown", target_feature = "atomics"))'.dependencies]
+gloo-timers = { version = "0.3", features = ["futures"] }
 js-sys = "0.3.95"
 wasm-bindgen = "0.2.118"
-web-sys = { version = "0.3.95", features = ["Blob", "BlobPropertyBag", "MessageEvent", "Url", "Worker", "WorkerOptions", "WorkerType"] }
+wasm-bindgen-futures = "0.4.68"
+web-sys = { version = "0.3.95", features = ["Blob", "BlobPropertyBag", "ErrorEvent", "Event", "MessageEvent", "Url", "Worker", "WorkerOptions", "WorkerType"] }
 
 [dev-dependencies]
 # Tests write the bundles they read from memory.
@@ -156,6 +158,14 @@ strip = false # "symbols"
 incremental = true
 rpath = true
 
+# The module behind @divvun/runtime, which js/build.mjs builds.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+debug = false
+split-debuginfo = "off"
+incremental = false
+
 [features]
 default = ["all-mods", "ffi", "fs"]
 all-mods = ["mod-hfst", "mod-cg3", "mod-divvun", "mod-speech", "mod-ssml", "mod-jq"]
@@ -184,7 +194,7 @@ mod-jq = ["jaq-core", "jaq-std", "jaq-json"]
 ffi = ["dep:cffi", "mod-divvun", "fs", "tokio/rt-multi-thread"]
 
 [workspace]
-members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "playground/src-tauri"]
+members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "playground/src-tauri"]
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"

@@ -1,8 +1,7 @@
 //! The threads of a wasm module, kept and reused: a thread that finishes its
-//! job waits for the next. Starting one is slow (a Web Worker fetches the
-//! glue and instantiates the module) and, on the web, cannot happen while
-//! the thread that asked waits for it, so [`start`] starts them ahead of
-//! need.
+//! job waits for the next, because starting one is slow (a Web Worker
+//! fetches the glue and instantiates the module). The pool grows whenever
+//! work finds no thread idle, and [`start`] grows it ahead of need.
 
 use std::collections::VecDeque;
 use std::io;
@@ -60,9 +59,8 @@ pub(super) fn execute(job: Job) -> io::Result<()> {
     start_thread(job)
 }
 
-/// Start `n` threads, and wait until each is running and idle. On the web,
-/// await this before running a pipeline, which blocks while it waits for a
-/// thread and so cannot wait for one to start.
+/// Start `n` threads, and wait until each is running and idle, so the first
+/// work does not wait for one to start.
 pub async fn start(n: usize) -> io::Result<()> {
     let mut started = Vec::with_capacity(n);
     for _ in 0..n {
