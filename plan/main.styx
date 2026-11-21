@@ -1218,6 +1218,14 @@ children (
                                     hardening.modules.suggest.suggestwf-span
                                     hardening.modules.suggest.weights
                                 )
+                                log (
+                                    {
+                                        at 2026-11-21T20:29:25.771841Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
                             }
                         )
                     }

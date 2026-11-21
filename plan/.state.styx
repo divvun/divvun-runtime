@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T20:28:36.696459Z
+last_sync_at 2026-11-21T20:34:46.118181Z
 
 rule_versions (
     {id bundle, version 0}
@@ -80,7 +80,7 @@ rule_versions (
     {id divvun.cgspell.models, version 0}
     {id divvun.cgspell.models-errors, version 0}
     {id divvun.cgspell.readings, version 0}
-    {id divvun.suggest, version 0}
+    {id divvun.suggest, version 1}
     {id divvun.suggest-encoding, version 0}
     {id divvun.suggest-fallback-order, version 0}
     {id divvun.suggest-ignore, version 0}
@@ -89,7 +89,7 @@ rule_versions (
     {id divvun.suggest.config, version 0}
     {id divvun.suggest.error-tags, version 1}
     {id divvun.suggest.errors-json, version 0}
-    {id divvun.suggest.libdivvun-parity, version 0}
+    {id divvun.suggest.libdivvun-parity, version 1}
     {id divvun.suggest.locale-fallback, version 0}
     {id divvun.suggest.message-files, version 0}
     {id divvun.suggest.message-files-errors, version 0}
@@ -779,6 +779,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id divvun.suggest.suggestwf-span, version 1}
     )}
+    {id hardening.modules.suggest.weights, covered_rules (
+        divvun.suggest.weights
+    ), covered_claims (
+        {impl_name main, rule divvun.suggest.weights}
+    ), rule_versions_seen (
+        {id divvun.suggest.weights, version 0}
+    )}
     {id hardening.modules.trickle-args, covered_rules (
         debug.trickle.args
     ), covered_claims (
@@ -1123,10 +1130,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.modules.suggest.weights, covered_rules (
-        divvun.suggest.weights
+    {id hardening.modules.suggest.parity, covered_rules (
+        divvun.suggest.libdivvun-parity
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.weights}
+        {impl_name main, rule divvun.suggest.libdivvun-parity}
     )}
 )
 

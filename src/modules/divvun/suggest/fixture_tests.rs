@@ -1,10 +1,9 @@
 //! libdivvun's suggest regression fixtures (its `test/suggest`), run through
-//! `divvun.suggest`, whose errors are compared with those libdivvun's
-//! `divvun-suggest --json` gives for them. The texts are not compared:
-//! libdivvun's keeps the blanks before the first cohort and after the last.
-//! Its `errors.xml` is in the fixtures as `errors.json` and
-//! `errors-<locale>.ftl`, and its generator as the `generator.strings` it is
-//! compiled from, in tests/fixtures/suggest.
+//! `divvun.suggest`, whose text and errors are compared with those
+//! libdivvun's `divvun-suggest --json` gives for them. Its `errors.xml` is in
+//! the fixtures as `errors.json` and `errors-<locale>.ftl`, and its generator
+//! as the `generator.strings` it is compiled from. Its one `--generate-all`
+//! fixture is not here: `divvun.suggest` has no such mode.
 
 use std::path::Path;
 
@@ -16,47 +15,9 @@ use crate::bundle::Bundle;
 use crate::modules::PipelineValue;
 use crate::modules::hfst::att_tests::write_hfstol;
 
-/// The fixtures run: those whose errors agree with libdivvun's, or with
-/// `deliberate.<name>.json` for those in [`DELIBERATE`].
-const AGREEING: &[&str] = &[
-    "addcohort-comma",
-    "addcohort-intervening",
-    "addcohort-right",
-    "badjel",
-    "blank-order",
-    "casing",
-    "coerror-suggest",
-    "controlchars",
-    "defaults-id",
-    "defaults-re",
-    "delete",
-    "delete-and-suggest",
-    "delete-multiple",
-    "delete-multiple2",
-    "delete-span",
-    "dollar2",
-    "fiinna",
-    "flushing",
-    "html-in-msg",
-    "left-intervening",
-    "left-normspace",
-    "missinglink",
-    "multiple-alternatives",
-    "multiple-alternatives-crossing",
-    "multiple-errtags",
-    "multiple-overlapping",
-    "relations",
-    "relations-multi",
-    "same-as-form",
-    "semroles",
-    "subreadings",
-    "suggestwf-spaces",
-    "tabs",
-    "taopp-case-left",
-    "taopp-left",
-    "taopp-right",
-    "wfcasingright",
-];
+/// Where the fixtures are: each `input.<name>.cg` with libdivvun's
+/// `expected.<name>.json`.
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/suggest");
 
 /// The fixtures `divvun.suggest` gives other errors for than libdivvun on
 /// purpose, each expected as its `deliberate.<name>.json` has them:
@@ -71,8 +32,22 @@ const DELIBERATE: &[&str] = &["casing", "multiple-alternatives-crossing"];
 
 /// The text of the fixture file `name`.
 fn fixture(name: &str) -> String {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/suggest");
-    std::fs::read_to_string(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    let path = Path::new(FIXTURES).join(name);
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+/// The fixtures' names, the `<name>` of each `input.<name>.cg`, sorted.
+fn fixture_names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(FIXTURES)
+        .unwrap()
+        .filter_map(|entry| {
+            let file = entry.unwrap().file_name().into_string().unwrap();
+            let name = file.strip_prefix("input.")?.strip_suffix(".cg")?;
+            Some(name.to_string())
+        })
+        .collect();
+    names.sort();
+    names
 }
 
 /// The lines of `generator.strings`, `analysis:form`, as AT&T text: one
@@ -145,10 +120,10 @@ fn error_id(errors: &serde_json::Map<String, Value>, tag: &str) -> String {
         .to_string()
 }
 
-/// The errors of `report`, a `GrammarOutput`, as libdivvun's `--json` writes
-/// them, `[form, start, end, id, description, suggestions, title]`, sorted as
-/// libdivvun's test sorts them.
-fn errs(report: &Value) -> Vec<Value> {
+/// `report`, a `GrammarOutput`, as libdivvun's `--json` writes it, each
+/// error `[form, start, end, id, description, suggestions, title]`, with its
+/// errors sorted as libdivvun's test sorts them.
+fn as_libdivvun(report: &Value) -> Value {
     let mut errs: Vec<Value> = report["errors"]
         .as_array()
         .unwrap()
@@ -166,26 +141,29 @@ fn errs(report: &Value) -> Vec<Value> {
         })
         .collect();
     errs.sort_by_key(|e| e.to_string());
-    errs
+    json!({ "errs": errs, "text": report["text"] })
 }
 
-/// The errors fixture `name` is expected to give, as `errs` gives them, with
-/// each libdivvun id mapped through `errors`, the fixtures' `errors.json`.
-fn expected_errs(name: &str, errors: &serde_json::Map<String, Value>) -> Vec<Value> {
+/// What fixture `name` is expected to give, as `as_libdivvun` writes it,
+/// with each libdivvun id mapped through `errors`, the fixtures'
+/// `errors.json`.
+fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
     let file = if DELIBERATE.contains(&name) {
         format!("deliberate.{name}.json")
     } else {
         format!("expected.{name}.json")
     };
-    let expected: Value = serde_json::from_str(&fixture(&file)).unwrap();
-    let mut expected: Vec<Value> = expected["errs"].as_array().unwrap().clone();
-    for err in &mut expected {
+    let mut expected: Value = serde_json::from_str(&fixture(&file)).unwrap();
+    let errs = expected["errs"].as_array_mut().unwrap();
+    for err in errs.iter_mut() {
         err[3] = error_id(errors, err[3].as_str().unwrap()).into();
     }
-    expected.sort_by_key(|e| e.to_string());
+    errs.sort_by_key(|e| e.to_string());
     expected
 }
 
+// [spec:drt:req:divvun.suggest.libdivvun-parity+1/test]
+// [spec:drt:sem:divvun.suggest+1/test]
 // [spec:drt:req:divvun.suggest.per-reading/test]
 // [spec:drt:req:divvun.suggest.relations-multi/test]
 // [spec:drt:def:divvun.suggest.error-tags+1/test]
@@ -204,7 +182,9 @@ async fn libdivvun_fixtures_give_libdivvun_results() {
     let errors = errors.as_object().unwrap();
 
     let mut differing = Vec::new();
-    for name in AGREEING {
+    let names = fixture_names();
+    assert_eq!(names.len(), 41, "libdivvun has 41 suggest fixtures");
+    for name in names {
         let input = fixture(&format!("input.{name}.cg"));
         let outputs: Vec<_> = handle
             .forward(PipelineValue::String(input))
@@ -214,12 +194,10 @@ async fn libdivvun_fixtures_give_libdivvun_results() {
         let [Ok(PipelineValue::Json(report))] = outputs.as_slice() else {
             panic!("{name}: suggest gives one report, not {outputs:?}");
         };
-        let (given, expected) = (errs(report), expected_errs(name, errors));
+        let (given, expected) = (as_libdivvun(report), expected(&name, errors));
         if given != expected {
             differing.push(format!(
-                "{name}:\n  gives    {}\n  expected {}",
-                Value::from(given),
-                Value::from(expected)
+                "{name}:\n  gives    {given}\n  expected {expected}"
             ));
         }
     }

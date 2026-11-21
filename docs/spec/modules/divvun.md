@@ -136,18 +136,18 @@ builds with `mod-divvun`.
 
 ## divvun.suggest
 
-> [spec:drt:sem:divvun.suggest]
+> [spec:drt:sem:divvun.suggest+1]
 > Running `divvun.suggest` on a grammar checker's CG-3 stream, after its
 > grammar has marked the errors, outputs a JSON report of the errors
 > (`divvun.suggest.report`) or, with `format: "cg"`, the stream with the
-> forms generated for it (`divvun.suggest.cg-format`). The input, trimmed,
-> is checked as one sentence however long it is. The report's `text` is
-> each cohort's word form followed by the blank after it, unescaped (`\n` a
-> newline, any other `\x` its `x`, `[` and `]` dropped), leaving out the
-> blank before the first cohort, the blank after the last, and both the
-> form and the blank after it of an added cohort, one with a kept reading
-> tagged `ADDED`, `ADDED-AFTER-BLANK` or `ADDED-BEFORE-BLANK` (with or
-> without `&`). Each distinct error tag (`divvun.suggest.error-tags`) of a
+> forms generated for it (`divvun.suggest.cg-format`). The input is checked
+> as one sentence however long it is. The report's `text` is the blank
+> before the first cohort, then each cohort's word form followed by the
+> blank after it, unescaped (`\n` a newline, any other `\x` its `x`, `[`
+> and `]` dropped), leaving out both the form and the blank after it of an
+> added cohort, one with a kept reading tagged `ADDED`, `ADDED-AFTER-BLANK`
+> or `ADDED-BEFORE-BLANK` (with or without `&`); the text of an input with
+> no cohort is its blank. Each distinct error tag (`divvun.suggest.error-tags`) of a
 > cohort gives at most one error. Stream commands and text lines contribute
 > nothing, and a reading line that does not parse is skipped with a
 > warning. (What a word-form line that does not parse does is not settled
@@ -344,10 +344,18 @@ builds with `mod-divvun`.
 > accepted, as the speller checks words alone, and every binding's
 > documentation of `isCorrect` MUST say so.
 
-> [spec:drt:req:divvun.suggest.libdivvun-parity]
-> `divvun.suggest` MUST give the errors, spans and suggestions libdivvun's
-> `divvun-suggest` gives for each of libdivvun's suggest regression
-> fixtures, compared with positions in UTF-16 and errors in sorted order.
+> [spec:drt:req:divvun.suggest.libdivvun-parity+1]
+> `divvun.suggest` MUST give the text, errors, spans, messages and
+> suggestions libdivvun's `divvun-suggest --json` gives for each of
+> libdivvun's suggest regression fixtures, with the fixtures' `errors.xml`
+> as an `errors.json` and Fluent messages, compared with positions in
+> UTF-16 and errors in sorted order, and an error's id the key
+> `errors.json` maps libdivvun's to (`divvun.suggest.errors-json`). Where
+> this specification departs from libdivvun on purpose, it MUST give what
+> the specification says instead: a `SUGGESTWF` form keeps the casing it is
+> written in (`divvun.suggest.suggestions`), and an error tag of a cohort
+> that a `LEFT`, `RIGHT` or `DELETE`*n* relation of another cohort with that
+> tag points at becomes a co-error tag (`divvun.suggest.error-tags`).
 
 > [spec:drt:req:divvun.suggest.per-reading]
 > `divvun.suggest` MUST work out errors and suggestions per reading, as

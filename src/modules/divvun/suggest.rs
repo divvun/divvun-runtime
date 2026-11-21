@@ -187,7 +187,7 @@ pub struct SuggestConfig {
     pub format: Option<String>,
 }
 
-// [spec:drt:sem:divvun.suggest]
+// [spec:drt:sem:divvun.suggest+1]
 /// Turns a grammar checker's CG3 stream, after its grammar has marked the
 /// errors, into a report of the errors with their messages and suggested
 /// corrections, and outputs it as JSON (a `GrammarOutput`).
@@ -305,7 +305,7 @@ impl Suggest {
     }
 }
 
-// [spec:drt:sem:divvun.suggest]
+// [spec:drt:sem:divvun.suggest+1]
 // [spec:drt:def:divvun.suggest.config]
 // [spec:drt:req:module.blocking-errors]
 // [spec:drt:req:divvun.suggest-ignore]
@@ -1157,7 +1157,7 @@ fn build_squiggle_replacement(
     }
 }
 
-// [spec:drt:sem:divvun.suggest]
+// [spec:drt:sem:divvun.suggest+1]
 // [spec:drt:req:divvun.suggest.span+2]
 fn clean_blank(raw: &str) -> String {
     let mut escaped = false;
@@ -1282,8 +1282,9 @@ struct Suggester<'a> {
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarOutput {
-    /// The text, rebuilt from the stream's word forms and the blanks between
-    /// them, leaving out cohorts tagged as added (`&ADDED` and its variants).
+    /// The text, rebuilt from the stream's word forms and the blanks before,
+    /// between and after them, leaving out cohorts tagged as added (`&ADDED`
+    /// and its variants).
     pub text: String,
     /// The errors found. Errors that overlap are each widened to cover the
     /// other, with their suggestions widened to match.
@@ -1604,9 +1605,10 @@ impl<'a> Suggester<'a> {
         expand_errs(&mut sentence.errs, &text);
     }
 
-    // [spec:drt:sem:divvun.suggest]
+    // [spec:drt:sem:divvun.suggest+1]
+    // [spec:drt:req:divvun.suggest.libdivvun-parity+1]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
-        let input = cg3::Output::new(reader.trim());
+        let input = cg3::Output::new(reader);
         let mut sentence = Sentence::default();
         let mut pos = 0;
         let mut raw_blank = String::new(); // Accumulated blank for next cohort
@@ -1627,6 +1629,13 @@ impl<'a> Suggester<'a> {
                 cg3::Block::Cohort(cg_cohort) => {
                     tracing::debug!("Processing cohort: {:?}", cg_cohort.word_form);
 
+                    if current_cohort.is_none() {
+                        // The blank before the first cohort is text too, so
+                        // that positions count from the start of the input.
+                        let clean = clean_blank(&raw_blank);
+                        sentence.text.push_str(&clean);
+                        pos += clean.len();
+                    }
                     // Save the previous cohort if we have one (delayed save pattern)
                     if let Some(mut cohort) = current_cohort.take() {
                         cohort.pos = pos;
@@ -1689,17 +1698,17 @@ impl<'a> Suggester<'a> {
             }
         }
 
-        // Save final cohort if we have one (matching C++ end-of-input handling)
+        // The blank still accumulated here trails the last cohort
+        // (raw_final_blank), or is all the input when it has no cohort.
+        let final_blank = clean_blank(&raw_blank);
         if let Some(mut cohort) = current_cohort {
             cohort.pos = pos;
 
-            // Its raw_pre_blank was already set when the cohort was created; the
-            // blank still accumulated here trails the last cohort (raw_final_blank).
-
-            // Add cohort form to text. Nothing follows it, so unlike the loop
+            // Nothing is positioned after the last cohort, so unlike the loop
             // above this does not advance `pos`.
             if cohort.added == AddedStatus::NotAdded {
                 sentence.text.push_str(&cohort.form);
+                sentence.text.push_str(&final_blank);
             }
 
             // Track ID mapping before pushing
@@ -1709,6 +1718,8 @@ impl<'a> Suggester<'a> {
                     .insert(cohort.id, sentence.cohorts.len());
             }
             sentence.cohorts.push(cohort);
+        } else {
+            sentence.text.push_str(&final_blank);
         }
 
         // Store any remaining blank as final blank
