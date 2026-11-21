@@ -981,7 +981,7 @@ pub struct TtsConfig {
 /// marker from `cg3.sentences`, `BREAK:ms` between U+001F characters, gives
 /// that many milliseconds of silence instead, and one that starts with the
 /// `OPTS:...` settings `cg3.sentences` puts in front of a sentence is spoken
-/// at the `pace` they set.
+/// at the run's pace multiplied by the `pace` they set.
 ///
 /// The configuration the pipeline runs with, given under the command's id, can
 /// override `speaker` and `language`, and set `pace` (the speaking rate, 1 by
@@ -1093,35 +1093,34 @@ fn parse_break_sentinel(s: &str) -> Option<u32> {
         .ok()
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-struct SentenceOpts {
-    pace: Option<f32>,
-}
-
 // [spec:drt:req:speech.tts.ssml]
-/// Strip the `\x1FOPTS:k=v;k=v\x1F` prefix (if any) off a sentence and parse
-/// it into structured overrides. Emitted by `cg3::sentences` when wrapping
-/// SSML elements (e.g. `<prosody rate>`) tag the cohorts of a sentence.
-fn parse_opts_prefix(s: &str) -> (SentenceOpts, &str) {
+// [spec:drt:req:speech.tts-pace]
+/// Strip the `\x1FOPTS:k=v;k=v\x1F` prefix (if any) off a sentence, and give
+/// the pace to speak the rest at: the run's `pace`, multiplied by the
+/// prefix's `pace` when that is a number. Emitted by `cg3::sentences` when
+/// wrapping SSML elements (e.g. `<prosody rate>`) tag the cohorts of a
+/// sentence, with a `pace` that is a multiplier, as `rate_to_pace_multiplier`
+/// makes it.
+fn parse_opts_prefix(s: &str, pace: f32) -> (f32, &str) {
     let Some(rest) = s.strip_prefix("\x1FOPTS:") else {
-        return (SentenceOpts::default(), s);
+        return (pace, s);
     };
     let Some(end) = rest.find('\x1F') else {
-        return (SentenceOpts::default(), s);
+        return (pace, s);
     };
     let (kvs, after) = rest.split_at(end);
     let text = &after[1..]; // skip the closing \x1F
-    let mut opts = SentenceOpts::default();
+    let mut multiplier = 1.0;
     for kv in kvs.split(';') {
         let Some((k, v)) = kv.split_once('=') else {
             continue;
         };
         match k {
-            "pace" => opts.pace = v.parse::<f32>().ok(),
+            "pace" => multiplier = v.parse::<f32>().unwrap_or(1.0),
             _ => {}
         }
     }
-    (opts, text)
+    (pace * multiplier, text)
 }
 
 // [spec:drt:req:speech.tts.ssml]
@@ -1209,8 +1208,7 @@ impl CommandRunner for Tts {
                 let (samples, word_timings) = if let Some(ms) = parse_break_sentinel(&sentence) {
                     (silence_samples(ms), Vec::new())
                 } else {
-                    let (opts, text) = parse_opts_prefix(&sentence);
-                    let effective_pace = opts.pace.unwrap_or(pace);
+                    let (effective_pace, text) = parse_opts_prefix(&sentence, pace);
                     speak_sentence(
                         self.clone(),
                         text.to_string(),
@@ -1276,24 +1274,24 @@ mod tts_tests {
     // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_extracted() {
-        let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=1.25\x1FHello world.");
-        assert_eq!(opts.pace, Some(1.25));
+        let (pace, text) = parse_opts_prefix("\x1FOPTS:pace=1.25\x1FHello world.", 1.0);
+        assert_eq!(pace, 1.25);
         assert_eq!(text, "Hello world.");
     }
 
     // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_absent_passes_through() {
-        let (opts, text) = parse_opts_prefix("Hello world.");
-        assert!(opts.pace.is_none());
+        let (pace, text) = parse_opts_prefix("Hello world.", 1.5);
+        assert_eq!(pace, 1.5);
         assert_eq!(text, "Hello world.");
     }
 
     // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_unknown_keys_ignored() {
-        let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=2.0;unknown=foo\x1Fhi");
-        assert_eq!(opts.pace, Some(2.0));
+        let (pace, text) = parse_opts_prefix("\x1FOPTS:pace=2.0;unknown=foo\x1Fhi", 1.0);
+        assert_eq!(pace, 2.0);
         assert_eq!(text, "hi");
     }
 
@@ -1301,8 +1299,11 @@ mod tts_tests {
     #[test]
     fn opts_prefix_malformed_passes_through() {
         // Missing closing \x1F → treat as plain text.
-        let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=1.0 no closer");
-        assert!(opts.pace.is_none());
-        assert_eq!(text, "\x1FOPTS:pace=1.0 no closer");
+        let (pace, text) = parse_opts_prefix("\x1FOPTS:pace=2.0 no closer", 1.5);
+        assert_eq!(pace, 1.5);
+        assert_eq!(text, "\x1FOPTS:pace=2.0 no closer");
     }
 }
+
+#[cfg(test)]
+mod pace_tests;

@@ -670,6 +670,14 @@ children (
                     main ([spec:drt:req:speech.tts-pace])
                 }
                 deps (modules.speech)
+                log (
+                    {
+                        at 2026-11-21T13:08:10.900742Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
