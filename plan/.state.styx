@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T19:36:59.863809Z
+last_sync_at 2026-11-21T19:42:11.97949Z
 
 rule_versions (
     {id bundle, version 0}
@@ -221,7 +221,7 @@ rule_versions (
     {id swift.names, version 0}
     {id swift.pipeline, version 0}
     {id ts-api, version 1}
-    {id ts-api.command-fn, version 1}
+    {id ts-api.command-fn, version 2}
     {id ts-api.command-fn.optional-options, version 0}
     {id ts-api.core, version 1}
     {id ts-api.core.ref, version 0}
@@ -504,6 +504,8 @@ impl_evidence (
         bundle.path-errors
     ), covered_claims (
         {impl_name main, rule bundle.path-errors}
+    ), rule_versions_seen (
+        {id bundle.path-errors, version 1}
     )}
     {id fixes.cg3-parse, covered_rules (
         cg3.parse-advances
@@ -769,6 +771,13 @@ impl_evidence (
         {impl_name main, rule speech.tts.recover}
     ), rule_versions_seen (
         {id speech.tts.recover, version 0}
+    )}
+    {id hardening.pipeline.assets-glob, covered_rules (
+        bundle.assets.glob-uniform
+    ), covered_claims (
+        {impl_name main, rule bundle.assets.glob-uniform}
+    ), rule_versions_seen (
+        {id bundle.assets.glob-uniform, version 0}
     )}
     {id hardening.pipeline.backpressure, covered_rules (
         pipeline.handle.lossless
@@ -1086,10 +1095,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.pipeline.assets-glob, covered_rules (
-        bundle.assets.glob-uniform
+    {id hardening.ts-api.optional-options, covered_rules (
+        ts-api.command-fn.optional-options
     ), covered_claims (
-        {impl_name main, rule bundle.assets.glob-uniform}
+        {impl_name main, rule ts-api.command-fn.optional-options}
     )}
 )
 

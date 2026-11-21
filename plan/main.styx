@@ -1267,6 +1267,14 @@ children (
                             main ([spec:drt:req:ts-api.command-fn.optional-options])
                         }
                         deps (ts-api fixes.sentences-mode fixes.tts-config)
+                        log (
+                            {
+                                at 2026-11-21T19:39:04.056852Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

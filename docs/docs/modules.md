@@ -86,6 +86,9 @@ let sentences = cg3.sentences(input, {
 });
 ```
 
+`mode` is optional and `"surface"` by default, so `cg3.sentences(input)`
+does the same.
+
 **Input**: String (CG3) | **Output**: ArrayString
 
 :end

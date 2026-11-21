@@ -172,7 +172,8 @@ fn generate_ts(module: &Module) -> Result<String, std::fmt::Error> {
     Ok(format!("{TS_HEADER}{}", generate_body(module)?))
 }
 
-// [spec:drt:def:ts-api.command-fn+1]
+// [spec:drt:def:ts-api.command-fn+2]
+// [spec:drt:req:ts-api.command-fn.optional-options]
 // [spec:drt:req:ts-api.jsdoc]
 /// A module's interfaces and command functions, without the import of
 /// `mod.ts` they need.
@@ -253,20 +254,20 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
     }
 
     for command in module.commands {
+        let (first, rest) = command
+            .name
+            .split_at(command.name.chars().next().map_or(0, char::len_utf8));
+        let options_type = format!("{}{rest}Options", first.to_uppercase());
+        // Options none of which must be given can be left out altogether.
+        let options_marker = if command.args.iter().all(|arg| arg.optional) {
+            "?"
+        } else {
+            ""
+        };
+
         // Generate options interface if there are arguments
         if !command.args.is_empty() {
-            writeln!(
-                &mut s,
-                "export interface {}Options {{",
-                command
-                    .name
-                    .chars()
-                    .next()
-                    .unwrap()
-                    .to_uppercase()
-                    .collect::<String>()
-                    + &command.name[1..]
-            )?;
+            writeln!(&mut s, "export interface {options_type} {{")?;
             for arg in command.args {
                 let optional_marker = if arg.optional { "?" } else { "" };
                 if let Some(doc) = field_doc(command.shape, arg.name) {
@@ -308,27 +309,15 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
                 command.name
             )?;
         } else {
-            // With options object
-            let options_type = format!(
-                "{}Options",
-                command
-                    .name
-                    .chars()
-                    .next()
-                    .unwrap()
-                    .to_uppercase()
-                    .collect::<String>()
-                    + &command.name[1..]
-            );
             writeln!(
                 &mut s,
-                "export function {}(id: string, input: PipelineValue, options: {}): Command;",
-                command.name, options_type
+                "export function {}(id: string, input: PipelineValue, options{options_marker}: {options_type}): Command;",
+                command.name
             )?;
             writeln!(
                 &mut s,
-                "export function {}(input: PipelineValue, options: {}): Command;",
-                command.name, options_type
+                "export function {}(input: PipelineValue, options{options_marker}: {options_type}): Command;",
+                command.name
             )?;
         }
 
@@ -347,22 +336,10 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
                 "    const input = hasId ? arg2! : arg1 as PipelineValue;"
             )?;
         } else {
-            // With options object
-            let options_type = format!(
-                "{}Options",
-                command
-                    .name
-                    .chars()
-                    .next()
-                    .unwrap()
-                    .to_uppercase()
-                    .collect::<String>()
-                    + &command.name[1..]
-            );
             writeln!(
                 &mut s,
-                "export function {}(arg1: string | PipelineValue, arg2: PipelineValue | {}, arg3?: {}): Command {{",
-                command.name, options_type, options_type
+                "export function {}(arg1: string | PipelineValue, arg2{options_marker}: PipelineValue | {options_type}, arg3?: {options_type}): Command {{",
+                command.name
             )?;
             writeln!(&mut s, "    const hasId = typeof arg1 === 'string';")?;
             writeln!(&mut s, "    const id = hasId ? arg1 : undefined;")?;
@@ -370,11 +347,17 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
                 &mut s,
                 "    const input = hasId ? arg2 as PipelineValue : arg1 as PipelineValue;"
             )?;
-            writeln!(
-                &mut s,
-                "    const options = hasId ? arg3! : arg2 as {};",
-                options_type
-            )?;
+            if options_marker.is_empty() {
+                writeln!(
+                    &mut s,
+                    "    const options = hasId ? arg3! : arg2 as {options_type};"
+                )?;
+            } else {
+                writeln!(
+                    &mut s,
+                    "    const options: {options_type} = (hasId ? arg3 : arg2 as {options_type} | undefined) ?? {{}};"
+                )?;
+            }
         }
 
         writeln!(&mut s, "    return new Command({{")?;
@@ -449,7 +432,7 @@ trait AsTypeScriptType {
     fn as_ts_type_with_schema(&self, schema: Option<&str>) -> String;
 }
 
-// [spec:drt:def:ts-api.command-fn+1]
+// [spec:drt:def:ts-api.command-fn+2]
 impl AsTypeScriptType for crate::modules::Ty {
     fn as_ts_type(&self) -> String {
         self.as_ts_type_with_schema(None)
