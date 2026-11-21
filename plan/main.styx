@@ -468,6 +468,14 @@ children (
                     main ([spec:drt:req:spell.suggest-output])
                 }
                 deps (modules.spell)
+                log (
+                    {
+                        at 2026-11-21T12:00:42.885817Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
