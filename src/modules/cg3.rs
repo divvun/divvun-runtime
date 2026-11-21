@@ -1009,10 +1009,12 @@ impl FromStr for SentenceMode {
 ///
 /// The `<DRT-...>` tags `hfst.tokenize` puts on SSML input carry through for
 /// `speech.tts`. A cohort tagged `<DRT-BREAK-AFTER:ms>` ends its sentence and
-/// is followed by a pause marker, `BREAK:ms` between U+001F characters. The
-/// other `<DRT-NAME:value>` tags of a sentence's first cohort go in front of
-/// the sentence as `OPTS:name=value;...` between U+001F characters, names in
-/// lower case, with a `pace` worked out from any `<prosody rate>`.
+/// is followed by a pause marker, `BREAK:ms` between U+001F characters; one
+/// tagged `<DRT-BREAK-BEFORE:ms>` ends the sentence before it and is preceded
+/// by one. The other `<DRT-NAME:value>` tags of a sentence's first cohort go
+/// in front of the sentence as `OPTS:name=value;...` between U+001F
+/// characters, names in lower case, with a `pace` worked out from any
+/// `<prosody rate>`.
 #[derive(facet::Facet)]
 struct Sentences {
     /// The text a cohort gives: `"surface"`, the default, for its word form,
@@ -1063,14 +1065,13 @@ fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
     }
 }
 
-// [spec:drt:req:cg3.sentences.drt]
-fn after_break_ms(cohort: &Cohort<'_>) -> Option<u32> {
+// [spec:drt:req:cg3.sentences.drt+1]
+/// The pause a cohort's kept readings ask for with a tag that starts with
+/// `prefix`, `<DRT-BREAK-AFTER:` or `<DRT-BREAK-BEFORE:`.
+fn break_ms(cohort: &Cohort<'_>, prefix: &str) -> Option<u32> {
     for r in cohort.kept() {
         for t in &r.tags {
-            if let Some(rest) = t
-                .strip_prefix("<DRT-BREAK-AFTER:")
-                .and_then(|s| s.strip_suffix('>'))
-            {
+            if let Some(rest) = t.strip_prefix(prefix).and_then(|s| s.strip_suffix('>')) {
                 if let Ok(ms) = rest.parse::<u32>() {
                     return Some(ms);
                 }
@@ -1080,11 +1081,11 @@ fn after_break_ms(cohort: &Cohort<'_>) -> Option<u32> {
     None
 }
 
-// [spec:drt:req:cg3.sentences.drt]
+// [spec:drt:req:cg3.sentences.drt+1]
 /// Walk a cohort's readings and collect every `<DRT-*:V>` tag (except
-/// `<DRT-BREAK-AFTER>` which is consumed separately). Values are
-/// percent-decoded. Keys are lowercased with hyphens preserved
-/// (e.g. `DRT-PROSODY-RATE` → `prosody-rate`).
+/// `<DRT-BREAK-AFTER>` and `<DRT-BREAK-BEFORE>`, which are consumed
+/// separately). Values are percent-decoded. Keys are lowercased with hyphens
+/// preserved (e.g. `DRT-PROSODY-RATE` → `prosody-rate`).
 fn cohort_opts(cohort: &Cohort<'_>) -> std::collections::BTreeMap<String, String> {
     let mut out = std::collections::BTreeMap::new();
     for r in cohort.kept() {
@@ -1095,7 +1096,7 @@ fn cohort_opts(cohort: &Cohort<'_>) -> std::collections::BTreeMap<String, String
             let Some((name, value)) = inner.split_once(':') else {
                 continue;
             };
-            if name == "BREAK-AFTER" {
+            if matches!(name, "BREAK-AFTER" | "BREAK-BEFORE") {
                 continue;
             }
             let key = name.to_ascii_lowercase();
@@ -1106,7 +1107,7 @@ fn cohort_opts(cohort: &Cohort<'_>) -> std::collections::BTreeMap<String, String
     out
 }
 
-// [spec:drt:req:cg3.sentences.drt]
+// [spec:drt:req:cg3.sentences.drt+1]
 /// Percent-decode `%XX` sequences. Invalid sequences pass through verbatim.
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
@@ -1128,7 +1129,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
-// [spec:drt:req:cg3.sentences.drt]
+// [spec:drt:req:cg3.sentences.drt+1]
 /// SSML 1.1 §3.2.4 `<prosody rate>` → multiplier on the synth's `pace`.
 /// Accepts the raw SSML string (e.g. `"fast"`, `"200%"`). Returns None for
 /// values we can't make sense of.
@@ -1147,7 +1148,7 @@ fn rate_to_pace_multiplier(rate: &str) -> Option<f32> {
     }
 }
 
-// [spec:drt:req:cg3.sentences.drt]
+// [spec:drt:req:cg3.sentences.drt+1]
 fn format_sentence(text: String, opts: &std::collections::BTreeMap<String, String>) -> String {
     if opts.is_empty() {
         return text;
@@ -1172,7 +1173,7 @@ fn format_sentence(text: String, opts: &std::collections::BTreeMap<String, Strin
 }
 
 // [spec:drt:sem:cg3.sentences]
-// [spec:drt:req:cg3.sentences.drt]
+// [spec:drt:req:cg3.sentences.drt+1]
 fn extract_sentences(
     input: &str,
     mode: SentenceMode,
@@ -1186,12 +1187,19 @@ fn extract_sentences(
 
     for block in output.iter().filter_map(Result::ok) {
         if let Block::Cohort(cohort) = block {
+            if let Some(ms) = break_ms(&cohort, "<DRT-BREAK-BEFORE:") {
+                if !current.is_empty() {
+                    sentences.push(format_sentence(current.join(" "), &current_opts));
+                    current.clear();
+                }
+                sentences.push(format!("\x1FBREAK:{ms}\x1F"));
+            }
             // Capture the opts from the first cohort of each sentence.
             if current.is_empty() {
                 current_opts = cohort_opts(&cohort);
             }
             current.push(cohort_text(&cohort, mode).to_string());
-            if let Some(ms) = after_break_ms(&cohort) {
+            if let Some(ms) = break_ms(&cohort, "<DRT-BREAK-AFTER:") {
                 sentences.push(format_sentence(current.join(" "), &current_opts));
                 current.clear();
                 current_opts.clear();
@@ -1551,6 +1559,9 @@ mod phon_tag_tests;
 mod display_tests;
 
 #[cfg(test)]
+mod break_before_tests;
+
+#[cfg(test)]
 mod sentences_tests {
     use super::*;
 
@@ -1597,7 +1608,7 @@ mod sentences_tests {
         assert!(sentences[1].ends_with('?'));
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn break_tag_emits_sentinel() {
         let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-BREAK-AFTER:500>\n\"<world>\"\n\t\"world\" N <W:0.0>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
@@ -1614,7 +1625,7 @@ mod sentences_tests {
         );
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn break_tag_without_sentence_punct_still_flushes() {
         let cg3 = "\"<foo>\"\n\t\"foo\" N <W:0.0> <DRT-BREAK-AFTER:250>\n\"<bar>\"\n\t\"bar\" N <W:0.0>\n";
@@ -1630,9 +1641,9 @@ mod sentences_tests {
         );
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
-    fn after_break_ms_helper() {
+    fn break_ms_reads_only_its_tag() {
         // Round-trip a cohort with the break tag and verify extraction.
         let cg3 = "\"<x>\"\n\t\"x\" N <W:0.0> <DRT-BREAK-AFTER:1234>\n";
         let output = Output::new(cg3);
@@ -1647,10 +1658,11 @@ mod sentences_tests {
                 }
             })
             .expect("cohort");
-        assert_eq!(after_break_ms(&cohort), Some(1234));
+        assert_eq!(break_ms(&cohort, "<DRT-BREAK-AFTER:"), Some(1234));
+        assert_eq!(break_ms(&cohort, "<DRT-BREAK-BEFORE:"), None);
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn prosody_rate_synthesises_pace_in_opts() {
         let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n\"<world>\"\n\t\"world\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n\"<.>\"\n\t\".\" CLB <W:0.0> <DRT-PROSODY-RATE:fast>\n";
@@ -1666,7 +1678,7 @@ mod sentences_tests {
         assert!(s.ends_with("Hello world ."), "got: {s:?}");
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn no_drt_tag_means_no_opts_prefix() {
         let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
@@ -1675,7 +1687,7 @@ mod sentences_tests {
         assert_eq!(sentences, vec!["Hello .".to_string()]);
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn prosody_rate_and_break_combine() {
         let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-PROSODY-RATE:slow> <DRT-BREAK-AFTER:500>\n\"<world>\"\n\t\"world\" N <W:0.0>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
@@ -1691,7 +1703,7 @@ mod sentences_tests {
         );
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn cohort_opts_collects_many_drt_tags() {
         let cg3 = "\"<a>\"\n\t\"a\" N <W:0.0> <DRT-PROSODY-RATE:fast> <DRT-VOICE-GENDER:female> <DRT-EMPHASIS:strong> <DRT-BREAK-AFTER:500>\n";
@@ -1715,7 +1727,7 @@ mod sentences_tests {
         assert!(!opts.contains_key("break-after"));
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn cohort_opts_percent_decodes() {
         let cg3 = "\"<a>\"\n\t\"a\" N <W:0.0> <DRT-PROSODY-CONTOUR:(0%25,+20Hz)%20(50%25,+30Hz)>\n";
@@ -1738,7 +1750,7 @@ mod sentences_tests {
         );
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     #[test]
     fn multi_attr_opts_emits_sorted_keys() {
         let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-VOICE-GENDER:female> <DRT-PROSODY-RATE:fast> <DRT-EMPHASIS:strong>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
@@ -1862,7 +1874,7 @@ mod sentences_tests {
         assert_eq!(sentences, vec!["foo . bar"]);
     }
 
-    // [spec:drt:req:cg3.sentences.drt/test]
+    // [spec:drt:req:cg3.sentences.drt+1/test]
     /// `cohort_opts` is first-wins, so a removed reading's `<DRT-*>` tag could
     /// otherwise shadow the kept reading's value.
     #[test]

@@ -171,21 +171,23 @@ in builds with `mod-cg3`.
 > form when it has none. A `mode` that is missing, not a string, or neither of
 > these MUST mean `"surface"`.
 
-> [spec:drt:req:cg3.sentences.drt]
+> [spec:drt:req:cg3.sentences.drt+1]
 > `cg3.sentences` MUST carry the `<DRT-...>` tags `hfst.tokenize` puts on
 > SSML input through to `speech.tts`. A cohort with a kept reading tagged
 > `<DRT-BREAK-AFTER:ms>`, `ms` a whole number, MUST end its sentence,
 > whatever its word form, and be followed by a value of its own, `BREAK:ms`
-> between two U+001F characters. A sentence whose first cohort's kept
-> readings carry other `<DRT-NAME:value>` tags MUST start with `OPTS:` and
-> their settings between two U+001F characters: each `name=value`, joined
-> with `;`, the name in lower case and the value percent-decoded, the first
-> reading's value winning when two give one name, sorted by name; and in
-> front of them `pace=` and a multiplier of the synthesizer's pace when
-> there is a `prosody-rate` it understands: `x-slow` 0.5, `slow` 0.75,
-> `medium` and `default` 1, `fast` 1.25, `x-fast` 1.5, and `N%` N/100 for a
-> positive N. A sentence whose first cohort has none of these tags has no
-> such prefix.
+> between two U+001F characters. A cohort with a kept reading tagged
+> `<DRT-BREAK-BEFORE:ms>` MUST end the sentence before it, if one has begun,
+> and be preceded by such a value of its own. A sentence whose first cohort's
+> kept readings carry `<DRT-NAME:value>` tags other than these two MUST
+> start with `OPTS:` and their settings between two U+001F characters: each
+> `name=value`, joined with `;`, the name in lower case and the value
+> percent-decoded, the first reading's value winning when two give one name,
+> sorted by name; and in front of them `pace=` and a multiplier of the
+> synthesizer's pace when there is a `prosody-rate` it understands: `x-slow`
+> 0.5, `slow` 0.75, `medium` and `default` 1, `fast` 1.25, `x-fast` 1.5, and
+> `N%` N/100 for a positive N. A sentence whose first cohort has none of
+> these tags has no such prefix.
 
 ## Fixes
 

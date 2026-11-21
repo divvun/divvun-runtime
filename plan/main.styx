@@ -1006,6 +1006,14 @@ children (
                             modules.speech
                             fixes.tts-pace
                         )
+                        log (
+                            {
+                                at 2026-11-21T19:11:48.252425Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

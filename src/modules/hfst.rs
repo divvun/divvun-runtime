@@ -192,8 +192,10 @@ fn run_tokenizer(
 /// `<voice>`, `<lang>`, `<emphasis>`, `<say-as>` and `<phoneme>` elements
 /// around it, as `<DRT-NAME:value>` tags such as `<DRT-PROSODY-RATE:fast>`. A
 /// `<break>` adds `<DRT-BREAK-AFTER:ms>` to the readings of the last cohort
-/// before it, the milliseconds taken from its `time`, else its `strength`,
-/// else 500. A `<sub>` is tokenized as its `alias` in place of its content.
+/// before it, or, when no cohort comes before it, `<DRT-BREAK-BEFORE:ms>` to
+/// those of the first cohort after it, the milliseconds taken from its
+/// `time`, else its `strength`, else 500. A `<sub>` is tokenized as its
+/// `alias` in place of its content.
 /// `cg3.sentences` turns these tags into instructions for `speech.tts`.
 ///
 /// `model_path` names the tokenizer, a `.pmhfst` file in the bundle's assets.
@@ -318,6 +320,7 @@ struct SsmlFrame {
 
 // [spec:drt:req:hfst.tokenize.ssml]
 // [spec:drt:req:hfst.tokenize.ssml.break]
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
 // [spec:drt:req:module.blocking-errors]
 #[cfg(feature = "mod-ssml")]
 impl Tokenize {
@@ -352,15 +355,7 @@ impl Tokenize {
                         continue;
                     }
                     let fragment = self.tokenize_one(trimmed.to_string(), &frame).await?;
-
-                    if pending_break_ms > 0 && !fragments.is_empty() {
-                        let last_idx = fragments.len() - 1;
-                        fragments[last_idx] =
-                            inject_break_after_tag(&fragments[last_idx], pending_break_ms);
-                        pending_break_ms = 0;
-                    }
-
-                    fragments.push(fragment);
+                    push_run(&mut fragments, &mut pending_break_ms, fragment);
                 }
                 ParserEvent::Empty(ParsedElement::Break(attrs)) => {
                     pending_break_ms = pending_break_ms.saturating_add(break_ms(&attrs));
@@ -445,15 +440,7 @@ impl Tokenize {
                                 if !trimmed.is_empty() {
                                     let fragment =
                                         self.tokenize_one(trimmed.to_string(), &parent).await?;
-                                    if pending_break_ms > 0 && !fragments.is_empty() {
-                                        let last_idx = fragments.len() - 1;
-                                        fragments[last_idx] = inject_break_after_tag(
-                                            &fragments[last_idx],
-                                            pending_break_ms,
-                                        );
-                                        pending_break_ms = 0;
-                                    }
-                                    fragments.push(fragment);
+                                    push_run(&mut fragments, &mut pending_break_ms, fragment);
                                 }
                             }
                             frame.suppress = true;
@@ -472,9 +459,10 @@ impl Tokenize {
             }
         }
 
-        if pending_break_ms > 0 && !fragments.is_empty() {
-            let last_idx = fragments.len() - 1;
-            fragments[last_idx] = inject_break_after_tag(&fragments[last_idx], pending_break_ms);
+        if pending_break_ms > 0
+            && let Some(last) = fragments.iter().rposition(|f| has_cohort(f))
+        {
+            fragments[last] = inject_break_after_tag(&fragments[last], pending_break_ms);
         }
 
         Ok(fragments.concat().into())
@@ -680,6 +668,57 @@ fn inject_opts_tags(fragment: &str, frame: &SsmlFrame) -> String {
             out.push_str(line);
             out.push('\n');
         }
+    }
+    out
+}
+
+// [spec:drt:req:hfst.tokenize.ssml.break]
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+/// Adds `fragment`, the CG3 stream of a run of text, after the runs before
+/// it, first putting the pause still pending from the breaks before it on a
+/// cohort: on the readings of the runs' last cohort before it, as
+/// `<DRT-BREAK-AFTER:ms>`, or, when they have none, on those of this run's
+/// first, as `<DRT-BREAK-BEFORE:ms>`. When neither has a cohort, the pause
+/// stays pending.
+#[cfg(feature = "mod-ssml")]
+fn push_run(fragments: &mut Vec<String>, pending_break_ms: &mut u32, mut fragment: String) {
+    let ms = *pending_break_ms;
+    if ms > 0 {
+        if let Some(last) = fragments.iter().rposition(|f| has_cohort(f)) {
+            fragments[last] = inject_break_after_tag(&fragments[last], ms);
+            *pending_break_ms = 0;
+        } else if has_cohort(&fragment) {
+            fragment = inject_break_before_tag(&fragment, ms);
+            *pending_break_ms = 0;
+        }
+    }
+    fragments.push(fragment);
+}
+
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+/// Whether a CG3 fragment has a cohort. A run of text the tokenizer matches
+/// nothing in has none: it comes out as text lines.
+#[cfg(feature = "mod-ssml")]
+fn has_cohort(fragment: &str) -> bool {
+    fragment.lines().any(|l| l.starts_with("\"<"))
+}
+
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+/// Append `<DRT-BREAK-BEFORE:NNNN>` to every reading line under the first
+/// cohort header in this CG3 fragment.
+#[cfg(feature = "mod-ssml")]
+fn inject_break_before_tag(fragment: &str, ms: u32) -> String {
+    let tag = format!(" <DRT-BREAK-BEFORE:{ms}>");
+    let mut out = String::with_capacity(fragment.len() + 2 * tag.len());
+    let mut cohorts = 0;
+    for line in fragment.lines() {
+        out.push_str(line);
+        if line.starts_with("\"<") {
+            cohorts += 1;
+        } else if cohorts == 1 && line.starts_with('\t') {
+            out.push_str(&tag);
+        }
+        out.push('\n');
     }
     out
 }

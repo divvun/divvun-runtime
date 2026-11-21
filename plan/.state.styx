@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T19:06:03.671755Z
+last_sync_at 2026-11-21T19:17:10.770516Z
 
 rule_versions (
     {id bundle, version 0}
@@ -24,7 +24,7 @@ rule_versions (
     {id cg3.reading-depth, version 0}
     {id cg3.sentences, version 0}
     {id cg3.sentences-mode-optional, version 0}
-    {id cg3.sentences.drt, version 0}
+    {id cg3.sentences.drt, version 1}
     {id cg3.sentences.mode, version 1}
     {id cg3.stream, version 0}
     {id cg3.stream.blocks, version 0}
@@ -744,6 +744,13 @@ impl_evidence (
         {id runtime.forward.output, version 0}
         {id runtime.forward.reuse, version 0}
     )}
+    {id hardening.modules.speech-blanks, covered_rules (
+        speech.stream-blanks
+    ), covered_claims (
+        {impl_name main, rule speech.stream-blanks}
+    ), rule_versions_seen (
+        {id speech.stream-blanks, version 0}
+    )}
     {id hardening.modules.trickle-args, covered_rules (
         debug.trickle.args
     ), covered_claims (
@@ -1067,10 +1074,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.modules.speech-blanks, covered_rules (
-        speech.stream-blanks
+    {id hardening.modules.ssml-leading-break, covered_rules (
+        hfst.tokenize.ssml.leading-break
     ), covered_claims (
-        {impl_name main, rule speech.stream-blanks}
+        {impl_name main, rule hfst.tokenize.ssml.leading-break}
     )}
 )
 
