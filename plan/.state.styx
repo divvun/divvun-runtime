@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T18:28:56.054216Z
+last_sync_at 2026-11-21T18:32:22.409274Z
 
 rule_versions (
     {id bundle, version 0}
@@ -59,7 +59,7 @@ rule_versions (
     {id cli.repl.save, version 0}
     {id cli.repl.set, version 0}
     {id cli.repl.step, version 0}
-    {id cli.run, version 0}
+    {id cli.run, version 1}
     {id cli.run-errors, version 0}
     {id cli.run.break-after, version 0}
     {id cli.run.config, version 0}
@@ -692,6 +692,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id wasm.sink.panics, version 0}
     )}
+    {id hardening.cli.bundle-missing-pipeline, covered_rules (
+        cli.bundle.missing-pipeline
+    ), covered_claims (
+        {impl_name main, rule cli.bundle.missing-pipeline}
+    ), rule_versions_seen (
+        {id cli.bundle.missing-pipeline, version 0}
+    )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output
         runtime.forward.reuse
@@ -1025,10 +1032,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.cli.bundle-missing-pipeline, covered_rules (
-        cli.bundle.missing-pipeline
+    {id hardening.cli.one-shot-flags, covered_rules (
+        cli.run.output-command
     ), covered_claims (
-        {impl_name main, rule cli.bundle.missing-pipeline}
+        {impl_name main, rule cli.run.output-command}
     )}
 )
 

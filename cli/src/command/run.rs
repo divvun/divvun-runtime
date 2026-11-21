@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     io::{self, IsTerminal, Read, Write},
+    path::Path,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -96,7 +97,7 @@ impl Highlighter for ThemedHelper {
 
 impl Helper for ThemedHelper {}
 
-// [spec:drt:req:cli.run]
+// [spec:drt:req:cli.run+1]
 fn format_input_highlighted(
     input: &PipelineValue,
     command: Option<&Command>,
@@ -132,7 +133,7 @@ fn format_input_highlighted(
     }
 }
 
-// [spec:drt:req:cli.run]
+// [spec:drt:req:cli.run+1]
 fn print_input_highlighted(
     shell: &mut Shell,
     input: &PipelineValue,
@@ -219,7 +220,7 @@ struct PipelineRun {
 // [spec:drt:req:cli.repl.step]
 // [spec:drt:req:cli.repl.breakpoint]
 // [spec:drt:req:cli.repl.save]
-// [spec:drt:req:cli.run]
+// [spec:drt:req:cli.run+1]
 async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
     let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
     std::fs::create_dir_all(dirs.data_dir()).into_diagnostic()?;
@@ -561,51 +562,8 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
                         println!("\x1b[1;32m[result]\x1b[0m");
                     }
                     print_input_highlighted(shell, &input, output_cmd)?;
-
-                    if let Some(path) = args.output_path.as_deref() {
-                        match input {
-                            PipelineValue::String(s) => {
-                                std::fs::write(path, s).into_diagnostic()?
-                            }
-                            PipelineValue::Bytes(b) => std::fs::write(path, b).into_diagnostic()?,
-                            PipelineValue::Json(j) => std::fs::write(
-                                path,
-                                serde_json::to_string_pretty(&j).into_diagnostic()?,
-                            )
-                            .into_diagnostic()?,
-                            PipelineValue::Audio(audio) => {
-                                std::fs::write(path, audio.to_wav_bytes().into_diagnostic()?)
-                                    .into_diagnostic()?
-                            }
-                        }
-
-                        if let Some(app) = args.command.as_deref() {
-                            shell
-                                .status_with_color(
-                                    "Running",
-                                    format!("{app} {}", path.display()),
-                                    Color::Cyan,
-                                )
-                                .into_diagnostic()?;
-                            if cfg!(windows) {
-                                std::process::Command::new("pwsh")
-                                    .arg("-c")
-                                    .arg(format!("{app} {}", path.display()))
-                                    .spawn()
-                                    .unwrap()
-                                    .wait()
-                                    .into_diagnostic()?;
-                            } else {
-                                std::process::Command::new("sh")
-                                    .arg("-c")
-                                    .arg(format!("{app} {}", path.display()))
-                                    .spawn()
-                                    .unwrap()
-                                    .wait()
-                                    .into_diagnostic()?;
-                            }
-                            shell.err_erase_line();
-                        }
+                    if let Some(output) = OutputFile::of(args) {
+                        output.write(shell, &input)?;
                     }
                 }
                 Err(e) => {
@@ -718,17 +676,72 @@ fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> 
     Ok(())
 }
 
+// [spec:drt:req:cli.repl.output]
+// [spec:drt:req:cli.run.output-command]
+/// `--output-path`, and the `--command` to run on it, if any.
+struct OutputFile<'a> {
+    path: &'a Path,
+    command: Option<&'a str>,
+}
+
+impl<'a> OutputFile<'a> {
+    fn of(args: &'a RunArgs) -> Option<Self> {
+        args.output_path.as_deref().map(|path| OutputFile {
+            path,
+            command: args.command.as_deref(),
+        })
+    }
+
+    // [spec:drt:req:cli.repl.output]
+    // [spec:drt:req:cli.run.output-command]
+    /// Writes `value` to the file, replacing what it held, then runs the
+    /// command on it and waits for it to end.
+    fn write(&self, shell: &mut Shell, value: &PipelineValue) -> miette::Result<()> {
+        let path = self.path;
+        match value {
+            PipelineValue::String(s) => std::fs::write(path, s).into_diagnostic()?,
+            PipelineValue::Bytes(b) => std::fs::write(path, b).into_diagnostic()?,
+            PipelineValue::Json(j) => {
+                std::fs::write(path, serde_json::to_string_pretty(j).into_diagnostic()?)
+                    .into_diagnostic()?
+            }
+            PipelineValue::Audio(audio) => {
+                std::fs::write(path, audio.to_wav_bytes().into_diagnostic()?).into_diagnostic()?
+            }
+        }
+
+        let Some(app) = self.command else {
+            return Ok(());
+        };
+        let line = format!("{app} {}", path.display());
+        shell
+            .status_with_color("Running", &line, Color::Cyan)
+            .into_diagnostic()?;
+        let shell_program = if cfg!(windows) { "pwsh" } else { "sh" };
+        std::process::Command::new(shell_program)
+            .arg("-c")
+            .arg(&line)
+            .status()
+            .into_diagnostic()?;
+        shell.err_erase_line();
+        Ok(())
+    }
+}
+
 // [spec:drt:req:cli.run.break-after]
 // [spec:drt:req:cli.run-errors]
+// [spec:drt:req:cli.run.output-command]
 /// Runs `input` once through the pipeline of `bundle`, started with `config`,
 /// and prints each value it gives, or with `break_after`, only the first value
-/// that step gives. Fails with the pipeline's error if the input fails.
+/// that step gives, writing each printed value to `output` too. Fails with the
+/// pipeline's error if the input fails.
 async fn run_once(
     shell: &mut Shell,
     bundle: &Bundle,
     config: serde_json::Value,
     input: String,
     break_after: Option<&str>,
+    output: Option<OutputFile<'_>>,
 ) -> miette::Result<()> {
     let captured: Arc<Mutex<Option<(PipelineValue, Command)>>> = Arc::new(Mutex::new(None));
 
@@ -768,7 +781,12 @@ async fn run_once(
             value?;
         }
         match captured.lock().unwrap().take() {
-            Some((value, cmd)) => print_input_highlighted(shell, &value, Some(&cmd))?,
+            Some((value, cmd)) => {
+                print_input_highlighted(shell, &value, Some(&cmd))?;
+                if let Some(output) = &output {
+                    output.write(shell, &value)?;
+                }
+            }
             None => {
                 return Err(miette::miette!(
                     "pipeline produced no output at step '{step}'"
@@ -779,14 +797,18 @@ async fn run_once(
         let output_cmd = bundle.definition().output.resolve(bundle.definition());
 
         while let Some(value) = stream.next().await {
-            print_input_highlighted(shell, &value?, output_cmd)?;
+            let value = value?;
+            print_input_highlighted(shell, &value, output_cmd)?;
+            if let Some(output) = &output {
+                output.write(shell, &value)?;
+            }
         }
     }
 
     Ok(())
 }
 
-// [spec:drt:req:cli.run]
+// [spec:drt:req:cli.run+1]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]
 // [spec:drt:req:cli.pipeline-json]
@@ -843,42 +865,15 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     }
 
     if let Some(input) = args.input.take() {
-        run_once(shell, &bundle, config, input, args.break_after.as_deref()).await?;
-
-        // if let Some(path) = args.output_path.as_deref() {
-        //     match result {
-        //         PipelineValue::Multiple(_) => todo!("multiple not supported"),
-        //         PipelineValue::String(s) => std::fs::write(path, s).map_err(|e| Arc::new(e.into()))?,
-        //         PipelineValue::Bytes(b) => std::fs::write(path, b).map_err(|e| Arc::new(e.into()))?,
-        //         PipelineValue::Json(j) => std::fs::write(
-        //             path,
-        //             serde_json::to_string_pretty(&j).map_err(|e| Arc::new(e.into()))?,
-        //         )
-        //         .map_err(|e| Arc::new(e.into()))?,
-        //         PipelineValue::ArrayString(x) => todo!("multiple not supported"),
-        //         PipelineValue::ArrayBytes(x) => todo!("multiple not supported"),
-        //     }
-        //     println!("Wrote to {}", path.display());
-        //     if let Some(app) = args.command.as_deref() {
-        //         if cfg!(windows) {
-        //             std::process::Command::new("pwsh")
-        //                 .arg("-c")
-        //                 .arg(format!("{app} {}", path.display()))
-        //                 .spawn()
-        //                 .unwrap()
-        //                 .wait()
-        //                 .map_err(|e| Arc::new(e.into()))?;
-        //         } else {
-        //             std::process::Command::new("sh")
-        //                 .arg("-c")
-        //                 .arg(format!("{app} {}", path.display()))
-        //                 .spawn()
-        //                 .unwrap()
-        //                 .wait()
-        //                 .map_err(|e| Arc::new(e.into()))?;
-        //         }
-        //     }
-        // }
+        run_once(
+            shell,
+            &bundle,
+            config,
+            input,
+            args.break_after.as_deref(),
+            OutputFile::of(&args),
+        )
+        .await?;
     } else {
         run_repl(shell, &bundle, &args).await?;
     }
@@ -917,6 +912,54 @@ mod tests {
         Bundle::from_path(dir).await.unwrap()
     }
 
+    /// An unpacked bundle that reverses its input.
+    async fn reversing_bundle(dir: &std::path::Path) -> Bundle {
+        let pipeline = serde_json::json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "rev" },
+            "commands": {
+                "rev": {
+                    "module": "example",
+                    "command": "reverse",
+                    "args": {},
+                    "input": { "ref": "#/entry" },
+                    "returns": "string"
+                }
+            }
+        });
+        std::fs::write(dir.join("pipeline.json"), pipeline.to_string()).unwrap();
+        Bundle::from_path(dir).await.unwrap()
+    }
+
+    // [spec:drt:req:cli.run.output-command/test]
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_shot_output_reaches_the_path_and_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = reversing_bundle(dir.path()).await;
+        let path = dir.path().join("output.txt");
+        let copy = dir.path().join("copy.txt");
+        let command = format!("cat > '{}' <", copy.display());
+        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+
+        run_once(
+            &mut shell,
+            &bundle,
+            serde_json::json!({}),
+            "viessu".into(),
+            None,
+            Some(OutputFile {
+                path: &path,
+                command: Some(&command),
+            }),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "usseiv");
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "usseiv");
+    }
+
     // [spec:drt:req:cli.run-errors/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_failing_input_fails_with_its_error() {
@@ -929,6 +972,7 @@ mod tests {
             &bundle,
             serde_json::json!({}),
             "viessu".into(),
+            None,
             None,
         )
         .await
@@ -950,6 +994,7 @@ mod tests {
             serde_json::json!({}),
             "viessu".into(),
             Some("rev"),
+            None,
         )
         .await
         .unwrap_err();

@@ -34,7 +34,7 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## Running a pipeline
 
-> [spec:drt:req:cli.run]
+> [spec:drt:req:cli.run+1]
 > `run` MUST load `--path`, by default the current directory, as an archive when
 > it ends in `.drb`, and otherwise as a TypeScript pipeline, a directory's
 > `pipeline.ts`: it regenerates `.divvun-rt` beside the pipeline, runs
@@ -46,8 +46,9 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > input, it forwards it once, as a string, and prints each value the pipeline
 > gives until it ends or fails, highlighted only when standard output is a
 > terminal or `FORCE_COLOR` is set, and ending each with a newline unless it
-> ends in one already. Given none, it starts the REPL (`cli.repl`), which alone
-> writes each result to `--output-path` and runs `--command` on it.
+> ends in one already. Given none, it starts the REPL (`cli.repl`). Either way,
+> each result it prints is written to `--output-path`, and `--command` is run on
+> it, as `cli.repl.output` describes.
 
 > [spec:drt:req:cli.run.config]
 > Each `-c key=value` MUST set the configuration of the command whose id is
