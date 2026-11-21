@@ -1475,10 +1475,8 @@ impl CommandRunner for Vislcg3 {
 /// Outputs a JSON array with an entry for each line of its input, a CG3
 /// stream, that the `CG_LINE` pattern matches: an array of the match's nine
 /// capture groups, the whole match first, with `null` for each group that did
-/// not take part.
-///
-/// As the pattern is written it matches at most once, and only when the input
-/// starts with an empty line, so ordinary input gives `[]`.
+/// not take part. The pattern is matched against one line at a time, so no
+/// entry runs on into the next line.
 #[derive(facet::Facet)]
 pub struct ToJson {
     #[facet(opaque)]
@@ -1501,6 +1499,7 @@ impl ToJson {
     }
 }
 
+// [spec:drt:req:cg3.to-json]
 #[async_trait]
 impl CommandRunner for ToJson {
     async fn forward(
@@ -1510,8 +1509,9 @@ impl CommandRunner for ToJson {
     ) -> Result<PipelineValues, crate::modules::Error> {
         let input = input.try_into_string()?;
 
-        let results = CG_LINE
-            .captures_iter(&input)
+        let results = input
+            .lines()
+            .filter_map(|line| CG_LINE.captures(line))
             .map(|x| x.iter().map(|x| x.map(|x| x.as_str())).collect::<Vec<_>>())
             .collect::<Vec<_>>();
 
@@ -1523,24 +1523,29 @@ impl CommandRunner for ToJson {
     }
 }
 
-/// A line of a CG3 stream, its kind told by which groups take part: 2 is a
-/// cohort's word form; 3, 4 and 5 are a reading's indentation, quoted base
-/// form and tags; 6 is a blank's text after the `:`; 7 is
-/// `<STREAMCMD:FLUSH>`; and 8 is a reading removed under trace, `;` included.
-/// Group 1 is the line.
-///
-/// The pattern's own line breaks are part of it and it has no multi-line
-/// flag, so `^` is the start of the input, which must then be a newline: it
-/// matches at most one line, the one after that newline.
+// [spec:drt:req:cg3.to-json]
+/// One whole line of a CG3 stream, without its line break, its kind told by
+/// which groups take part: 2 is a cohort's word form; 3, 4 and 5 are a
+/// reading's indentation, quoted base form and tags; 6 is a blank's text
+/// after the `:`; 7 is `<STREAMCMD:FLUSH>`; and 8 is a reading removed under
+/// trace, `;` included. Group 1 is the line. A word-form or reading line
+/// that does not parse still matches, the groups of the parts it lacks
+/// taking no part.
 pub static CG_LINE: Lazy<Regex> = Lazy::<Regex>::new(|| {
     Regex::new(
-        "^
-(\"<(.*)>\".*
-|(\t+)(\"[^\"]*\"\\S*)((?:\\s+\\S+)*)\\s*
-|:(.*)
-|(<STREAMCMD:FLUSH>)
-|(;\t+.*)
-)",
+        r#"(?x)
+        ^(
+            # The word form runs from the first `"<` to the first `>"`, as
+            # `Output::iter` reads it, so none is taken from a line whose
+            # first `>"` comes before its `"<`: the text before that `"<`
+            # holds no `>"` and does not end in `>`.
+            "(?: (?:[^>]|>+[^>"])*? " )?? <(.*?)>" .*
+          | ".*
+          | (\t+) (?: ("[^"]*"\S*) ((?:\s+\S+)*) \s* | .* )
+          | :(.*)
+          | (<STREAMCMD:FLUSH>)
+          | (;\t+.*)
+        )$"#,
     )
     .unwrap()
 });

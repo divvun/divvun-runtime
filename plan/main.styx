@@ -337,6 +337,14 @@ children (
                     main ([spec:drt:req:cg3.to-json])
                 }
                 deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:38:25.31494Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
