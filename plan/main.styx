@@ -440,6 +440,14 @@ children (
                     main ([spec:drt:req:divvun.suggest-ignore])
                 }
                 deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:57:12.277868Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

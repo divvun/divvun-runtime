@@ -174,8 +174,9 @@ pub struct SuggestConfig {
     #[serde(default)]
     pub encoding: Option<String>,
     /// Keys of the bundle's `errors.json` whose errors to leave out. An error
-    /// is left out when its id matches one of the tags or patterns listed
-    /// under those keys; a key `errors.json` lacks leaves nothing out.
+    /// is left out when its tag (the `name` of its `&name`), not its id,
+    /// equals one of the tags or matches one of the patterns listed under
+    /// those keys; a key `errors.json` lacks leaves nothing out.
     #[serde(default)]
     pub ignore: Option<Vec<String>>,
     /// `"cg"` to output the input CG3 stream, with each `SUGGEST` analysis
@@ -307,6 +308,7 @@ impl Suggest {
 // [spec:drt:sem:divvun.suggest]
 // [spec:drt:def:divvun.suggest.config]
 // [spec:drt:req:module.blocking-errors]
+// [spec:drt:req:divvun.suggest-ignore]
 #[async_trait]
 impl CommandRunner for Suggest {
     async fn forward(
@@ -1434,6 +1436,7 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:req:divvun.suggest.messages]
     // [spec:drt:req:divvun.suggest.span]
+    // [spec:drt:req:divvun.suggest-ignore]
     fn cohort_errs(
         &self,
         err_id: &str,
@@ -1451,7 +1454,7 @@ impl<'a> Suggester<'a> {
             )
         {
             return None;
-        } else if self.ignores.matches(err_id) {
+        } else if self.ignores.matches(cg3_tag) {
             return None;
         } else if !self.includes.is_empty() && !self.includes.matches(err_id) {
             return None;
@@ -1862,3 +1865,6 @@ mod dedup_tests {
 
 #[cfg(test)]
 mod encoding_tests;
+
+#[cfg(test)]
+mod ignore_tests;
