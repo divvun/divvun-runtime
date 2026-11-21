@@ -1,4 +1,7 @@
-use std::{collections::HashMap, sync::Arc, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 use async_trait::async_trait;
 use divvun_runtime_macros::{rt_command, rt_struct};
@@ -979,7 +982,9 @@ pub struct TtsConfig {
 /// marker from `cg3.sentences`, `BREAK:ms` between U+001F characters, gives
 /// that many milliseconds of silence instead, and one that starts with the
 /// `OPTS:...` settings `cg3.sentences` puts in front of a sentence is spoken
-/// at the run's pace multiplied by the `pace` they set.
+/// at the run's pace multiplied by the `pace` they set. A panic while
+/// synthesising an input fails that input alone: the synthesizer is built
+/// again from the models for the next.
 ///
 /// The configuration the pipeline runs with, given under the command's id, can
 /// override `speaker` and `language`, and set `pace` (the speaking rate, 1 by
@@ -997,10 +1002,8 @@ struct Tts {
     /// Id of the language to speak, unless the run's configuration names
     /// another.
     language: i64,
-    // `Synthesizer::synthesize` now takes `&mut self`; the command runs behind
-    // an Arc, so guard it for interior mutability.
     #[facet(opaque)]
-    speech: Mutex<Synthesizer>,
+    speech: RebuildOnPanic<Synthesizer>,
     /// The model's voices. Optional, and unused: nothing reads it.
     #[facet(opaque)]
     config: Option<TtsConfig>,
@@ -1067,14 +1070,48 @@ impl Tts {
             &vocoder_model,
         )?;
 
-        let speech = Synthesizer::new_mapped(voice_model, vocoder_model).map_err(Error::wrap)?;
+        let speech = RebuildOnPanic::new(move || {
+            Synthesizer::new_mapped(voice_model.clone(), vocoder_model.clone()).map_err(Error::wrap)
+        })?;
 
         Ok(Arc::new(Self {
             speaker,
-            speech: Mutex::new(speech),
+            speech,
             language,
             config: None,
         }))
+    }
+}
+
+// [spec:drt:req:speech.tts.recover]
+/// A value that one caller uses at a time, built again by `build` when a
+/// caller panicked while using it: what a panic part-way through synthesis
+/// leaves of a synthesizer cannot be trusted to synthesise the next input as
+/// a fresh one would.
+struct RebuildOnPanic<T> {
+    value: Mutex<T>,
+    build: Box<dyn Fn() -> Result<T, Error> + Send + Sync>,
+}
+
+// [spec:drt:req:speech.tts.recover]
+impl<T> RebuildOnPanic<T> {
+    fn new(build: impl Fn() -> Result<T, Error> + Send + Sync + 'static) -> Result<Self, Error> {
+        Ok(Self {
+            value: Mutex::new(build()?),
+            build: Box::new(build),
+        })
+    }
+
+    /// The value, for this caller alone, built again first if the caller
+    /// before panicked with it. A build that fails fails this caller, and the
+    /// next tries again.
+    fn lock(&self) -> Result<MutexGuard<'_, T>, Error> {
+        self.value.lock().or_else(|poisoned| {
+            let mut value = poisoned.into_inner();
+            *value = (self.build)()?;
+            self.value.clear_poison();
+            Ok(value)
+        })
     }
 }
 
@@ -1127,6 +1164,7 @@ fn silence_samples(ms: u32) -> Vec<f32> {
 }
 
 // [spec:drt:sem:speech.tts]
+// [spec:drt:req:speech.tts.recover]
 async fn speak_sentence(
     this: Arc<Tts>,
     sentence: String,
@@ -1135,13 +1173,13 @@ async fn speak_sentence(
     pace: f32,
     include_word_timings: bool,
 ) -> Result<(Vec<f32>, Vec<AudioWordTiming>), crate::modules::Error> {
-    let output = crate::util::spawn_blocking(move || {
+    let output = crate::util::spawn_blocking_for("speech::tts", move || {
         let options = Options {
             pace,
             speaker_id,
             language_id,
         };
-        let mut speech = this.speech.lock().unwrap();
+        let mut speech = this.speech.lock()?;
         if include_word_timings {
             let (samples, timings) = speech
                 .synthesize_with_word_timings(&sentence, &options)
@@ -1162,8 +1200,7 @@ async fn speak_sentence(
             Ok((samples, Vec::new()))
         }
     })
-    .await
-    .map_err(Error::wrap)??;
+    .await??;
 
     Ok(output)
 }
@@ -1307,3 +1344,6 @@ mod pace_tests;
 
 #[cfg(test)]
 mod stream_blank_tests;
+
+#[cfg(test)]
+mod recover_tests;

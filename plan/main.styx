@@ -975,6 +975,14 @@ children (
                             main ([spec:drt:req:speech.tts.recover])
                         }
                         deps (modules.speech fixes.blocking-errors)
+                        log (
+                            {
+                                at 2026-11-21T19:19:51.8904Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {
