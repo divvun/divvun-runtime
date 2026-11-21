@@ -175,12 +175,14 @@ public final class PipelineBundle: @unchecked Sendable {
     /// rather than by running the pipeline.
     ///
     /// A string with a space in it is accepted only as a multi-word entry;
-    /// any other whitespace is never accepted.
+    /// any other whitespace is never accepted. A string with no letter in
+    /// it, such as a number or punctuation, is accepted, as the speller
+    /// checks words alone.
     ///
     /// - Parameter word: The word.
     /// - Returns: Whether the speller accepts it.
-    /// - Throws: ``DivvunRuntimeError`` if the bundle has no speller (a
-    ///   `cgspell` command).
+    /// - Throws: ``DivvunRuntimeError`` if `word` is empty, or if the bundle
+    ///   has no speller (a `cgspell` command).
     public func isCorrect(_ word: String) throws -> Bool {
         try withSlice(word) { word in
             try call { error in DRT_Bundle_isCorrect(handle, word, error) }

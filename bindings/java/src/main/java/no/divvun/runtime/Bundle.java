@@ -212,12 +212,13 @@ public final class Bundle implements AutoCloseable {
      * Whether the bundle's speller accepts {@code word}, looked up directly
      * rather than by running the pipeline. A string with a space in it is
      * accepted only as a multi-word entry; any other whitespace is never
-     * accepted.
+     * accepted. A string with no letter in it, such as a number or
+     * punctuation, is accepted, as the speller checks words alone.
      *
      * @param word the word
      * @return whether the speller accepts it
-     * @throws DivvunRuntimeException if the bundle has no speller (a
-     *     {@code cgspell} command)
+     * @throws DivvunRuntimeException if {@code word} is empty, or if the
+     *     bundle has no speller (a {@code cgspell} command)
      * @throws IllegalStateException if the bundle is closed
      */
     public boolean isCorrect(String word) {

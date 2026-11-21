@@ -63,7 +63,9 @@ rust_slice_t DRT_Bundle_messageLocales(bundle_handle_t _Nonnull bundle, error_ca
 // Whether the bundle's speller accepts the word as a single entry, looked up
 // in the cgspell acceptor directly without running the pipeline. A string with
 // a space is true only for a multi-word entry; any other whitespace is false.
-// Fails (and returns false) if the bundle has no cgspell command.
+// A string with no letter in it, such as a number or punctuation, is true, as
+// the speller checks words alone. Fails (and returns false) if the word is
+// empty, or if the bundle has no cgspell command.
 bool DRT_Bundle_isCorrect(bundle_handle_t _Nonnull bundle, rust_slice_t word, error_callback_t _Nullable error_callback);
 
 // Bundle metadata, read off the archive by path without loading its pipeline.

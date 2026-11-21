@@ -1075,6 +1075,14 @@ children (
                             main ([spec:drt:req:divvun.cgspell.is-correct-input])
                         }
                         deps (modules.divvun bindings.java bindings.swift)
+                        log (
+                            {
+                                at 2026-11-21T18:53:23.025715Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

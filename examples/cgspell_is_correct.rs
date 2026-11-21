@@ -19,7 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("no cgspell command in bundle")?;
 
     for word in args {
-        println!("{word:?}\t{}", cgspell.is_correct(&word));
+        println!("{word:?}\t{}", cgspell.is_correct(&word)?);
     }
 
     Ok(())

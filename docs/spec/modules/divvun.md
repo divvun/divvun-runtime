@@ -109,15 +109,15 @@ builds with `mod-divvun`.
 > acceptor's share of it (the analysis's weight when the speller gives no
 > breakdown), and `form` the suggestion.
 
-> [spec:drt:req:divvun.cgspell.is-correct]
+> [spec:drt:req:divvun.cgspell.is-correct+1]
 > `Cgspell::is_correct(word)` MUST answer from the acceptor directly,
 > without running the pipeline, under the command's speller configuration.
 > It MUST reject a `word` holding any whitespace but a plain space, and a
 > plain space when the acceptor's alphabet has no space symbol, since an
 > acceptor's entries are joined with plain spaces only. Otherwise a word
-> with no letters at all, the empty string included, is correct, and any
-> other word is correct when the acceptor accepts it or, with `recase` on,
-> one of its case variants.
+> with no letters at all is correct, and any other word is correct when the
+> acceptor accepts it or, with `recase` on, one of its case variants. The
+> empty string is refused (`divvun.cgspell.is-correct-input`).
 
 > [spec:drt:req:divvun.cgspell-config]
 > Every setting of `divvun.cgspell`'s speller configuration MUST take effect

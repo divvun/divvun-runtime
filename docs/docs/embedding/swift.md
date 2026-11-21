@@ -25,7 +25,9 @@ print(output.string)
   input, and returns it as a `PipelineResponse`: its `data`, its `string`,
   or `json()` and `decode(_:)` for JSON output.
 - A grammar checker's bundle has `errorPreferences(locales:)` and
-  `messageLocales()`, and a speller's `isCorrect(_:)`.
+  `messageLocales()`, and a speller's `isCorrect(_:)`, which throws for the
+  empty string and accepts a string with no letter in it, such as a number
+  or punctuation, as the speller checks words alone.
   `PipelineBundle.metadata(ofBundleAt:key:)` reads an archive's metadata
   without loading it.
 

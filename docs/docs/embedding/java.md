@@ -43,7 +43,9 @@ Bundle.fromBundle("/path/to/se.drb").use { bundle ->
   and returns it as a `PipelineResponse`: `bytes()`, `string()`, or
   `json()` for JSON output.
 - A grammar checker's bundle has `errorPreferences` and `messageLocales`,
-  and a speller's `isCorrect`. `Bundle.metadata` reads an archive's
+  and a speller's `isCorrect`, which throws for the empty string and
+  accepts a string with no letter in it, such as a number or punctuation,
+  as the speller checks words alone. `Bundle.metadata` reads an archive's
   metadata without loading it.
 
 Bundles and pipelines hold native memory until they are closed. A call

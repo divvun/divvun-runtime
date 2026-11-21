@@ -318,18 +318,24 @@ impl Cgspell {
         }) as _)
     }
 
-    // [spec:drt:req:divvun.cgspell.is-correct]
+    // [spec:drt:req:divvun.cgspell.is-correct+1]
+    // [spec:drt:req:divvun.cgspell.is-correct-input]
     /// Whether the acceptor holds `word` as a single entry, looked up directly
     /// without running the pipeline. A string with a space in it is accepted
-    /// only as a multi-word entry.
-    pub fn is_correct(&self, word: &str) -> bool {
-        if !may_be_entry(word, self.lexicon_has_space) {
-            return false;
+    /// only as a multi-word entry, and one with no letter in it, such as a
+    /// number or punctuation, is accepted, as the speller checks words alone.
+    /// Fails on the empty string.
+    pub fn is_correct(&self, word: &str) -> Result<bool, Error> {
+        if word.is_empty() {
+            return Err(Error::msg("the word to check is empty"));
         }
-        match &self.config {
+        if !may_be_entry(word, self.lexicon_has_space) {
+            return Ok(false);
+        }
+        Ok(match &self.config {
             Some(config) => self.speller.clone().is_correct_with_config(word, config),
             None => self.speller.clone().is_correct(word),
-        }
+        })
     }
 }
 
@@ -363,7 +369,7 @@ fn speller_config(value: Option<ast::Value>) -> Result<divvun_fst::speller::Spel
     })
 }
 
-// [spec:drt:req:divvun.cgspell.is-correct]
+// [spec:drt:req:divvun.cgspell.is-correct+1]
 /// Whether `word` could be an entry of an acceptor, judging by its whitespace
 /// alone. Characters outside the alphabet fall back to its unknown symbol, or
 /// to epsilon when it has none, so a space could otherwise match where the
@@ -588,6 +594,9 @@ impl CommandRunner for Cgspell {
     }
 }
 
+#[cfg(all(test, feature = "fs"))]
+mod is_correct_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -773,7 +782,7 @@ mod tests {
         );
     }
 
-    // [spec:drt:req:divvun.cgspell.is-correct/test]
+    // [spec:drt:req:divvun.cgspell.is-correct+1/test]
     #[test]
     fn a_space_needs_one_in_the_alphabet() {
         assert!(may_be_entry("okta", false));
@@ -781,7 +790,7 @@ mod tests {
         assert!(may_be_entry("okta okta", true));
     }
 
-    // [spec:drt:req:divvun.cgspell.is-correct/test]
+    // [spec:drt:req:divvun.cgspell.is-correct+1/test]
     #[test]
     fn other_whitespace_is_never_an_entry() {
         for word in [

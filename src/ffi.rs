@@ -379,10 +379,12 @@ pub fn DRT_Bundle_messageLocales(
 }
 
 // [spec:drt:req:ffi.bundle.commands]
+// [spec:drt:req:divvun.cgspell.is-correct-input]
 /// Whether the bundle's speller accepts `word` as a single entry, asked of the
 /// cgspell acceptor directly rather than by running the pipeline. A string
-/// with a space in it is accepted only as a multi-word entry. Fails if the
-/// bundle has no `cgspell` command.
+/// with a space in it is accepted only as a multi-word entry, and one with no
+/// letter in it, such as a number or punctuation, is accepted. Fails if
+/// `word` is empty, or if the bundle has no `cgspell` command.
 #[marshal(return_marshaler = BoolResultMarshaler)]
 pub fn DRT_Bundle_isCorrect(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -391,7 +393,7 @@ pub fn DRT_Bundle_isCorrect(
     let Some((_, cgspell)) = bundle.command::<crate::modules::divvun::Cgspell>(None) else {
         return Err(failure(Message::new("the bundle has no cgspell command")));
     };
-    Ok(cgspell.is_correct(word))
+    cgspell.is_correct(word).map_err(failure)
 }
 
 #[cfg(test)]
