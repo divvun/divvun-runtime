@@ -1066,6 +1066,14 @@ children (
                             main ([spec:drt:req:speech.stream-blanks])
                         }
                         deps (modules.speech fixes.phon-tag)
+                        log (
+                            {
+                                at 2026-11-21T19:03:05.649195Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

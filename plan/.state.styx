@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T19:02:30.717614Z
+last_sync_at 2026-11-21T19:06:03.671755Z
 
 rule_versions (
     {id bundle, version 0}
@@ -727,6 +727,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id cg3.stream.display-total, version 0}
     )}
+    {id hardening.modules.is-correct-input, covered_rules (
+        divvun.cgspell.is-correct-input
+    ), covered_claims (
+        {impl_name main, rule divvun.cgspell.is-correct-input}
+    ), rule_versions_seen (
+        {id divvun.cgspell.is-correct-input, version 0}
+    )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output
         runtime.forward.reuse
@@ -1060,10 +1067,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.modules.is-correct-input, covered_rules (
-        divvun.cgspell.is-correct-input
+    {id hardening.modules.speech-blanks, covered_rules (
+        speech.stream-blanks
     ), covered_claims (
-        {impl_name main, rule divvun.cgspell.is-correct-input}
+        {impl_name main, rule speech.stream-blanks}
     )}
 )
 

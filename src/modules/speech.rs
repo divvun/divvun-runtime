@@ -147,6 +147,7 @@ impl Phon {
     }
 
     // [spec:drt:sem:speech.phon]
+    // [spec:drt:req:speech.stream-blanks]
     pub fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -163,7 +164,6 @@ impl Phon {
                     } else {
                         // If no normalization was applied, output the original cohort
                         result.push_str(&cohort.to_string());
-                        result.push('\n');
                     }
                 }
                 cg3::Block::StreamCmd(text) | cg3::Block::Text(text) => {
@@ -867,6 +867,7 @@ impl Normalize {
     }
 
     // [spec:drt:sem:speech.normalize]
+    // [spec:drt:req:speech.stream-blanks]
     fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -886,7 +887,6 @@ impl Normalize {
                     } else {
                         // If no normalization was applied, output the original cohort
                         result.push_str(&cohort.to_string());
-                        result.push('\n');
                     }
                 }
                 cg3::Block::StreamCmd(text) | cg3::Block::Text(text) => {
@@ -1304,3 +1304,6 @@ mod tts_tests {
 
 #[cfg(test)]
 mod pace_tests;
+
+#[cfg(test)]
+mod stream_blank_tests;
