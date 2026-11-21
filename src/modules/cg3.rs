@@ -1026,12 +1026,13 @@ struct Sentences {
 }
 
 // [spec:drt:req:cg3.sentences.mode]
+// [spec:drt:req:cg3.sentences-mode-optional]
 #[rt_command(
     module = "cg3",
     name = "sentences",
     input = [String],
     output = "ArrayString",
-    args = [mode = "String"]
+    args = [mode? = "String"]
 )]
 impl Sentences {
     pub async fn new(
