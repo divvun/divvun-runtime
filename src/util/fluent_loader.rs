@@ -345,6 +345,25 @@ fn line_col(source: &str, byte_offset: usize) -> (usize, usize) {
 mod tests {
     use super::*;
 
+    // [spec:drt:req:bundle.path-errors/test]
+    #[cfg(all(unix, feature = "fs"))]
+    #[tokio::test]
+    async fn a_non_utf8_bundle_directory_is_an_error() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = std::ffi::OsStr::from_bytes(b"/nonexistent/bundle-\xff");
+        let context = Arc::new(Context {
+            data: crate::modules::DataRef::Path(dir.into()),
+            dev: false,
+            base_path: None,
+        });
+        let error = FluentLoader::new(context, "errors-*.ftl", "en")
+            .await
+            .err()
+            .expect("a glob cannot match under a non-UTF-8 path");
+        assert!(error.to_string().contains("not UTF-8"), "{error}");
+    }
+
     // [spec:drt:def:divvun.suggest.message-files/test]
     #[test]
     fn test_extract_language_code() {

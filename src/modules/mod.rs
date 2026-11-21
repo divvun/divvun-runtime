@@ -817,8 +817,9 @@ pub struct Context {
 
 impl Context {
     // [spec:drt:req:bundle.load]
-    /// Reads and parses the bundle's `pipeline.json`. Fails if it is missing
-    /// or does not describe a bundle's pipelines.
+    // [spec:drt:req:bundle.path-errors]
+    /// Reads and parses the bundle's `pipeline.json`. Fails if it is missing,
+    /// is a directory, or does not describe a bundle's pipelines.
     pub async fn load_pipeline_bundle(&self) -> Result<PipelineBundle, Error> {
         let bundle: PipelineBundle = match &self.data {
             DataRef::Memory(bundle) => {
@@ -837,7 +838,7 @@ impl Context {
                     )
                     .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
                     .as_file()
-                    .unwrap();
+                    .ok_or_else(|| Error::msg("Not a file").at_file("pipeline.json"))?;
                 let json: serde_json::Value = if record.compression == Compression::Stored {
                     let m = bf
                         .memory_map(&record)
@@ -1032,8 +1033,9 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.assets.read]
-    /// Reads the whole of the asset at `path`. Fails if there is none, or if
-    /// `path` is not valid UTF-8.
+    // [spec:drt:req:bundle.path-errors]
+    /// Reads the whole of the asset at `path`. Fails if there is none, if it
+    /// is a directory, or if `path` is not valid UTF-8.
     pub async fn load_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, Error> {
         let path_str = path
             .as_ref()
@@ -1053,7 +1055,9 @@ impl Context {
                     )
                     .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?
                     .as_file()
-                    .unwrap();
+                    .ok_or_else(|| {
+                        Error::msg("Not a file").at_file(resolved.display().to_string())
+                    })?;
                 let mut reader = bf
                     .read_bytes(record)
                     .await
@@ -1125,13 +1129,15 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.assets.glob]
+    // [spec:drt:req:bundle.path-errors]
     /// Reads every asset whose path matches `pattern`, each with its path, in
     /// no particular order. `pattern` takes no `@` prefix.
     ///
     /// In a bundle archive, `pattern` may hold one `*`, which matches any run
     /// of characters, `/` included, and the paths given are the archive's.
     /// In a bundle's directory, `pattern` is a glob pattern under `assets`,
-    /// and the paths given are the files' paths on the host.
+    /// and the paths given are the files' paths on the host; it fails if the
+    /// directory's path is not UTF-8, which a glob pattern must be.
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
         match &self.data {
             DataRef::Memory(bundle) => {
@@ -1177,8 +1183,12 @@ impl Context {
                 let full_pattern = assets_dir.join(pattern);
                 let mut files = Vec::new();
 
-                for entry in glob::glob(full_pattern.to_str().unwrap())
-                    .map_err(|e| Error::wrap(e).at_file(pattern))?
+                let full_pattern = full_pattern.to_str().ok_or_else(|| {
+                    Error::msg("a glob cannot match in a directory whose path is not UTF-8")
+                        .at_file(assets_dir.display().to_string())
+                })?;
+                for entry in
+                    glob::glob(full_pattern).map_err(|e| Error::wrap(e).at_file(pattern))?
                 {
                     let path = entry.map_err(Error::wrap)?;
                     if path.is_file() {

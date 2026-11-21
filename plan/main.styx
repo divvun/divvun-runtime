@@ -471,6 +471,14 @@ children (
                     main ([spec:drt:req:bundle.path-errors])
                 }
                 deps (bundle)
+                log (
+                    {
+                        at 2026-11-21T11:25:40.588405Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

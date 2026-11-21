@@ -53,6 +53,22 @@ impl Drop for Bundle {
     }
 }
 
+// [spec:drt:req:bundle.path-errors]
+/// The bundle directory `path` names: `path` itself, or the directory of the
+/// file it names. Fails for an empty path, which names neither.
+#[cfg(feature = "fs")]
+fn bundle_directory(path: &Path) -> Result<&Path, Error> {
+    if path.is_dir() {
+        return Ok(path);
+    }
+    path.parent().ok_or_else(|| {
+        Error::Command(modules::Error::msg(format!(
+            "no bundle at {:?}: the path names no directory",
+            path
+        )))
+    })
+}
+
 impl Bundle {
     // [spec:drt:req:bundle.metadata]
     /// The pipelines of the bundle archive `bytes` (a `.drb`), without
@@ -155,11 +171,7 @@ impl Bundle {
     pub async fn metadata_from_path<P: AsRef<Path>>(
         contents_path: P,
     ) -> Result<Arc<PipelineBundle>, Error> {
-        let base = if contents_path.as_ref().is_dir() {
-            contents_path.as_ref()
-        } else {
-            contents_path.as_ref().parent().unwrap()
-        };
+        let base = bundle_directory(contents_path.as_ref())?;
 
         let context = Context {
             data: modules::DataRef::Path(base.to_path_buf()),
@@ -227,11 +239,7 @@ impl Bundle {
             contents_path.as_ref().display()
         );
 
-        let base = if contents_path.as_ref().is_dir() {
-            contents_path.as_ref()
-        } else {
-            contents_path.as_ref().parent().unwrap()
-        };
+        let base = bundle_directory(contents_path.as_ref())?;
 
         let context = Context {
             data: modules::DataRef::Path(base.to_path_buf()),
