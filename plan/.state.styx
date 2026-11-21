@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T17:59:44.529235Z
+last_sync_at 2026-11-21T18:04:32.961532Z
 
 rule_versions (
     {id bundle, version 0}
@@ -681,6 +681,16 @@ impl_evidence (
     ), rule_versions_seen (
         {id debug.trickle.args, version 0}
     )}
+    {id hardening.pipeline.backpressure, covered_rules (
+        pipeline.handle.lossless
+        pipeline.handle.routing
+    ), covered_claims (
+        {impl_name main, rule pipeline.handle.lossless}
+        {impl_name main, rule pipeline.handle.routing}
+    ), rule_versions_seen (
+        {id pipeline.handle.lossless, version 0}
+        {id pipeline.handle.routing, version 0}
+    )}
     {id hardening.pipeline.entry-type, covered_rules (
         pipeline.entry-type
     ), covered_claims (
@@ -987,12 +997,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.pipeline.backpressure, covered_rules (
-        pipeline.handle.lossless
-        pipeline.handle.routing
+    {id hardening.bindings.header-nullable, covered_rules (
+        ffi.abi.nullable
     ), covered_claims (
-        {impl_name main, rule pipeline.handle.lossless}
-        {impl_name main, rule pipeline.handle.routing}
+        {impl_name main, rule ffi.abi.nullable}
     )}
 )
 

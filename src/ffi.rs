@@ -158,6 +158,7 @@ pub fn DRT_Bundle_fromPath(#[marshal(cffi::StrMarshaler)] path: &str) -> Result<
 
 // [spec:drt:req:ffi.memory]
 // [spec:drt:req:ffi.memory.drop]
+// [spec:drt:req:ffi.abi.nullable]
 /// Frees a bundle that [`DRT_Bundle_fromBundle`] or [`DRT_Bundle_fromPath`]
 /// returned. Pipelines created from it live on. Null does nothing.
 ///
@@ -196,6 +197,7 @@ pub fn DRT_Bundle_create(
 
 // [spec:drt:req:ffi.memory]
 // [spec:drt:req:ffi.memory.drop]
+// [spec:drt:req:ffi.abi.nullable]
 /// Frees a pipeline that [`DRT_Bundle_create`] returned, and stops its
 /// stages. Null does nothing.
 ///
@@ -212,6 +214,7 @@ pub unsafe extern "C" fn DRT_PipelineHandle_drop(handle: *mut PipelineHandle) {
 
 // [spec:drt:req:ffi.pipeline.cancel]
 // [spec:drt:req:ffi.memory.drop]
+// [spec:drt:req:ffi.abi.nullable]
 /// Cancels every input of the pipeline still in flight, so that a
 /// [`DRT_PipelineHandle_forward`] waiting on another thread fails. The
 /// pipeline stays usable. Null does nothing.
