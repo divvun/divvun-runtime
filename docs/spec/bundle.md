@@ -133,3 +133,11 @@ commands read the bundle's assets.
 > `Bundle::metadata_from_path`; a bundle directory whose path is not UTF-8,
 > when its assets are matched by a glob; and a `.drb` whose `pipeline.json`
 > or asset path names a directory where a file is expected.
+
+## More defects to fix
+
+> [spec:drt:req:bundle.assets.glob-uniform]
+> Matching a glob against a bundle's assets MUST accept the same patterns,
+> and give each match as the same path relative to the assets, whether the
+> bundle is an archive on disk, an archive in memory or a directory, and a dev
+> pipeline's `@` paths MUST take the same patterns.

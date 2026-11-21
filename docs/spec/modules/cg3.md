@@ -235,3 +235,17 @@ These state behaviour the code does not have yet.
 > [spec:drt:req:cg3.sentences-mode-optional]
 > `cg3.sentences`' `mode` argument MUST be optional, in its declaration and in
 > the TypeScript API, since the command defaults it.
+
+## More defects to fix
+
+> [spec:drt:req:cg3.vislcg3.include]
+> A textual grammar's `INCLUDE` MUST be read from the bundle's assets,
+> relative to the including grammar's place among them, through the bundle's
+> `Context`, so it works for a bundle in memory too. An absolute path, a `~`, or
+> a path that leaves the assets MUST be refused with an error, and loading a
+> grammar MUST NOT read the host's file system or depend on the working
+> directory.
+
+> [spec:drt:req:cg3.stream.display-total]
+> Displaying a CG-3 stream MUST NOT fail: a line it cannot read is written
+> back as it came.

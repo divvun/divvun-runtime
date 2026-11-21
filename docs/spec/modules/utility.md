@@ -61,3 +61,9 @@ looks like.
 > up before the letter it was on. `example.upper` gives it in upper case by
 > Unicode's case mapping, which can lengthen it: `ß` becomes `SS`. A value
 > that is not a string fails.
+
+## More defects to fix
+
+> [spec:drt:req:debug.trickle.args]
+> `debug.trickle` MUST refuse a negative `count` or `delay_ms` when it is
+> built, with an error at that argument.

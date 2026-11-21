@@ -138,3 +138,13 @@ module is in builds with `mod-speech`.
 > An SSML rate (the `pace` of an `OPTS` marker) MUST multiply the pace the
 > run is configured with, as `cg3.sentences` defines it, and MUST NOT
 > replace it.
+
+## More defects to fix
+
+> [spec:drt:req:speech.tts.recover]
+> A panic while synthesising one input MUST fail only that input: the next
+> input MUST be synthesised as if the panic had not happened.
+
+> [spec:drt:req:speech.stream-blanks]
+> `speech.phon` and `speech.normalize` MUST keep their input stream's blank
+> lines and add none: a cohort they leave unchanged is written as it came.

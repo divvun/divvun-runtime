@@ -123,3 +123,29 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > calling thread shares, rather than on a runtime of each calling thread's own.
 > A pipeline MUST go on running after the thread that created it exits, and
 > threads that call the C ABI MUST NOT each start a pool of worker threads.
+
+## More defects to fix
+
+> [spec:drt:req:ffi.abi.nullable]
+> The header MUST mark nullable exactly the arguments the library accepts
+> null for, the handles the drop and cancel functions take among them, and
+> non-null the rest.
+
+> [spec:drt:req:ffi.abi.documented]
+> Every C-ABI function's doc comment MUST reach rustdoc, and the `ffi`
+> module MUST NOT allow `missing_docs`.
+
+> [spec:drt:req:ffi.abi.unsafe]
+> Every C-ABI function that dereferences a pointer it is given MUST be an
+> `unsafe extern "C"` function whose doc comment states what its pointers must
+> be, so that clippy's `not_unsafe_ptr_arg_deref` need not be allowed.
+
+> [spec:drt:req:ffi.memory.exact]
+> Bytes the library returns MUST be freed as the allocation they came
+> from: a returned buffer's capacity MUST equal its length when it is handed
+> out, whatever the allocator did with `shrink_to_fit`.
+
+> [spec:drt:req:ffi.errors.arguments]
+> An argument the library cannot read, such as a string that is not UTF-8 or
+> null data where a string is required, MUST reach the error callback as a
+> readable message naming the argument, not as Rust's debug output.

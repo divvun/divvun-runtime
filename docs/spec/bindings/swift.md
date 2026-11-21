@@ -94,3 +94,9 @@ for macOS and iOS.
 > of them to finish. A `cancel()` from another thread makes each forward still
 > waiting throw `DivvunRuntimeError`, and the pipeline then takes the next input
 > as before.
+
+## More defects to fix
+
+> [spec:drt:req:swift.names]
+> No public type of the Swift package MAY share its name with a Foundation
+> type, so an app that imports both never has to qualify one.

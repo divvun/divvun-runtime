@@ -122,3 +122,9 @@ under `bindings/java`, which calls the native library through JNA.
 > Closing a `PipelineHandle` while other threads forward through it MUST
 > first cancel their inputs, so that the close returns once their forwards
 > do. `cancel` and `close` MUST NOT wait on each other.
+
+## More defects to fix
+
+> [spec:drt:req:java.response-pure]
+> Reading a `PipelineResponse`, as bytes, text or JSON, MUST NOT load the
+> native library.

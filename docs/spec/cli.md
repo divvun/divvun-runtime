@@ -217,3 +217,21 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > [spec:drt:req:cli.run-errors]
 > A `run` of one input whose pipeline fails MUST print the pipeline's error
 > and exit with a non-zero status.
+
+## More defects to fix
+
+> [spec:drt:req:cli.bundle.missing-pipeline]
+> `bundle` MUST report a missing pipeline file, by its path, before it
+> generates or checks anything.
+
+> [spec:drt:req:cli.repl.help]
+> The REPL's `:help` MUST describe each command as it behaves: `:list`
+> lists the pipeline's commands.
+
+> [spec:drt:req:cli.repl.history-exit]
+> `:exit` MUST save the REPL's history, as the end of input and an interrupt
+> do.
+
+> [spec:drt:req:cli.run.output-command]
+> `--output-path` and `--command` MUST act in a one-shot `run` as they do in
+> the REPL.

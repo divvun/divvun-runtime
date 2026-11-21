@@ -231,3 +231,10 @@ wraps them.
 > [spec:drt:req:wasm.package.outputs-done]
 > Calling `next()` on an `Outputs` whose values have ended MUST resolve to
 > `{ done: true }` again, as every async iterator does, and MUST NOT reject.
+
+## More defects to fix
+
+> [spec:drt:req:wasm.sink.panics]
+> Every panic's message MUST reach the host, with the thread it happened on:
+> two threads that panic close together MUST each have their own message
+> reported.

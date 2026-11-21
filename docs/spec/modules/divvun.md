@@ -329,3 +329,39 @@ builds with `mod-divvun`.
 > When neither the preferred locales nor `en` has a message, the locale the
 > message comes from MUST be the first, in sorted order, of those that have
 > it, so that one bundle gives the same message on every run.
+
+## More defects to fix
+
+> [spec:drt:req:divvun.cgspell.is-correct-input]
+> `is_correct` MUST refuse the empty string with an error rather than
+> answer for it. A string with no letter in it, a number or punctuation, is
+> accepted, as the speller checks words alone, and every binding's
+> documentation of `isCorrect` MUST say so.
+
+> [spec:drt:req:divvun.suggest.libdivvun-parity]
+> `divvun.suggest` MUST give the errors, spans and suggestions libdivvun's
+> `divvun-suggest` gives for each of libdivvun's suggest regression
+> fixtures, compared with positions in UTF-16 and errors in sorted order.
+
+> [spec:drt:req:divvun.suggest.per-reading]
+> `divvun.suggest` MUST work out errors and suggestions per reading, as
+> libdivvun does: each top-level reading of a cohort, with its compound
+> parts, keeps its own error tags, co-error tags, `COERROR`, `<fixedcase>`,
+> `SUGGESTWF` forms and generated forms. A `COERROR` reading MUST hide only
+> that reading's error, casing MUST be decided for each reading's forms, and
+> an error's suggestions MUST come only from the readings that carry its tag.
+
+> [spec:drt:req:divvun.suggest.relations-multi]
+> A cohort's relations MUST keep every target of a relation name: two
+> `R:LEFT:n` tags on one reading both widen the error and both supply forms.
+
+> [spec:drt:req:divvun.suggest.suggestwf-span]
+> A `SUGGESTWF` form on a cohort an error spans MUST stand in for that
+> cohort's word form in the spanning suggestion, as libdivvun's
+> `reps_suggestwf` does, without repeating it.
+
+> [spec:drt:req:divvun.suggest.weights]
+> Suggestions MUST be ordered by the weights the speller gave them (the
+> `<W:>` of readings `cgspell` marked `<spelled>`), cheapest first, and keep
+> the stream's order otherwise; an analyser's `<W:>` MUST NOT reorder them.
+

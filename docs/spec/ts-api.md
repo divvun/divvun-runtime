@@ -90,3 +90,13 @@ every generated module file imports as `mod.ts`.
 > `toJson(entry, output, commands)` gives the JSON of one pipeline,
 > `{ commands, entry, output }`, indented by two spaces, and `mod.ts` makes it
 > `globalThis.__divvun_runtime_to_json` when it loads.
+
+## More defects to fix
+
+> [spec:drt:req:ts-api.command-fn.optional-options]
+> A command function whose every option is optional MUST take its options
+> argument optionally, so `cg3.sentences(input)` type-checks.
+
+> [spec:drt:req:ts-api.generate.no-annotations]
+> The `mod.ts` that `generate` writes MUST NOT carry the runtime's own spec
+> annotations.

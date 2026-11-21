@@ -208,3 +208,27 @@ and that inputs are forwarded through.
 > it is forwarded, unchanged, as that input's one value. Starting it MUST NOT
 > panic: today `Pipe::create_stream` takes the output's channel from the
 > channels its commands made, and the entry is none of them.
+
+## More defects to fix
+
+> [spec:drt:req:pipeline.handle.lossless]
+> No event between two stages MAY be lost, however fast a stage gives
+> values or however slowly the next one takes them. A stage that gives values
+> faster than a stage it feeds takes them MUST wait for room, and that wait
+> MUST reach back to `forward`, which waits too. No stage MAY stop because
+> another fell behind.
+
+> [spec:drt:req:pipeline.handle.routing]
+> Each stream `forward` returns MUST receive only its own input's values,
+> from a channel of its own that the handle fills as the last stage gives
+> them. A stream that is not read MUST hold up no other input's stream.
+
+> [spec:drt:req:pipeline.definition.version-check]
+> Reading `pipeline.json` MUST refuse a `version` other than `1` with an
+> error that names the version it found.
+
+> [spec:drt:req:pipeline.entry-type]
+> An entry's `value_type` MUST say what the pipeline takes, `string`, `bytes`
+> or `json`, and forwarding a value of another type MUST fail that input with
+> an error naming both. `path` is not a value type, and the TypeScript API has
+> no `PathEntry`.

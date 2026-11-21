@@ -58,3 +58,11 @@ The module is in builds with `mod-hfst`.
 > earlier run as ` <DRT-BREAK-AFTER:ms>`, after its other tags; the pauses
 > after the last run go on the last run's last cohort. `cg3.sentences`
 > turns the tag into a pause for `speech.tts`.
+
+## More defects to fix
+
+> [spec:drt:req:hfst.tokenize.ssml.leading-break]
+> A `<break>` with no text before it MUST still give its pause: the first
+> cohort after it MUST carry `<DRT-BREAK-BEFORE:ms>`, and `cg3.sentences` and
+> `speech.tts` MUST pause for that long before speaking it. No `<break>` MAY be
+> dropped or moved after the text that follows it.

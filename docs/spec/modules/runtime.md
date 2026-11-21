@@ -23,3 +23,15 @@ This states behaviour the code does not have yet.
 > with the command's configuration as that pipeline's configuration, and
 > give the values that pipeline gives for it, in order; an error the other
 > pipeline gives for the input fails the input with that error.
+
+## More defects to fix
+
+> [spec:drt:req:runtime.forward.output]
+> `runtime.forward` MUST declare that it gives whatever the other bundle's
+> pipeline gives, not a string, so the TypeScript API and the CLI describe its
+> output truthfully.
+
+> [spec:drt:req:runtime.forward.reuse]
+> `runtime.forward` MUST start the other bundle's pipeline once for each
+> configuration it is run with, and run every input given that configuration
+> through that one pipeline.

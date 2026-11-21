@@ -870,4 +870,382 @@ children (
         }
         deps (bundle ts-api)
     }
+
+    {
+        id hardening
+        title "Second round: defects and rough edges found while documenting"
+        kind @fix
+        children (
+            {
+                id hardening.pipeline
+                title "Pipelines and bundles"
+                children (
+                    {
+                        id hardening.pipeline.backpressure
+                        title "Lossy broadcast channels drop events and stop stages; replace them with bounded channels and per-input routing"
+                        implements {
+                            main ([spec:drt:req:pipeline.handle.lossless] [spec:drt:req:pipeline.handle.routing])
+                        }
+                        deps (pipeline.run fixes.output-entry fixes.multiple-inputs)
+                    }
+
+                    {
+                        id hardening.pipeline.version
+                        title "pipeline.json's version is never checked"
+                        implements {
+                            main ([spec:drt:req:pipeline.definition.version-check])
+                        }
+                        deps (pipeline.definition)
+                    }
+
+                    {
+                        id hardening.pipeline.entry-type
+                        title "An entry's value type is never checked, and PathEntry is a StringEntry"
+                        implements {
+                            main ([spec:drt:req:pipeline.entry-type])
+                        }
+                        deps (pipeline.run ts-api)
+                    }
+
+                    {
+                        id hardening.pipeline.parse-once
+                        title "Loading a bundle reads and parses pipeline.json twice"
+                        kind @perf
+                        deps (bundle hardening.pipeline.version)
+                    }
+
+                    {
+                        id hardening.pipeline.assets-glob
+                        title "Asset globs mean different things for archives, directories and dev paths"
+                        implements {
+                            main ([spec:drt:req:bundle.assets.glob-uniform])
+                        }
+                        deps (bundle fixes.bundle-paths)
+                    }
+                )
+            }
+
+            {
+                id hardening.modules
+                title "Modules and their commands"
+                children (
+                    {
+                        id hardening.modules.tts-recover
+                        title "One synthesis panic poisons tts for every later input"
+                        implements {
+                            main ([spec:drt:req:speech.tts.recover])
+                        }
+                        deps (modules.speech fixes.blocking-errors)
+                    }
+
+                    {
+                        id hardening.modules.runtime-forward
+                        title "runtime.forward declares a string output and starts a pipeline per input"
+                        implements {
+                            main ([spec:drt:req:runtime.forward.output] [spec:drt:req:runtime.forward.reuse])
+                        }
+                        deps (fixes.runtime-forward)
+                    }
+
+                    {
+                        id hardening.modules.ssml-leading-break
+                        title "An SSML break before any text is moved after the first run, or lost"
+                        implements {
+                            main ([spec:drt:req:hfst.tokenize.ssml.leading-break])
+                        }
+                        deps (
+                            modules.hfst
+                            modules.cg3
+                            modules.speech
+                            fixes.tts-pace
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-include
+                        title "A grammar's INCLUDE reads any host file, and none from a bundle in memory"
+                        implements {
+                            main ([spec:drt:req:cg3.vislcg3.include])
+                        }
+                        deps (modules.cg3 fixes.bundle-paths)
+                    }
+
+                    {
+                        id hardening.modules.cg3-display
+                        title "Displaying a CG-3 stream with a bad line fails, and to_string panics"
+                        implements {
+                            main ([spec:drt:req:cg3.stream.display-total])
+                        }
+                        deps (fixes.cg3-parse)
+                    }
+
+                    {
+                        id hardening.modules.trickle-args
+                        title "debug.trickle wraps a negative count or delay to a huge one"
+                        implements {
+                            main ([spec:drt:req:debug.trickle.args])
+                        }
+                        deps (modules.utility)
+                    }
+
+                    {
+                        id hardening.modules.speech-blanks
+                        title "phon and normalize add a blank line after each unchanged cohort"
+                        implements {
+                            main ([spec:drt:req:speech.stream-blanks])
+                        }
+                        deps (modules.speech fixes.phon-tag)
+                    }
+
+                    {
+                        id hardening.modules.is-correct-input
+                        title "isCorrect answers true for the empty string, undocumented"
+                        implements {
+                            main ([spec:drt:req:divvun.cgspell.is-correct-input])
+                        }
+                        deps (modules.divvun bindings.java bindings.swift)
+                    }
+
+                    {
+                        id hardening.modules.suggest
+                        title "suggest merges a cohort's readings, so co-errors, casing and suggestions cross between errors"
+                        children (
+                            {
+                                id hardening.modules.suggest.harness
+                                title "Run libdivvun's suggest fixtures as golden tests, starting with those that agree today"
+                                kind @test
+                                deps (modules.divvun fixes.suggest-encoding)
+                            }
+
+                            {
+                                id hardening.modules.suggest.per-reading
+                                title "Work out errors per reading: COERROR, casing and suggestions stay with their own reading"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.per-reading])
+                                }
+                                deps (hardening.modules.suggest.harness fixes.suggest-ignore fixes.suggest-span)
+                            }
+
+                            {
+                                id hardening.modules.suggest.relations-multi
+                                title "A relation name keeps only one target, so R:LEFT:21 R:LEFT:22 loses a word"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.relations-multi])
+                                }
+                                deps (hardening.modules.suggest.harness)
+                            }
+
+                            {
+                                id hardening.modules.suggest.suggestwf-span
+                                title "A SUGGESTWF form on a spanned cohort is repeated instead of standing in for it"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.suggestwf-span])
+                                }
+                                deps (hardening.modules.suggest.per-reading)
+                            }
+
+                            {
+                                id hardening.modules.suggest.weights
+                                title "Weight ordering never runs; order suggestions by the speller's weights alone"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.weights])
+                                }
+                                deps (hardening.modules.suggest.per-reading)
+                            }
+
+                            {
+                                id hardening.modules.suggest.parity
+                                title "Every libdivvun suggest fixture gives libdivvun's result"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.libdivvun-parity])
+                                }
+                                deps (
+                                    hardening.modules.suggest.per-reading
+                                    hardening.modules.suggest.relations-multi
+                                    hardening.modules.suggest.suggestwf-span
+                                    hardening.modules.suggest.weights
+                                )
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.bindings
+                title "The C ABI's bindings"
+                children (
+                    {
+                        id hardening.bindings.java-json
+                        title "Java's PipelineResponse.json() loads the native library"
+                        implements {
+                            java ([spec:drt:req:java.response-pure])
+                        }
+                        deps (bindings.java fixes.java-close)
+                    }
+
+                    {
+                        id hardening.bindings.header-nullable
+                        title "The C header marks the drop and cancel handles _Nonnull though null is accepted"
+                        implements {
+                            main ([spec:drt:req:ffi.abi.nullable])
+                        }
+                        deps (ffi bindings.swift)
+                    }
+
+                    {
+                        id hardening.bindings.swift-names
+                        title "Swift's Bundle collides with Foundation.Bundle"
+                        implements {
+                            swift ([spec:drt:req:swift.names])
+                        }
+                        deps (bindings.swift)
+                    }
+
+                    {
+                        id hardening.bindings.wasm-panics
+                        title "The wasm sink's one panic slot loses or mixes up concurrent panics"
+                        implements {
+                            main ([spec:drt:req:wasm.sink.panics])
+                        }
+                        deps (wasm)
+                    }
+                )
+            }
+
+            {
+                id hardening.ts-api
+                title "The TypeScript pipeline API"
+                children (
+                    {
+                        id hardening.ts-api.optional-options
+                        title "Command functions require an options object even when every option is optional"
+                        implements {
+                            main ([spec:drt:req:ts-api.command-fn.optional-options])
+                        }
+                        deps (ts-api fixes.sentences-mode fixes.tts-config)
+                    }
+
+                    {
+                        id hardening.ts-api.mod-ts-clean
+                        title "Users' generated mod.ts carries the runtime's spec annotations"
+                        implements {
+                            main ([spec:drt:req:ts-api.generate.no-annotations])
+                        }
+                        deps (ts-api)
+                    }
+                )
+            }
+
+            {
+                id hardening.cli
+                title "The CLI"
+                children (
+                    {
+                        id hardening.cli.bundle-missing-pipeline
+                        title "bundle runs Deno before it notices the pipeline file is missing"
+                        implements {
+                            main ([spec:drt:req:cli.bundle.missing-pipeline])
+                        }
+                        deps (cli)
+                    }
+
+                    {
+                        id hardening.cli.repl-help
+                        title "The REPL's :help says :list lists modules; it lists commands"
+                        implements {
+                            main ([spec:drt:req:cli.repl.help])
+                        }
+                        deps (cli)
+                    }
+
+                    {
+                        id hardening.cli.repl-exit-history
+                        title "The REPL's :exit throws away the session's history"
+                        implements {
+                            main ([spec:drt:req:cli.repl.history-exit])
+                        }
+                        deps (cli)
+                    }
+
+                    {
+                        id hardening.cli.one-shot-flags
+                        title "--output-path and --command do nothing in a one-shot run"
+                        implements {
+                            main ([spec:drt:req:cli.run.output-command])
+                        }
+                        deps (cli fixes.cli-run-errors)
+                    }
+                )
+            }
+
+            {
+                id hardening.cffi
+                title "The C ABI through cffi (fixed in cffi-rs, then taken here)"
+                children (
+                    {
+                        id hardening.cffi.doc-attrs
+                        title "#[marshal] drops the C-ABI functions' doc comments"
+                        implements {
+                            main ([spec:drt:req:ffi.abi.documented])
+                        }
+                        deps (ffi)
+                    }
+
+                    {
+                        id hardening.cffi.unsafe-fns
+                        title "The generated C-ABI functions dereference pointers without being unsafe"
+                        implements {
+                            main ([spec:drt:req:ffi.abi.unsafe])
+                        }
+                        deps (hardening.cffi.doc-attrs)
+                    }
+
+                    {
+                        id hardening.cffi.vec-capacity
+                        title "Freeing returned bytes assumes shrink_to_fit left capacity equal to length"
+                        implements {
+                            main ([spec:drt:req:ffi.memory.exact])
+                        }
+                        deps (ffi)
+                    }
+
+                    {
+                        id hardening.cffi.argument-errors
+                        title "Unreadable arguments reach callers as Rust debug output"
+                        implements {
+                            main ([spec:drt:req:ffi.errors.arguments])
+                        }
+                        deps (ffi)
+                    }
+                )
+            }
+
+            {
+                id hardening.cleanup
+                title "Dead code and stray test output"
+                kind @refactor
+                children (
+                    {
+                        id hardening.cleanup.registry
+                        title "Remove the module registry's dead code: PipelineValueFut, CommandDef::assets and AssetDep, CommandDef::input, Ty::Union, Ty's FromStr, the exposed ErrorKind, and the macro's wrong example"
+                        deps (modules.registry)
+                    }
+
+                    {
+                        id hardening.cleanup.commands
+                        title "Remove dead code in bundles and commands: bundle::Error::Io, cg3's InvalidInput and Output::sentences and its unreachable config branch, suggest's includes, toJson, wasm's unreachable start branch, and the unused tts config"
+                        deps (hardening.cleanup.registry fixes.tts-config)
+                    }
+
+                    {
+                        id hardening.cleanup.lol-test
+                        title "ts.rs's lol() test writes lol_ts into the repository"
+                        kind @test
+                        deps (ts-api)
+                    }
+                )
+            }
+        )
+    }
 )
