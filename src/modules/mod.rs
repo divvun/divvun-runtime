@@ -515,7 +515,7 @@ impl Error {
         self
     }
 
-    // [spec:drt:req:module.error.location]
+    // [spec:drt:req:module.error.location+1]
     // [spec:drt:req:module.error.asset-location]
     /// Anchor an error raised while building a command at that command's entry
     /// in the pipeline definition, so the reader is told *which* step of the

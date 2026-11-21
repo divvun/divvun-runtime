@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T11:05:36.665992Z
+last_sync_at 2026-11-21T11:07:06.79926Z
 
 rule_versions (
     {id bundle, version 0}
@@ -406,6 +406,13 @@ impl_evidence (
         {impl_name main, rule ffi.pipeline.cancel}
         {impl_name main, rule ffi.pipeline.first-value}
     )}
+    {id fixes.asset-error-location, covered_rules (
+        module.error.asset-location
+    ), covered_claims (
+        {impl_name main, rule module.error.asset-location}
+    ), rule_versions_seen (
+        {id module.error.asset-location, version 0}
+    )}
     {id modules.cg3, covered_rules (
         cg3.mwesplit
         cg3.sentences
@@ -692,11 +699,6 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
-    )}
-    {id fixes.asset-error-location, covered_rules (
-        module.error.asset-location
-    ), covered_claims (
-        {impl_name main, rule module.error.asset-location}
     )}
 )
 
