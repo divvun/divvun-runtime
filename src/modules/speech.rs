@@ -1003,19 +1003,19 @@ struct Tts {
     // an Arc, so guard it for interior mutability.
     #[facet(opaque)]
     speech: Mutex<Synthesizer>,
-    /// The model's voices. Required, but not used yet: the command ignores
-    /// it.
+    /// The model's voices. Optional, and unused: nothing reads it.
     #[facet(opaque)]
     config: Option<TtsConfig>,
 }
 
+// [spec:drt:req:speech.tts-config]
 #[rt_command(
     module = "speech",
     name = "tts",
     input = [String],
     output = "Bytes",
     kind = "audio",
-    args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config = "TtsConfig"]
+    args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config? = "TtsConfig"]
 )]
 impl Tts {
     // [spec:drt:req:speech.tts.args-errors]
