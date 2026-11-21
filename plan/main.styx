@@ -449,6 +449,14 @@ children (
                     main ([spec:drt:req:divvun.suggest-encoding])
                 }
                 deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:50:34.198877Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

@@ -169,8 +169,8 @@ pub struct SuggestConfig {
     #[serde(default)]
     pub locales: Option<Vec<String>>,
     /// `"utf-16"` to give error positions in UTF-16 code units; anything else,
-    /// or nothing, gives them as byte offsets into the UTF-8 text. Repeated as
-    /// the output's `encoding`.
+    /// or nothing, gives them as byte offsets into the UTF-8 text. The
+    /// output's `encoding` names the unit they are in, `utf-16` or `utf-8`.
     #[serde(default)]
     pub encoding: Option<String>,
     /// Keys of the bundle's `errors.json` whose errors to leave out. An error
@@ -1307,8 +1307,9 @@ pub struct GrammarOutput {
     /// The errors found. Errors that overlap are each widened to cover the
     /// other, with their suggestions widened to match.
     pub errors: Vec<GrammarErr>,
-    /// The configured `encoding`, or `utf-8`, naming the unit of the errors'
-    /// positions.
+    /// The unit of the errors' positions: `utf-16` for UTF-16 code units, as
+    /// a configured `encoding` of `utf-16` asks for, and `utf-8` for byte
+    /// offsets into the UTF-8 text, whatever else was configured.
     pub encoding: String,
 }
 
@@ -1354,6 +1355,7 @@ impl<'a> Suggester<'a> {
     }
 
     // [spec:drt:def:divvun.suggest.report]
+    // [spec:drt:req:divvun.suggest-encoding]
     fn run(&self, text: &str, encoding: Option<&str>) -> GrammarOutput {
         tracing::debug!("run with input: {:?}", text);
         let sentence = self.run_sentence(text, FlushOn::Nul);
@@ -1365,7 +1367,8 @@ impl<'a> Suggester<'a> {
             sentence.errs.len()
         );
 
-        let output_errs: Vec<GrammarErr> = if encoding == Some("utf-16") {
+        let utf16 = encoding == Some("utf-16");
+        let output_errs: Vec<GrammarErr> = if utf16 {
             sentence
                 .errs
                 .into_iter()
@@ -1378,7 +1381,7 @@ impl<'a> Suggester<'a> {
         GrammarOutput {
             text: sentence.text,
             errors: output_errs,
-            encoding: encoding.unwrap_or("utf-8").to_string(),
+            encoding: if utf16 { "utf-16" } else { "utf-8" }.to_string(),
         }
     }
 
@@ -1856,3 +1859,6 @@ mod dedup_tests {
         assert_eq!(items, v(&["a", "b", "c"]));
     }
 }
+
+#[cfg(test)]
+mod encoding_tests;
