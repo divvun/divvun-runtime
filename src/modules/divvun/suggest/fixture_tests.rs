@@ -16,23 +16,34 @@ use crate::bundle::Bundle;
 use crate::modules::PipelineValue;
 use crate::modules::hfst::att_tests::write_hfstol;
 
-/// The fixtures run: those whose errors agree with libdivvun's.
+/// The fixtures run: those whose errors agree with libdivvun's, or with
+/// `deliberate.<name>.json` for those in [`DELIBERATE`].
 const AGREEING: &[&str] = &[
     "addcohort-comma",
     "addcohort-intervening",
     "addcohort-right",
     "badjel",
     "blank-order",
+    "casing",
     "coerror-suggest",
     "controlchars",
     "defaults-id",
     "defaults-re",
+    "delete",
+    "delete-and-suggest",
+    "delete-multiple",
+    "delete-multiple2",
+    "delete-span",
     "dollar2",
     "fiinna",
     "flushing",
     "html-in-msg",
     "left-intervening",
     "left-normspace",
+    "multiple-alternatives",
+    "multiple-alternatives-crossing",
+    "multiple-errtags",
+    "relations",
     "same-as-form",
     "semroles",
     "subreadings",
@@ -42,6 +53,17 @@ const AGREEING: &[&str] = &[
     "taopp-left",
     "taopp-right",
 ];
+
+/// The fixtures `divvun.suggest` gives other errors for than libdivvun on
+/// purpose, each expected as its `deliberate.<name>.json` has them:
+///
+/// - `casing`: a `SUGGESTWF` form keeps the casing it is written in
+///   (`divvun.suggest.suggestions`), where libdivvun recases it.
+/// - `multiple-alternatives-crossing`: `soaitá` and `boađán` point at each
+///   other with error tags both have, so `soaitá`'s, the first, make
+///   `boađán`'s co-error tags (`divvun.suggest.error-tags`), as later
+///   versions of libdivvun do; `boađán` gives no error of its own.
+const DELIBERATE: &[&str] = &["casing", "multiple-alternatives-crossing"];
 
 /// The text of the fixture file `name`.
 fn fixture(name: &str) -> String {
@@ -143,6 +165,28 @@ fn errs(report: &Value) -> Vec<Value> {
     errs
 }
 
+/// The errors fixture `name` is expected to give, as `errs` gives them, with
+/// each libdivvun id mapped through `errors`, the fixtures' `errors.json`.
+fn expected_errs(name: &str, errors: &serde_json::Map<String, Value>) -> Vec<Value> {
+    let file = if DELIBERATE.contains(&name) {
+        format!("deliberate.{name}.json")
+    } else {
+        format!("expected.{name}.json")
+    };
+    let expected: Value = serde_json::from_str(&fixture(&file)).unwrap();
+    let mut expected: Vec<Value> = expected["errs"].as_array().unwrap().clone();
+    for err in &mut expected {
+        err[3] = error_id(errors, err[3].as_str().unwrap()).into();
+    }
+    expected.sort_by_key(|e| e.to_string());
+    expected
+}
+
+// [spec:drt:req:divvun.suggest.per-reading/test]
+// [spec:drt:def:divvun.suggest.error-tags+1/test]
+// [spec:drt:req:divvun.suggest.messages+1/test]
+// [spec:drt:req:divvun.suggest.span+1/test]
+// [spec:drt:req:divvun.suggest.suggestions+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn libdivvun_fixtures_give_libdivvun_results() {
     let dir = tempfile::tempdir().unwrap();
@@ -164,14 +208,7 @@ async fn libdivvun_fixtures_give_libdivvun_results() {
         let [Ok(PipelineValue::Json(report))] = outputs.as_slice() else {
             panic!("{name}: suggest gives one report, not {outputs:?}");
         };
-        let expected: Value =
-            serde_json::from_str(&fixture(&format!("expected.{name}.json"))).unwrap();
-        let mut expected: Vec<Value> = expected["errs"].as_array().unwrap().clone();
-        for err in &mut expected {
-            err[3] = error_id(errors, err[3].as_str().unwrap()).into();
-        }
-        expected.sort_by_key(|e| e.to_string());
-        let given = errs(report);
+        let (given, expected) = (errs(report), expected_errs(name, errors));
         if given != expected {
             differing.push(format!(
                 "{name}:\n  gives    {}\n  expected {}",

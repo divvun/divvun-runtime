@@ -162,19 +162,24 @@ builds with `mod-divvun`.
 > report. Each is optional. A configuration that does not parse as a
 > `SuggestConfig` is ignored as a whole, as if none were given.
 
-> [spec:drt:def:divvun.suggest.error-tags]
-> An *error tag* is a tag `&name` on a kept reading, other than `&LINK`,
-> `&COERROR`, `&SUGGEST`, `&SUGGESTWF`, `&ADDED`, `&ADDED-AFTER-BLANK` and
-> `&ADDED-BEFORE-BLANK`; `name`, without the `&`, is the error's *tag*. A
-> tag `co&name`, `co` in any case, is a *co-error tag*: it puts its cohort
-> into error `name` without making the cohort an error of its own, and an
-> error tag on a cohort that a `LEFT`, `RIGHT` or `DELETE`*n* relation of
-> another cohort with the same error tag points at counts as a co-error
-> tag.
+> [spec:drt:def:divvun.suggest.error-tags+1]
+> A cohort's *readings*, here, are its analyses: each depth-1 reading with
+> the compound parts under it, having the tags of those of them the grammar
+> kept; one it removed whole is no reading. An *error tag* is a tag `&name`
+> on a reading, other than `&LINK`, `&COERROR`, `&SUGGEST`, `&SUGGESTWF`,
+> `&ADDED`, `&ADDED-AFTER-BLANK` and `&ADDED-BEFORE-BLANK`; `name`, without
+> the `&`, is the error's *tag*. A tag `co&name`, `co` in any case, is a
+> *co-error tag*: it puts its reading into error `name` without making it
+> an error of its own.
 > Relations are `R:name:n` tags, pointing at the cohort with a reading
 > tagged `ID:n`; a `DELETE` tag is a `DELETE` relation to its own cohort.
-> No error comes from a cohort whose word form is empty, which is added, or
-> any of whose kept readings is tagged `COERROR`, `&COERROR` or `&LINK`.
+> Working from the first cohort to the last, when a `LEFT`, `RIGHT` or
+> `DELETE`*n* relation of one of a cohort's readings points at another
+> cohort, each error tag the first cohort has by then that the other has
+> too becomes a co-error tag of the other and of its readings.
+> No error comes from a cohort whose word form is empty or which is added,
+> nor from the error tags of a reading tagged `COERROR`, `&COERROR` or
+> `&LINK`: the cohort's other readings still give theirs.
 
 > [spec:drt:req:divvun.suggest.errors-json]
 > `divvun.suggest` MUST read the bundle's `errors.json`, when it has one, as
@@ -209,7 +214,7 @@ builds with `mod-divvun`.
 > no value, only attributes, counts as absent. Locales are compared as
 > exact strings, so a request for `se-NO` is not answered from `se`.
 
-> [spec:drt:req:divvun.suggest.messages]
+> [spec:drt:req:divvun.suggest.messages+1]
 > An error's `title` MUST be the value of the Fluent message whose id is the
 > error's id, looked up as it is and, when no locale has that, under the id
 > encoded as an ASCII identifier (ASCII letters lower-cased, digits and `-`
@@ -217,8 +222,9 @@ builds with `mod-divvun`.
 > character as `_uXXXX`, or `_UXXXXXX` above U+FFFF); its `description`
 > MUST be the message's `.desc` attribute, or the title when there is none.
 > In both, `{$1}` MUST be the cohort's word form and `{$N}`, from 2 up, the
-> word forms of the cohorts that `$N` relations of the readings carrying
-> the error's tag point at, several joined with `, `; after that each `€N`
+> word forms of the cohorts that `$N` relations of the cohort's readings
+> (`divvun.suggest.error-tags`) with the error's tag, or with no error tag,
+> point at, several joined with `, `; after that each `€N`
 > MUST be replaced with the error's N-th suggestion. Interpolated values are
 > not wrapped in bidi isolates. An error no locale has a message for has its
 > id as both title and description.
@@ -232,41 +238,40 @@ builds with `mod-divvun`.
 > configured `encoding` is exactly `utf-16`, and byte offsets into the UTF-8
 > `text` otherwise.
 
-> [spec:drt:req:divvun.suggest.suggestions]
-> The forms a cohort offers MUST come from its kept readings: for each
-> reading tagged `SUGGESTWF` (or `&SUGGESTWF`, `@SUGGESTWF`), in order, the
-> form of its `"form"S` (or `"<form>"`) tag; then, for each analysis (a
-> depth-1 reading and the compound parts under it) with a reading tagged
-> `SUGGEST` (or `&SUGGEST`, `@SUGGEST`) that is kept, the generator's
-> results for the analysis, its readings' `lemma+Tag+Tag` joined with `#`,
-> deepest part first. Those tags leave out the error and co-error tags,
+> [spec:drt:req:divvun.suggest.suggestions+1]
+> The forms a reading (`divvun.suggest.error-tags`) offers MUST be, for
+> each of its kept parts tagged `SUGGESTWF` (or `&SUGGESTWF`,
+> `@SUGGESTWF`), deepest first, the form of its `"form"S` (or `"<form>"`)
+> tag; then, when one of them is tagged `SUGGEST` (or `&SUGGEST`,
+> `@SUGGEST`), the generator's results for the analysis, its kept parts'
+> `lemma+Tag+Tag` joined with `#`, deepest part first. Those tags leave out the error and co-error tags,
 > `R:` and `ID:` tags, `"…"S`, `"<…>"` and `<…>` tags, tags starting with
 > `#`, `@`, `Sem/` or `§`, CG-3 rule-trace tags such as `MAP:` and
 > `SELECT:`, and `SUGGEST`, `SUGGESTWF`, `ADDED`, `COERROR`, `DELETE`,
 > `DROP-PRE-BLANK` and their variants; an analysis with `+?` in it that the
 > generator gives nothing for is looked up again as its first lemma alone.
 > A repeated form MUST be dropped, the first kept. Each form MUST take the
-> casing of the word form of the cohort it replaces: lower-cased for a word
-> form all in lower case, upper-cased for one all in upper case, and its
-> first letter upper-cased, the rest left as it is, for one whose only
-> capital is its first letter. A word form of mixed case or with no letters
-> leaves forms as they are, and so does a cohort with a kept reading tagged
-> `<fixedcase>` or `SUGGESTWF`.
+> casing of the word form of the cohort it replaces: upper-cased for a word
+> form all in upper case, and its first letter upper-cased, the rest left as
+> it is, for one whose only capital is its first letter. A word form all in
+> lower case, of mixed case or with no letters leaves forms as they are,
+> and a reading tagged `<fixedcase>` or `SUGGESTWF` leaves its own forms as
+> they are.
 
-> [spec:drt:req:divvun.suggest.span]
-> An error MUST cover its cohort's word form, widened to the leftmost and
-> the rightmost of the cohorts its cohort's `LEFT`, `RIGHT` and `DELETE`*n*
-> relations point at. Its suggestions MUST be every combination, left to
-> right, of one alternative from each cohort of that span: the empty string
-> from a cohort a `DELETE`*n* relation removes (when the error's cohort has
+> [spec:drt:req:divvun.suggest.span+1]
+> An error MUST cover its cohort's word form, widened, for each of the
+> cohort's readings (`divvun.suggest.error-tags`) with the error's tag, to
+> the leftmost and the rightmost of the cohorts that reading's `LEFT`,
+> `RIGHT` and `DELETE`*n* relations point at. Its suggestions MUST be, for
+> each of those readings, every combination, left to right, of one
+> alternative from each cohort of its span: the empty string from a cohort
+> a `DELETE`*n* relation of the reading removes (when the error's cohort has
 > more than one error tag, only if that cohort has this error's tag or none
-> of the error cohort's tags); otherwise the cased forms of its readings that carry the
-> error's tag or co-error tag and change something (are added, offer forms,
-> or delete), else of its readings with that tag or no error tag; and from
-> a cohort with no alternatives its own word form, when the suggestion
-> built so far does not already contain it. (Whether the form is kept when
-> it does is not settled here: see `divvun.suggest-span-cohorts`.) After
-> the first cohort each
+> of the error cohort's tags); otherwise the cased forms of its readings
+> that carry the error's tag or co-error tag and change something (are
+> added, offer forms, or delete), else of its readings with that tag or no
+> error tag; and from a cohort with no alternatives its own word form, in
+> its place (`divvun.suggest-span-cohorts`). After the first cohort each
 > alternative is put behind the cohort's unescaped blank, except for a
 > cohort added before the blank or tagged `DROP-PRE-BLANK`, whose blank
 > goes after it instead; an alternative that starts with the suggestion

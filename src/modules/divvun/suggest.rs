@@ -17,7 +17,7 @@ use std::{
     sync::Arc,
 };
 
-// [spec:drt:req:divvun.suggest.messages]
+// [spec:drt:req:divvun.suggest.messages+1]
 /// Look up an error tag's Fluent message, tolerating both identifier
 /// conventions found in the wild.
 ///
@@ -45,7 +45,7 @@ fn localized_message(
     fluent_loader.get_message_localized(language_tags, &encoded, args)
 }
 
-// [spec:drt:req:divvun.suggest.messages]
+// [spec:drt:req:divvun.suggest.messages+1]
 fn encode_unicode_identifier(s: &str) -> String {
     let mut result = String::new();
 
@@ -434,8 +434,8 @@ enum AddedStatus {
     AddedBeforeBlank,
 }
 
-// [spec:drt:def:divvun.suggest.error-tags]
-// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:def:divvun.suggest.error-tags+1]
+// [spec:drt:req:divvun.suggest.suggestions+1]
 fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Reading {
     let mut r = Reading::default();
     tracing::debug!("Subreading: {:?}", reading);
@@ -571,88 +571,61 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
     r
 }
 
-// [spec:drt:def:divvun.suggest.error-tags]
-// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:def:divvun.suggest.error-tags+1]
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.per-reading]
+/// One analysis of a cohort, the readings `group` indexes (a depth-1 reading
+/// and its compound parts, `subs` holding what each says), as one `Reading`
+/// with the tags and forms of the parts that are kept, deepest first, and the
+/// generator's forms when one of them is tagged `SUGGEST`. `None` when the
+/// grammar removed them all.
 fn proc_reading(
     generator: &AnyTransducer,
     cohort: &cg3::Cohort,
-    generate_all_readings: bool,
-) -> Reading {
-    let mut subs = Vec::new();
-    for reading in &cohort.readings {
-        subs.push(proc_subreading(reading, generate_all_readings));
-    }
-
-    let mut r = Reading::default();
-
-    // `subs` stays index-parallel with `cohort.readings` so group indices keep
-    // working, but a --trace removed reading must not contribute errtypes,
-    // relations or suggestions: the grammar just threw it away.
-    let kept: Vec<usize> = (0..subs.len())
+    subs: &[Reading],
+    group: &[usize],
+) -> Option<Reading> {
+    let mut parts: Vec<usize> = group
+        .iter()
+        .copied()
         .filter(|&i| !cohort.readings[i].removed)
         .collect();
-    let n_subs = kept.len();
-
-    for (n, &i) in kept.iter().enumerate() {
+    parts.sort_by(|&a, &b| cohort.readings[b].depth.cmp(&cohort.readings[a].depth));
+    let mut r = Reading::default();
+    for &i in &parts {
         let sub = &subs[i];
-        r.ana += &sub.ana;
-        if n + 1 != n_subs {
-            r.ana.push('#');
-        }
-        r.errtypes.extend(sub.errtypes.clone());
-        r.coerrtypes.extend(sub.coerrtypes.clone());
+        r.errtypes.extend(sub.errtypes.iter().cloned());
+        r.coerrtypes.extend(sub.coerrtypes.iter().cloned());
         r.rels.extend(sub.rels.clone());
-        // higher sub can override id if set; doesn't seem like cg3 puts ids on them though
         if r.id == 0 {
             r.id = sub.id;
         }
-        r.suggest = r.suggest || sub.suggest || generate_all_readings;
-        r.suggestwf = r.suggestwf || sub.suggestwf;
-        r.coerror = r.coerror || sub.coerror;
-        r.added = if r.added == AddedStatus::NotAdded {
-            sub.added
-        } else {
-            r.added
-        };
-        r.sforms.extend(sub.sforms.clone());
+        r.suggest |= sub.suggest;
+        r.suggestwf |= sub.suggestwf;
+        r.coerror |= sub.coerror;
+        if r.added == AddedStatus::NotAdded {
+            r.added = sub.added;
+        }
+        r.sforms.extend(sub.sforms.iter().cloned());
         if r.wf.is_empty() {
             r.wf = sub.wf.clone();
         }
         r.fixedcase |= sub.fixedcase;
         r.drop_pre_blank |= sub.drop_pre_blank;
     }
-
-    // HashMap naturally deduplicates by key, so no explicit dedupe needed
-
-    // Generate suggestions from each analysis group that carries suggest=true.
-    // Grouping + compound assembly (#31) is shared with the CG output via
-    // `group_readings` / `generate_group`.
-    for group in group_readings(cohort) {
-        if !group
-            .iter()
-            .any(|&i| !cohort.readings[i].removed && subs[i].suggest)
-        {
-            continue;
-        }
-        let (ana, paths) = generate_group(generator, cohort, &subs, &group);
-        tracing::debug!(
-            "Generating suggestions for analysis {}: {} path(s)",
-            ana,
-            paths.len()
-        );
-        for path in paths {
-            r.sforms.push(path);
-        }
+    let first = *parts.last()?;
+    r.line = cohort.readings[first].to_string();
+    if r.suggest {
+        let (ana, forms) = generate_group(generator, cohort, subs, group);
+        tracing::debug!("Generated {} form(s) for analysis {}", forms.len(), ana);
+        r.ana = ana;
+        r.sforms.extend(forms);
     }
-
-    // Deduplicate suggestions
     dedup_keep_first(&mut r.sforms);
-    tracing::debug!("Total suggestions after deduplication: {}", r.sforms.len());
-
-    r
+    Some(r)
 }
 
-// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.suggestions+1]
 // [spec:drt:req:divvun.suggest.cg-format]
 /// Group a cohort's flat, depth-tagged readings into analyses: a depth-1
 /// reading starts a new analysis, deeper readings are its compound parts.
@@ -671,7 +644,7 @@ fn group_readings(cohort: &cg3::Cohort) -> Vec<Vec<usize>> {
     groups
 }
 
-// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.suggestions+1]
 // [spec:drt:req:divvun.suggest.cg-format]
 /// Build a group's full (possibly compound) analysis — innermost compound part
 /// first, head last, joined with '#' — and generate its surface forms. Returns
@@ -783,7 +756,7 @@ where
     }
 }
 
-// [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest.span+1]
 /**
  * Calculate the left/right bounds of the error underline, as indices into sentence.
  */
@@ -821,7 +794,7 @@ fn squiggle_bounds(
     (left, right)
 }
 
-// [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest.span+1]
 /**
  * Return the readings of Cohort trg that have ErrId err_id and apply
  * some change; fallback to all the readings if no match.
@@ -855,7 +828,7 @@ fn readings_with_errtype(trg: &Cohort, err_id: &str, applies_deletion: bool) -> 
     }
 }
 
-// [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest.span+1]
 /**
  * CG relations unfortunately go from Cohort to Cohort. But we may
  * have several readings on one cohort with different error tags, only
@@ -908,7 +881,7 @@ enum Casing {
     Mixed,
 }
 
-// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.suggestions+1]
 fn get_casing(input: &str) -> Casing {
     if input.is_empty() {
         return Casing::Mixed;
@@ -946,8 +919,8 @@ fn get_casing(input: &str) -> Casing {
     }
 }
 
-// [spec:drt:req:divvun.suggest.suggestions]
-// [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.span+1]
 /// Drop repeated suggestions, keeping the first occurrence in place.
 ///
 /// `Vec::dedup` collapses only *consecutive* repeats, which is not what these
@@ -987,7 +960,7 @@ fn order_by_weight(items: &mut [(Option<f64>, String)]) {
     }
 }
 
-// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.suggestions+1]
 fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     if fixedcase {
         return input.to_string();
@@ -1004,12 +977,11 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
             chars.into_iter().collect()
         }
         Casing::Upper => input.to_uppercase(),
-        Casing::Lower => input.to_lowercase(),
-        Casing::Mixed => input.to_string(),
+        Casing::Lower | Casing::Mixed => input.to_string(),
     }
 }
 
-// [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest.span+1]
 // [spec:drt:req:divvun.suggest-span-cohorts]
 fn build_squiggle_replacement(
     r: &Reading,
@@ -1167,7 +1139,7 @@ fn build_squiggle_replacement(
 }
 
 // [spec:drt:sem:divvun.suggest]
-// [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest.span+1]
 fn clean_blank(raw: &str) -> String {
     let mut escaped = false;
     let mut bol = true; // at beginning of line
@@ -1195,7 +1167,7 @@ fn clean_blank(raw: &str) -> String {
     text
 }
 
-// [spec:drt:def:divvun.suggest.error-tags]
+// [spec:drt:def:divvun.suggest.error-tags+1]
 fn demote_error_to_coerror(
     source: &Cohort,
     target_errtypes: &mut HashSet<String>,
@@ -1377,7 +1349,7 @@ impl<'a> Suggester<'a> {
     /// Re-emit the input CG3 stream with generated suggestions appended to each
     /// cohort, for linguist-readable output (#29). The stream is round-tripped
     /// through cg3-rs (so readings and blanks are preserved verbatim); the
-    /// suggestions are generated with the same `proc_reading` path as the JSON
+    /// suggestions are generated with the same `generate_group` path as the JSON
     /// output, so the dynamic-compound handling from #31 applies here too.
     fn run_cg(&self, text: &str) -> String {
         use std::fmt::Write as _;
@@ -1420,8 +1392,8 @@ impl<'a> Suggester<'a> {
         out
     }
 
-    // [spec:drt:req:divvun.suggest.messages]
-    // [spec:drt:req:divvun.suggest.span]
+    // [spec:drt:req:divvun.suggest.messages+1]
+    // [spec:drt:req:divvun.suggest.span+1]
     // [spec:drt:req:divvun.suggest-ignore]
     fn cohort_errs(
         &self,
@@ -1448,13 +1420,13 @@ impl<'a> Suggester<'a> {
         //   {$1}  -> the error cohort's own form
         //   {$2}+ -> wordform(s) of cohorts related via a relation named "$N"
         //           (matched by MSG_TEMPLATE_REL), multiple targets joined with
-        //           ", ", across the readings carrying this error tag.
+        //           ", ", across the readings carrying this error tag or none.
         let mut args = FluentArgs::new();
         args.set("1", c.form.as_str());
 
         let mut template_args: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for r in &c.readings {
-            if !r.errtypes.contains(cg3_tag) {
+            if !r.errtypes.is_empty() && !r.errtypes.contains(cg3_tag) {
                 continue;
             }
             for (rel_name, target_id) in &r.rels {
@@ -1529,8 +1501,9 @@ impl<'a> Suggester<'a> {
         })
     }
 
-    // [spec:drt:def:divvun.suggest.error-tags]
+    // [spec:drt:def:divvun.suggest.error-tags+1]
     // [spec:drt:req:divvun.suggest.errors-json]
+    // [spec:drt:req:divvun.suggest.per-reading]
     fn mk_errs(&self, sentence: &mut Sentence) {
         tracing::debug!("mk_errs {:?}", sentence.text);
         let text = &sentence.text;
@@ -1726,7 +1699,8 @@ impl<'a> Suggester<'a> {
         sentence
     }
 
-    // [spec:drt:def:divvun.suggest.error-tags]
+    // [spec:drt:def:divvun.suggest.error-tags+1]
+    // [spec:drt:req:divvun.suggest.per-reading]
     fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, raw_pre_blank: String) -> Cohort {
         let mut cohort = Cohort {
             form: cg_cohort.word_form.to_string(),
@@ -1734,24 +1708,25 @@ impl<'a> Suggester<'a> {
             raw_pre_blank,
             ..Default::default()
         };
-
-        // Process the cohort as a whole to get a single reading
-        let reading = proc_reading(&self.generator, cg_cohort, self.generate_all_readings);
-
-        // Accumulate error types from the reading
-        cohort.errtypes.extend(reading.errtypes.iter().cloned());
-        cohort.coerrtypes.extend(reading.coerrtypes.iter().cloned());
-
-        // Use reading ID if cohort doesn't have one
-        if reading.id != 0 {
-            cohort.id = reading.id;
+        let subs: Vec<Reading> = cg_cohort
+            .readings
+            .iter()
+            .map(|r| proc_subreading(r, self.generate_all_readings))
+            .collect();
+        for group in group_readings(cg_cohort) {
+            let Some(reading) = proc_reading(&self.generator, cg_cohort, &subs, &group) else {
+                continue;
+            };
+            cohort.errtypes.extend(reading.errtypes.iter().cloned());
+            cohort.coerrtypes.extend(reading.coerrtypes.iter().cloned());
+            if reading.id != 0 {
+                cohort.id = reading.id;
+            }
+            if reading.added != AddedStatus::NotAdded {
+                cohort.added = reading.added;
+            }
+            cohort.readings.push(reading);
         }
-
-        // Use reading added status
-        cohort.added = reading.added;
-
-        cohort.readings.push(reading);
-
         cohort
     }
 }
@@ -1820,7 +1795,7 @@ mod dedup_tests {
         items.iter().map(|s| s.to_string()).collect()
     }
 
-    // [spec:drt:req:divvun.suggest.suggestions/test]
+    // [spec:drt:req:divvun.suggest.suggestions+1/test]
     #[test]
     fn drops_non_adjacent_repeats() {
         // The real shape: two analysis groups of one lemma generate the same
@@ -1830,7 +1805,7 @@ mod dedup_tests {
         assert_eq!(items, v(&["háliidat", "háliidit", "háliidedjet"]));
     }
 
-    // [spec:drt:req:divvun.suggest.suggestions/test]
+    // [spec:drt:req:divvun.suggest.suggestions+1/test]
     #[test]
     fn keeps_first_occurrence_position() {
         let mut items = v(&["b", "a", "b", "c"]);
@@ -1838,7 +1813,7 @@ mod dedup_tests {
         assert_eq!(items, v(&["b", "a", "c"]));
     }
 
-    // [spec:drt:req:divvun.suggest.suggestions/test]
+    // [spec:drt:req:divvun.suggest.suggestions+1/test]
     #[test]
     fn leaves_a_list_without_repeats_alone() {
         let mut items = v(&["a", "b", "c"]);
