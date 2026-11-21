@@ -1032,6 +1032,14 @@ children (
                             main ([spec:drt:req:cg3.stream.display-total])
                         }
                         deps (fixes.cg3-parse)
+                        log (
+                            {
+                                at 2026-11-21T18:47:57.183848Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

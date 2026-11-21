@@ -367,8 +367,8 @@ impl MweSplit {
 
 // [spec:drt:def:cg3.stream.blocks]
 /// A CG3 stream, borrowed or owned, to read with [`iter`](Self::iter). Its
-/// `Display` writes the parsed stream back out, and fails where a line does
-/// not parse.
+/// `Display` writes the parsed stream back out, and a line that does not parse
+/// as it came, where `iter` gives its error.
 #[derive(Debug, Clone)]
 pub struct Output<'a> {
     buf: std::borrow::Cow<'a, str>,
@@ -446,7 +446,7 @@ impl std::fmt::Debug for Reading<'_> {
     }
 }
 
-// [spec:drt:req:cg3.stream.display]
+// [spec:drt:req:cg3.stream.display+1]
 impl std::fmt::Display for Reading<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
@@ -485,7 +485,7 @@ impl<'a> Cohort<'a> {
     }
 }
 
-// [spec:drt:req:cg3.stream.display]
+// [spec:drt:req:cg3.stream.display+1]
 impl std::fmt::Display for Cohort<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "\"<{}>\"", self.word_form)?;
@@ -496,37 +496,30 @@ impl std::fmt::Display for Cohort<'_> {
     }
 }
 
-// [spec:drt:req:cg3.stream.iter]
-/// Why a line of a CG3 stream did not parse.
+// [spec:drt:req:cg3.stream.iter+1]
+/// Why a line of a CG3 stream did not parse. Each gives the line whole, as it
+/// came.
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
-    /// Input that was not what the parser expected at a place in it. The
-    /// parser never returns this.
-    #[error("Invalid input: line {line}, position {position}, expected {expected}")]
-    InvalidInput {
-        /// The line the input went wrong on.
-        line: usize,
-        /// Where in the line it went wrong.
-        position: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
-    /// A line starting with `"` that holds no `"<form>"`, given whole.
+    /// A line starting with `"` that holds no `"<form>"`.
     #[error("Invalid line: {0}")]
     InvalidLine(String),
     /// A reading before any cohort, or one that does not start with a quoted
-    /// base form, given with the text that failed.
+    /// base form, with its tabs and the `;` of a removed one.
     #[error("Invalid reading: {0}")]
     InvalidReading(String),
 }
 
-// [spec:drt:req:cg3.stream.display]
+// [spec:drt:req:cg3.stream.display+1]
+// [spec:drt:req:cg3.stream.display-total]
 impl std::fmt::Display for Output<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for block in self.iter() {
             match block {
                 Ok(block) => write!(f, "{}", block)?,
-                Err(_) => return Err(std::fmt::Error),
+                Err(ParseError::InvalidLine(line) | ParseError::InvalidReading(line)) => {
+                    writeln!(f, "{line}")?
+                }
             }
         }
         Ok(())
@@ -625,7 +618,7 @@ impl<'a> Output<'a> {
         })
     }
 
-    // [spec:drt:req:cg3.stream.iter]
+    // [spec:drt:req:cg3.stream.iter+1]
     // [spec:drt:syn:cg3.stream.reading]
     // [spec:drt:req:cg3.parse-advances]
     // [spec:drt:req:cg3.reading-depth]
@@ -677,43 +670,49 @@ impl<'a> Output<'a> {
                         Line::Reading(x) | Line::Removed(x) => {
                             let removed = matches!(line, Line::Removed(_));
 
-                            let Some(cohort) = cohort.as_mut() else {
-                                break Some(Err(ParseError::InvalidReading(x.to_string())));
+                            let read = 'read: {
+                                let Some(cohort) = cohort.as_mut() else {
+                                    break 'read false;
+                                };
+
+                                let depth = x.len() - x.trim_start_matches('\t').len();
+                                if depth == 0 {
+                                    break 'read false;
+                                }
+
+                                let x = &x[depth..];
+                                let mut chunks = tokenize_tags(x).into_iter();
+
+                                let Some(base_form) = chunks.next() else {
+                                    break 'read false;
+                                };
+                                if !(base_form.len() >= 2
+                                    && base_form.starts_with('"')
+                                    && base_form.ends_with('"'))
+                                {
+                                    break 'read false;
+                                }
+                                let base_form = &base_form[1..base_form.len() - 1];
+
+                                cohort.readings.push(Reading {
+                                    raw_line: x,
+                                    base_form,
+                                    tags: chunks.collect(),
+                                    depth,
+                                    removed,
+                                });
+                                true
                             };
 
-                            let depth = x.len() - x.trim_start_matches('\t').len();
-                            if depth == 0 {
-                                break Some(Err(ParseError::InvalidReading(x.to_string())));
+                            if read {
+                                break None;
                             }
-
-                            let x = &x[depth..];
-                            let mut chunks = tokenize_tags(x).into_iter();
-
-                            let base_form = match chunks
-                                .next()
-                                .ok_or_else(|| ParseError::InvalidReading(x.to_string()))
-                            {
-                                Ok(v) => v,
-                                Err(e) => break Some(Err(e)),
+                            let as_came = if removed {
+                                format!(";{x}")
+                            } else {
+                                x.to_string()
                             };
-
-                            if !(base_form.len() >= 2
-                                && base_form.starts_with('"')
-                                && base_form.ends_with('"'))
-                            {
-                                break Some(Err(ParseError::InvalidReading(x.to_string())));
-                            }
-                            let base_form = &base_form[1..base_form.len() - 1];
-
-                            cohort.readings.push(Reading {
-                                raw_line: x,
-                                base_form,
-                                tags: chunks.collect(),
-                                depth,
-                                removed,
-                            });
-
-                            break None;
+                            break Some(Err(ParseError::InvalidReading(as_came)));
                         }
                         Line::StreamCmd(x) => {
                             text.push_back(Block::StreamCmd(x));
@@ -742,7 +741,7 @@ impl<'a> Output<'a> {
     }
 }
 
-// [spec:drt:req:cg3.stream.display]
+// [spec:drt:req:cg3.stream.display+1]
 impl std::fmt::Display for Block<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -1549,6 +1548,9 @@ pub static CG_LINE: Lazy<Regex> = Lazy::<Regex>::new(|| {
 mod phon_tag_tests;
 
 #[cfg(test)]
+mod display_tests;
+
+#[cfg(test)]
 mod sentences_tests {
     use super::*;
 
@@ -1772,7 +1774,7 @@ mod sentences_tests {
     }
 
     // [spec:drt:def:cg3.stream.blocks/test]
-    // [spec:drt:req:cg3.stream.iter/test]
+    // [spec:drt:req:cg3.stream.iter+1/test]
     /// `;\t…` is CG_LINE group 8 — a reading a rule removed under `--trace`,
     /// not a foreign line. It belongs to its cohort, in stream position.
     #[test]
@@ -1816,7 +1818,7 @@ mod sentences_tests {
         );
     }
 
-    // [spec:drt:req:cg3.stream.display/test]
+    // [spec:drt:req:cg3.stream.display+1/test]
     /// The point of giving these their own variants: a trace stream survives a
     /// parse/re-emit round trip unchanged, `;` prefixes and flush included.
     #[test]

@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T18:47:45.728903Z
+last_sync_at 2026-11-21T18:52:58.048737Z
 
 rule_versions (
     {id bundle, version 0}
@@ -28,9 +28,9 @@ rule_versions (
     {id cg3.sentences.mode, version 1}
     {id cg3.stream, version 0}
     {id cg3.stream.blocks, version 0}
-    {id cg3.stream.display, version 0}
+    {id cg3.stream.display, version 1}
     {id cg3.stream.display-total, version 0}
-    {id cg3.stream.iter, version 0}
+    {id cg3.stream.iter, version 1}
     {id cg3.stream.reading, version 0}
     {id cg3.stream.text, version 0}
     {id cg3.streamcmd, version 0}
@@ -713,6 +713,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id cli.repl.history-exit, version 0}
     )}
+    {id hardening.cli.repl-help, covered_rules (
+        cli.repl.help
+    ), covered_claims (
+        {impl_name main, rule cli.repl.help}
+    ), rule_versions_seen (
+        {id cli.repl.help, version 0}
+    )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output
         runtime.forward.reuse
@@ -1046,10 +1053,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.cli.repl-help, covered_rules (
-        cli.repl.help
+    {id hardening.modules.cg3-display, covered_rules (
+        cg3.stream.display-total
     ), covered_claims (
-        {impl_name main, rule cli.repl.help}
+        {impl_name main, rule cg3.stream.display-total}
     )}
 )
 

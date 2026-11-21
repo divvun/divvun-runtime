@@ -45,27 +45,29 @@ in builds with `mod-cg3`.
 > a tab after the ones it starts with reads is not settled here: see
 > `cg3.reading-depth`.)
 
-> [spec:drt:req:cg3.stream.iter]
+> [spec:drt:req:cg3.stream.iter+1]
 > `Output::iter` MUST give the stream's blocks in stream order, except that
 > a cohort is kept whole: it is given once the next word-form line, or the
 > end of the stream, is reached, and a blank, stream command or text line
 > met while it is open is given after it, a reading line after such a line
 > still joining it. A reading line that is not well-formed MUST give
-> `ParseError::InvalidReading` with the text that failed, after which the
-> next line is read. A word-form line with no `"<`, or no `>"`, MUST give
-> `ParseError::InvalidLine` with the line. (What reading does after an
+> `ParseError::InvalidReading` with the line as it came, its tabs and a
+> removed reading's `;` included, when it is met, even while a cohort is
+> open, after which the next line is read. A word-form line with no `"<`, or
+> no `>"`, MUST give `ParseError::InvalidLine` with the line. (What reading does after an
 > `InvalidLine`, and with a word-form line whose first `>"` comes before its
 > `"<`, is not settled here: see `cg3.parse-advances`.)
 
-> [spec:drt:req:cg3.stream.display]
+> [spec:drt:req:cg3.stream.display+1]
 > Writing an `Output` out MUST write each block it reads as lines, each
 > ending in a newline: a cohort as `"<form>"` and then each of its readings,
 > removed ones included, as `;` for a removed one, a tab for each level of
 > depth, the quoted base form, and a space and each tag in turn; a blank as
 > `:` and its text; and a stream command or text line as it was. A stream
 > already written that way, with nothing after a word form's `>"`, MUST
-> come back unchanged, `--trace` output included. Writing fails at the first
-> block that does not parse.
+> come back unchanged, `--trace` output included. A line that does not parse
+> MUST be written as it came, where `iter` gives its error
+> (`cg3.stream.display-total`).
 
 > [spec:drt:req:cg3.stream.text]
 > `Output::sentences` MUST give the stream's text a sentence at a time, each
