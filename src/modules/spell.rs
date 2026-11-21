@@ -9,13 +9,16 @@ use crate::util::worker::Worker;
 
 use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
 
+// [spec:drt:req:spell.suggest.models]
 /// The speller's transducer: memory-mapped where there are files, and read
 /// in place from the bundle's bytes where there are not.
 #[cfg(feature = "fs")]
 type Thfst = divvun_fst::transducer::thfst::MmapThfstTransducer;
+// [spec:drt:req:spell.suggest.models]
 #[cfg(not(feature = "fs"))]
 type Thfst = divvun_fst::transducer::thfst::BytesThfstTransducer;
 
+// [spec:drt:sem:spell.suggest]
 /// Spelling suggestion using divvun_fst
 #[derive(facet::Facet)]
 struct Suggest {
@@ -25,6 +28,7 @@ struct Suggest {
     worker: Worker<String, String>,
 }
 
+// [spec:drt:req:spell.suggest.models]
 #[rt_command(
     module = "spell",
     name = "suggest",
@@ -81,6 +85,7 @@ impl Suggest {
     }
 }
 
+// [spec:drt:sem:spell.suggest]
 #[async_trait]
 impl CommandRunner for Suggest {
     async fn forward(

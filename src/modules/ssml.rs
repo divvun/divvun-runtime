@@ -7,6 +7,7 @@ use crate::ast;
 
 use super::{CommandRunner, Context, PipelineValue, PipelineValues};
 
+// [spec:drt:sem:ssml.strip]
 /// Strips SSML tags from text
 #[derive(facet::Facet)]
 pub struct Strip;
@@ -27,6 +28,7 @@ impl Strip {
     }
 }
 
+// [spec:drt:sem:ssml.strip]
 #[async_trait]
 impl CommandRunner for Strip {
     async fn forward(

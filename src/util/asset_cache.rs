@@ -17,10 +17,14 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 
+// [spec:drt:def:module.asset-cache]
+// [spec:drt:req:module.asset-cache.weak]
+// [spec:drt:req:module.asset-cache.single-flight]
 /// One cache: each key owns a slot whose lock serialises loading, so waiting
 /// on one asset never blocks loading another.
 pub(crate) type AssetCache<T> = Mutex<HashMap<String, Arc<Mutex<Weak<T>>>>>;
 
+// [spec:drt:req:module.asset-cache.weak]
 fn slot<T>(map: &AssetCache<T>, key: String) -> Arc<Mutex<Weak<T>>> {
     let mut map = map.lock().expect("asset cache map lock poisoned");
     // Prune slots whose asset is gone and nobody is loading: a dead Weak with
@@ -29,6 +33,7 @@ fn slot<T>(map: &AssetCache<T>, key: String) -> Arc<Mutex<Weak<T>>> {
     Arc::clone(map.entry(key).or_default())
 }
 
+// [spec:drt:def:module.asset-cache]
 /// The live asset under `key`, if some pipeline holds it — never loads and
 /// never waits out a load in flight. The fast path for callers whose load
 /// needs async preparation (an mmap) before [`cache_get_or_load`] can run:
@@ -41,6 +46,10 @@ pub(crate) fn cache_peek<T>(map: &AssetCache<T>, key: &str) -> Option<Arc<T>> {
     weak.upgrade()
 }
 
+// [spec:drt:def:module.asset-cache]
+// [spec:drt:req:module.asset-cache.weak]
+// [spec:drt:req:module.asset-cache.single-flight]
+// [spec:drt:req:module.asset-cache.retry]
 /// The live asset under `key`, loading it if no caller has yet — or if every
 /// pipeline that used it has since dropped it. Concurrent callers for one key
 /// wait for the first's load rather than repeating it; a failed load releases
@@ -79,6 +88,7 @@ mod tests {
         Ok(Arc::new(value.to_string()))
     }
 
+    // [spec:drt:def:module.asset-cache/test]
     #[test]
     fn loaded_value_is_shared() {
         let m = map();
@@ -88,6 +98,7 @@ mod tests {
         assert_eq!(*b, "v");
     }
 
+    // [spec:drt:req:module.asset-cache.weak/test]
     #[test]
     fn dropped_entries_expire_and_are_pruned() {
         let m = map();
@@ -101,6 +112,7 @@ mod tests {
         assert_eq!(m.lock().expect("test map lock").len(), 1);
     }
 
+    // [spec:drt:req:module.asset-cache.retry/test]
     #[test]
     fn a_failed_load_releases_the_key_for_a_retry() {
         let m = map();
@@ -110,6 +122,7 @@ mod tests {
         assert_eq!(*retried.unwrap(), "v");
     }
 
+    // [spec:drt:req:module.asset-cache.single-flight/test]
     /// The single-flight property this module exists for: N racing callers of
     /// one key produce ONE load, not N loads that converge afterwards.
     #[test]

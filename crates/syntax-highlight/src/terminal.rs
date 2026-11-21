@@ -8,6 +8,7 @@ pub fn highlight_to_terminal(content: &str, syntax_name: &str) -> String {
     highlight_to_terminal_with_theme(content, syntax_name, None, None)
 }
 
+// [spec:drt:sem:cli.highlight]
 pub fn highlight_to_terminal_with_theme(
     content: &str,
     syntax_name: &str,
@@ -79,6 +80,7 @@ pub fn highlight_to_terminal_with_theme(
     output
 }
 
+// [spec:drt:sem:cli.highlight]
 pub fn supports_color() -> bool {
     // Check for explicit disabling
     if std::env::var("NO_COLOR").is_ok() {

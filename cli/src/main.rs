@@ -1,5 +1,6 @@
 use std::io::IsTerminal;
 
+// [spec:drt:def:cli]
 fn main() -> miette::Result<()> {
     // Keep the C-ABI surface linked; see divvun_runtime::ffi::link_keep.
     #[cfg(feature = "ffi")]

@@ -73,6 +73,7 @@ impl TagSymbols {
         }
     }
 
+    // [spec:drt:req:divvun.cgspell.readings]
     /// Split an analysis into its lemma and its trailing tags.
     ///
     /// Tags only ever follow the lemma, so the lemma ends at the first position
@@ -223,6 +224,10 @@ impl TryFrom<divvun_fst::speller::SpellerConfig> for SpellerConfig {
     args = [err_model_path = "Path", acc_model_path = "Path", config? = "SpellerConfig"]
 )]
 impl Cgspell {
+    // [spec:drt:req:divvun.cgspell.models-errors]
+    // [spec:drt:req:divvun.cgspell.config-errors]
+    // [spec:drt:def:divvun.cgspell.models]
+    // [spec:drt:def:divvun.cgspell.config]
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -296,6 +301,7 @@ impl Cgspell {
         }) as _)
     }
 
+    // [spec:drt:req:divvun.cgspell.is-correct]
     /// Whether the acceptor holds `word` as a single entry, looked up directly
     /// without running the pipeline. A string with a space in it is accepted
     /// only as a multi-word entry.
@@ -310,6 +316,7 @@ impl Cgspell {
     }
 }
 
+// [spec:drt:req:divvun.cgspell.is-correct]
 /// Whether `word` could be an entry of an acceptor, judging by its whitespace
 /// alone. Characters outside the alphabet fall back to its unknown symbol, or
 /// to epsilon when it has none, so a space could otherwise match where the
@@ -331,6 +338,7 @@ static SPELLER_CACHE: std::sync::LazyLock<
     crate::util::asset_cache::AssetCache<HfstSpeller<HfstTransducer, HfstTransducer>>,
 > = std::sync::LazyLock::new(Default::default);
 
+// [spec:drt:req:divvun.cgspell.readings]
 fn do_cgspell(
     speller: Arc<dyn Speller + Sync + Send>,
     analyzer: Arc<dyn Speller + Sync + Send>,
@@ -383,6 +391,7 @@ fn do_cgspell(
         .join("")
 }
 
+// [spec:drt:req:divvun.cgspell.readings]
 /// Lower-case the first character, or the whole string when it is all upper
 /// case. Returns `None` when the form is already lower case.
 fn decapitalise(form: &str) -> Option<String> {
@@ -398,6 +407,7 @@ fn decapitalise(form: &str) -> Option<String> {
     Some(first.to_lowercase().collect::<String>() + &rest)
 }
 
+// [spec:drt:req:divvun.cgspell.readings]
 fn print_readings(analyses: &[Suggestion], sugg: &Suggestion, tags: &TagSymbols) -> String {
     let mut ret = String::new();
     let form = sugg.value.as_str();
@@ -448,6 +458,7 @@ fn print_readings(analyses: &[Suggestion], sugg: &Suggestion, tags: &TagSymbols)
     ret
 }
 
+// [spec:drt:sem:divvun.cgspell]
 /// Rewrite a CG stream, replacing the readings of unknown cohorts with whatever
 /// `spell` produces for their word form. Every emitted line is newline
 /// terminated exactly once, so cohorts stay flush against the blank that follows
@@ -502,6 +513,7 @@ fn render_stream(input: &str, mut spell: impl FnMut(&str) -> String) -> Result<S
     Ok(out)
 }
 
+// [spec:drt:sem:divvun.cgspell]
 #[async_trait]
 impl CommandRunner for Cgspell {
     async fn forward(
@@ -561,6 +573,7 @@ mod tests {
         Suggestion::new(value.into(), Weight(weight), None)
     }
 
+    // [spec:drt:sem:divvun.cgspell/test]
     /// A cohort used to get a trailing newline of its own on top of the one that
     /// ends its last reading, so every cohort in the stream was followed by a
     /// blank line that the rest of the pipeline then carried all the way to the
@@ -589,6 +602,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:sem:divvun.cgspell/test]
     /// An unknown word the speller has nothing for keeps its own readings (#43),
     /// and still gets no blank line after it.
     #[test]
@@ -601,6 +615,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:sem:divvun.cgspell/test]
     /// A `--trace` removed reading keeps its `;` through cgspell. The re-emit
     /// path used to rebuild reading lines by hand, which would have silently
     /// promoted it to a kept reading.
@@ -616,6 +631,7 @@ mod tests {
         assert_eq!(render_stream(input, |_| String::new()).unwrap(), input);
     }
 
+    // [spec:drt:sem:divvun.cgspell/test]
     /// `is_unknown` must not fire on a `?` the grammar already removed.
     #[test]
     fn a_removed_unknown_reading_does_not_trigger_the_speller() {
@@ -632,6 +648,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.is-correct/test]
     #[test]
     fn a_space_needs_one_in_the_alphabet() {
         assert!(may_be_entry("okta", false));
@@ -639,6 +656,7 @@ mod tests {
         assert!(may_be_entry("okta okta", true));
     }
 
+    // [spec:drt:req:divvun.cgspell.is-correct/test]
     #[test]
     fn other_whitespace_is_never_an_entry() {
         for word in [
@@ -651,6 +669,7 @@ mod tests {
         }
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn splits_lemma_from_tags() {
         assert_eq!(
@@ -659,6 +678,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn keeps_multiword_lemma_intact() {
         // #50: " N" is a tag, but the space before "Northern" is literal, so the
@@ -669,6 +689,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn splits_multiword_lemma_from_its_tags() {
         assert_eq!(
@@ -677,6 +698,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn handles_tags_without_a_leading_space() {
         assert_eq!(
@@ -685,6 +707,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn treats_everything_as_lemma_without_a_symbol_table() {
         let tags = TagSymbols::new(["a", "b"]);
@@ -694,6 +717,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn splits_on_multibyte_boundaries() {
         assert_eq!(
@@ -702,6 +726,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn prints_reading_with_multiword_lemma() {
         let form = sugg("Divvun speller for Northern Sami", 1.0);
@@ -714,6 +739,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.cgspell.readings/test]
     #[test]
     fn prints_subreadings_deepest_first() {
         let form = sugg("boazodoallu", 2.0);
@@ -726,6 +752,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:def:divvun.cgspell.config/test]
     /// Every key the speller's own config carries must survive this mirror.
     ///
     /// The mirror exists to generate the TypeScript type; serde drops what it

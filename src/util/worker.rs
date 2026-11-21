@@ -16,6 +16,7 @@
 #[cfg(threads)]
 use tokio::sync::{mpsc, oneshot};
 
+// [spec:drt:req:module.worker.gone]
 /// The worker thread is no longer able to answer: either it has finished (the
 /// command was dropped) or it died while handling a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,8 @@ impl std::fmt::Display for WorkerGone {
 
 impl std::error::Error for WorkerGone {}
 
+// [spec:drt:def:module.worker]
+// [spec:drt:req:module.worker.serial]
 /// A handle to a worker thread that answers one request at a time.
 ///
 /// `Req` values are handed over one at a time (the channel holds a single
@@ -38,6 +41,7 @@ pub struct Worker<Req, Resp> {
     tx: mpsc::Sender<(Req, oneshot::Sender<Resp>)>,
 }
 
+// [spec:drt:req:module.worker.in-place]
 /// A handler that answers one request at a time, run in place by whoever
 /// calls it.
 #[cfg(not(threads))]
@@ -51,6 +55,7 @@ where
     Req: Send + 'static,
     Resp: Send + 'static,
 {
+    // [spec:drt:req:module.worker.in-place]
     /// `init` runs on the calling thread, before this returns.
     pub fn spawn<Init, Handler>(_name: &str, init: Init) -> std::io::Result<Self>
     where
@@ -62,6 +67,8 @@ where
         })
     }
 
+    // [spec:drt:req:module.worker.in-place]
+    // [spec:drt:req:module.worker.gone]
     /// Answer `req`. A handler that panicked once answers nothing again.
     pub async fn call(&self, req: Req) -> Result<Resp, WorkerGone> {
         let mut handler = self.handler.lock().map_err(|_| WorkerGone)?;
@@ -75,6 +82,9 @@ where
     Req: Send + 'static,
     Resp: Send + 'static,
 {
+    // [spec:drt:def:module.worker]
+    // [spec:drt:req:module.worker.reply]
+    // [spec:drt:req:module.worker.serial]
     /// Spawn the worker thread, named `name`. `init` runs *on that thread*
     /// and returns the handler; put resource loading in there when the
     /// resource cannot cross a thread boundary, and close over it when it can.
@@ -102,6 +112,8 @@ where
         Ok(Self { tx })
     }
 
+    // [spec:drt:req:module.worker.reply]
+    // [spec:drt:req:module.worker.gone]
     /// Hand `req` to the worker and await *this* request's response.
     pub async fn call(&self, req: Req) -> Result<Resp, WorkerGone> {
         let (reply_tx, reply_rx) = oneshot::channel();
@@ -132,6 +144,7 @@ mod tests {
 
     use super::*;
 
+    // [spec:drt:req:module.worker.reply/test]
     /// The regression test for response attribution: N callers share one
     /// worker, the handler is slow enough that all of them are in flight at
     /// once, and every caller must get the answer to its own question. Under
@@ -167,6 +180,7 @@ mod tests {
         }
     }
 
+    // [spec:drt:req:module.worker.reply/test]
     /// The abandoned-request case, which is how the crossing shows up in a
     /// pipeline: caller A sends, then goes away (its future is dropped — a
     /// cancelled forward, a closed stream) before the worker answers. A's
@@ -205,6 +219,7 @@ mod tests {
         }
     }
 
+    // [spec:drt:req:module.worker.reply/test]
     /// Interleaved-latency variant: the first caller is much slower than the
     /// rest, which is the ordering that made the old code hand caller A's
     /// output to caller B.
@@ -235,6 +250,7 @@ mod tests {
         }
     }
 
+    // [spec:drt:req:module.worker.gone/test]
     /// A dead worker surfaces as an error instead of the caller hanging (or
     /// the old `.expect()` panicking inside a pipeline task).
     #[tokio::test]
@@ -255,6 +271,7 @@ mod tests {
         assert_eq!(worker.call(1).await, Err(WorkerGone));
     }
 
+    // [spec:drt:def:module.worker/test]
     /// `init` runs on the worker thread, so a handler may close over state that
     /// is not `Send`, and that state persists across calls.
     #[tokio::test]

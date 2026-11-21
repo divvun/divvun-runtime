@@ -7,6 +7,7 @@ use crate::ast;
 
 use super::{CommandRunner, Context, PipelineValue, PipelineValues};
 
+// [spec:drt:sem:example.text]
 /// Reverses the input string
 #[derive(facet::Facet)]
 pub struct Reverse;
@@ -27,6 +28,7 @@ impl Reverse {
     }
 }
 
+// [spec:drt:sem:example.text]
 #[async_trait]
 impl CommandRunner for Reverse {
     async fn forward(
@@ -43,6 +45,7 @@ impl CommandRunner for Reverse {
     }
 }
 
+// [spec:drt:sem:example.text]
 /// Converts input string to uppercase
 #[derive(facet::Facet)]
 pub struct Upper;
@@ -63,6 +66,7 @@ impl Upper {
     }
 }
 
+// [spec:drt:sem:example.text]
 #[async_trait]
 impl CommandRunner for Upper {
     async fn forward(

@@ -32,6 +32,8 @@ static TIMERS: OnceLock<UnboundedSender<(Duration, oneshot::Sender<()>)>> = Once
 
 const WORKER_JS: &str = include_str!("worker.js");
 
+// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.sleep]
 /// Make this thread the host, the one that creates every Web Worker, which
 /// import the glue from `glue_url` (wasm-bindgen's `--target web` output).
 /// The host must never wait for another thread, and must be a Web Worker
@@ -69,6 +71,7 @@ pub fn start_host(glue_url: String, on_trap: impl Fn(String) + 'static) -> io::R
     Ok(())
 }
 
+// [spec:drt:req:wasm.sleep]
 /// Waits `duration` on a timer the host sets. Before the host starts there
 /// is none, and it returns at once.
 pub(crate) async fn sleep(duration: Duration) {
@@ -81,6 +84,7 @@ pub(crate) async fn sleep(duration: Duration) {
     }
 }
 
+// [spec:drt:req:wasm.host]
 /// Run the closure at `job` on this thread. Only `worker.js` calls this,
 /// once, with what [`spawn`] queued.
 #[wasm_bindgen(js_name = "__divvun_runtime_thread_start")]
@@ -91,6 +95,7 @@ pub fn thread_start(job: usize) {
     job();
 }
 
+// [spec:drt:req:wasm.host]
 /// Have the host start a Web Worker named `name` running `f`. Nothing waits
 /// for it to start or end.
 pub(super) fn spawn<F>(name: &str, f: F) -> io::Result<()>
@@ -116,6 +121,8 @@ where
         })
 }
 
+// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.sink]
 fn start_worker(
     script: &str,
     glue_url: &str,

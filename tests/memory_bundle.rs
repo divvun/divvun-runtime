@@ -56,6 +56,9 @@ fn pipeline(grammar_path: &str) -> Vec<u8> {
     .unwrap()
 }
 
+// [spec:drt:req:bundle.memory/test]
+// [spec:drt:req:bundle.pipelines/test]
+// [spec:drt:def:bundle.assets/test]
 #[tokio::test]
 async fn a_pipeline_runs_from_a_bundle_in_memory() {
     let bytes = bundle_bytes(&[
@@ -80,6 +83,8 @@ async fn a_pipeline_runs_from_a_bundle_in_memory() {
     assert!(!text.contains("\"viessu\" V"), "got: {text}");
 }
 
+// [spec:drt:req:bundle.assets.read/test]
+// [spec:drt:req:bundle.load/test]
 #[tokio::test]
 async fn an_asset_missing_from_the_bundle_is_named() {
     let bytes = bundle_bytes(&[("pipeline.json", &pipeline("absent.cg3"))]).await;

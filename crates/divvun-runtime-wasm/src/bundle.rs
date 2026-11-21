@@ -18,6 +18,7 @@ pub struct Bundle {
     metadata: Arc<PipelineBundle>,
 }
 
+// [spec:drt:sem:wasm.output]
 /// Reads the bundle archive `bytes`, which the module keeps for as long as
 /// the bundle or a pipeline made from it lives. Its members must be stored
 /// uncompressed, as `divvun-runtime bundle` stores them.
@@ -47,6 +48,7 @@ impl Bundle {
         self.metadata.default.clone()
     }
 
+    // [spec:drt:sem:wasm.output]
     /// Loads the pipeline `name`, or the default one, with `config` (JSON
     /// text) as each command's config, keyed by command. Resolves to a
     /// `Pipeline`.

@@ -8,12 +8,14 @@ use crate::ast;
 
 use super::{CommandRunner, Error, PipelineValue, PipelineValues};
 
+// [spec:drt:sem:jq.filter]
 /// JSON query processor using jq syntax
 #[derive(facet::Facet)]
 pub struct Jq {
     filter: String,
 }
 
+// [spec:drt:sem:jq.filter]
 #[rt_command(
     module = "jq",
     name = "jq",
@@ -36,6 +38,8 @@ impl Jq {
     }
 }
 
+// [spec:drt:sem:jq.filter]
+// [spec:drt:req:jq.filter.results]
 #[async_trait]
 impl CommandRunner for Jq {
     async fn forward(

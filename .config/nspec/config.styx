@@ -1,0 +1,16 @@
+specs ({
+    name drt,
+    include (docs/spec/**/*.md),
+    impls (
+        {name main, languages (@rust),
+            include (src/**/*.rs cli/src/**/*.rs crates/**/*.rs macros/**/*.rs tests/**/*.rs),
+            exclude (target/**)}
+        {name ts, languages (@typescript),
+            include (src/init.ts js/runtime/*.ts js/test/*.ts),
+            exclude (js/runtime/pkg/** js/runtime/dist/**)}
+        {name java, languages (@java),
+            include (bindings/java/src/**/*.java)}
+        {name swift, languages (@swift),
+            include (bindings/swift/Sources/**/*.swift bindings/swift/Tests/**/*.swift)}
+    )
+})

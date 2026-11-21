@@ -4,6 +4,7 @@ use miette::IntoDiagnostic;
 
 use crate::shell::Shell;
 
+// [spec:drt:req:cli.sync]
 /// Prepares a TypeScript pipeline for execution by:
 /// 1. Generating/updating .divvun-rt directory with TypeScript bindings
 /// 2. Running `deno check` on the pipeline file (unless skipped)

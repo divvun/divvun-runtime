@@ -13,6 +13,7 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+// [spec:drt:def:cli.ast]
 /// The wrapper Deno runs: imports the runtime bindings and the pipeline by
 /// absolute file URL (tokens replaced at runtime), collects the command
 /// registry, and prints the AST as JSON.
@@ -97,6 +98,7 @@ fn file_url(path: &Path) -> String {
     }
 }
 
+// [spec:drt:def:cli.ast]
 pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Error> {
     // The pipeline runs IN PLACE, not from a tempdir copy, so its own
     // relative imports resolve - a JSON config beside it, a sibling helper
@@ -166,6 +168,7 @@ pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Er
     Ok(json_value)
 }
 
+// [spec:drt:def:cli.ast]
 pub fn save_ast(path: impl AsRef<Path>, output: impl AsRef<Path>) -> Result<(), Error> {
     let mut path = path.as_ref().to_path_buf();
     if path.is_dir() {

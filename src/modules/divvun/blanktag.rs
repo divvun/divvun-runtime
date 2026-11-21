@@ -31,6 +31,8 @@ pub struct Blanktag {
     args = [model_path = "Path"]
 )]
 impl Blanktag {
+    // [spec:drt:req:divvun.blanktag.model-errors]
+    // [spec:drt:def:divvun.blanktag.model]
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -58,6 +60,7 @@ const EOS: &str = "__DIVVUN_EOS__";
 const BOSMARK: cg3::Block<'static> = cg3::Block::Text(BOS);
 const EOSMARK: cg3::Block<'static> = cg3::Block::Text(EOS);
 
+// [spec:drt:req:divvun.blanktag.stream]
 /// Emit buffered blanks, dropping the BOS/EOS markers the whitespace FST needs
 /// but the stream must never see. `Text` is not part of the stream, so it is
 /// marked with `;`; everything else goes out as it came in.
@@ -84,6 +87,8 @@ fn emit_blanks(output: &mut String, blocks: &[cg3::Block]) {
     }
 }
 
+// [spec:drt:sem:divvun.blanktag]
+// [spec:drt:req:divvun.blanktag.stream]
 fn blanktag(analyzer: &AnyTransducer, input: &str) -> String {
     let cg_output = Output::new(input);
     let mut output = String::new();
@@ -145,6 +150,7 @@ fn blanktag(analyzer: &AnyTransducer, input: &str) -> String {
     output
 }
 
+// [spec:drt:sem:divvun.blanktag]
 fn process_cohort(
     analyzer: &AnyTransducer,
     preblank: &[cg3::Block],
@@ -227,6 +233,7 @@ fn process_cohort(
     ret
 }
 
+// [spec:drt:sem:divvun.blanktag]
 #[async_trait]
 impl CommandRunner for Blanktag {
     async fn forward(

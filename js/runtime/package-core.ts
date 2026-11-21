@@ -6,12 +6,18 @@
 import type { Core } from "./core.ts";
 import { DivvunRuntimeError } from "./errors.ts";
 
+// [spec:drt:def:wasm.package]
+// [spec:drt:def:wasm.package.glue]
 let core: Core | null = null;
 
+// [spec:drt:def:wasm.package]
+// [spec:drt:def:wasm.package.glue]
 export function setPackageCore(value: Core): void {
   core = value;
 }
 
+// [spec:drt:def:wasm.package]
+// [spec:drt:def:wasm.package.glue]
 export function packageCore(): Core {
   if (core === null) throw new DivvunRuntimeError("internal", "the package's module instance is missing");
   return core;

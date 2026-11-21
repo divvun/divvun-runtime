@@ -1,7 +1,11 @@
+// [spec:drt:def:ts-api.core]
 export type ValueType = "string" | "path";
 
+// [spec:drt:def:ts-api.core]
+// [spec:drt:req:ts-api.core.registry]
 export const _current = new Map<string, Command>();
 
+// [spec:drt:def:ts-api.core]
 export abstract class Entry {
   type: "entry" = "entry";
   value_type: ValueType;
@@ -11,18 +15,21 @@ export abstract class Entry {
   }
 }
 
+// [spec:drt:def:ts-api.core]
 export class StringEntry extends Entry {
   constructor() {
     super("string");
   }
 }
 
+// [spec:drt:def:ts-api.core]
 export class PathEntry extends Entry {
   constructor() {
     super("path");
   }
 }
 
+// [spec:drt:def:ts-api.core]
 export class Arg {
   type: string;
   value: any;
@@ -33,9 +40,13 @@ export class Arg {
   }
 }
 
+// [spec:drt:def:ts-api.core]
 export type InputSingle = Command | Entry | Ref;
+// [spec:drt:def:ts-api.core]
 export type PipelineValue = InputSingle | InputSingle[];
 
+// [spec:drt:def:ts-api.core]
+// [spec:drt:req:ts-api.core.registry]
 export class Command {
   type: "command" = "command";
   module: string;
@@ -46,6 +57,7 @@ export class Command {
   args?: { [key: string]: Arg };
   kind?: string;
 
+  // [spec:drt:req:ts-api.core.registry]
   constructor(config: {
     id?: string;
     module: string;
@@ -86,10 +98,12 @@ export class Command {
   }
 }
 
+// [spec:drt:def:ts-api.core.ref]
 export class Ref {
   type: "ref" = "ref";
   ref: string;
 
+  // [spec:drt:def:ts-api.core.ref]
   constructor(something: InputSingle) {
     if (something instanceof Command) {
       // Find the command ID in our current map
@@ -121,6 +135,7 @@ export function merge(...inputs: InputSingle[]): Command {
   });
 }
 
+// [spec:drt:sem:ts-api.core.to-json]
 export function toJson(
   entry: Entry,
   output: Ref,
@@ -138,4 +153,5 @@ export function toJson(
 }
 
 // Global function to convert pipeline to JSON - this will be called by Deno
+// [spec:drt:sem:ts-api.core.to-json]
 (globalThis as any).__divvun_runtime_to_json = toJson;

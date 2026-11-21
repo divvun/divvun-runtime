@@ -66,6 +66,7 @@ async fn collect(handle: &PipelineHandle, input: &str) -> Vec<String> {
     out
 }
 
+// [spec:drt:req:pipeline.handle.forward/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn inputs_that_overlap_each_get_their_own_values() {
     let (_bundle, handle) = trickle(5, 5).await;
@@ -79,6 +80,7 @@ async fn inputs_that_overlap_each_get_their_own_values() {
     assert_eq!(c, values("c", 5));
 }
 
+// [spec:drt:req:pipeline.handle.drop-stream/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stream_dropped_early_cancels_its_input_and_spares_the_next() {
     // Uncancelled, the first input would hold the stage for two seconds.
@@ -105,6 +107,7 @@ async fn a_stream_dropped_early_cancels_its_input_and_spares_the_next() {
     );
 }
 
+// [spec:drt:req:pipeline.handle.cancel/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn cancel_ends_the_inputs_in_flight_and_the_pipeline_runs_on() {
     let (_bundle, handle) = trickle(100, 20).await;
@@ -127,6 +130,7 @@ async fn cancel_ends_the_inputs_in_flight_and_the_pipeline_runs_on() {
     assert_eq!(collect(&handle, "after").await, values("after", 100));
 }
 
+// [spec:drt:sem:pipeline.handle.failure/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_input_that_fails_leaves_the_pipeline_running() {
     let (_bundle, handle) = trickle(3, 1).await;

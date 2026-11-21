@@ -50,6 +50,7 @@ fn is_host() -> bool {
     HOST.get()
 }
 
+// [spec:drt:req:wasm.sink]
 /// Starts the module instance on the host: hands it the wrapper's sink,
 /// sends every panic message there before the panic aborts into a trap, and
 /// sends tracing events at `level` and above there. The wrapper calls it
@@ -83,6 +84,7 @@ pub fn install(sink: JsValue, level: u8) -> Result<(), GlueError> {
         .map_err(|error| GlueError::new(Code::Internal, error.to_string()))
 }
 
+// [spec:drt:req:wasm.sink]
 /// Tells the wrapper, on the host, that another thread trapped, with the
 /// panic behind it when there was one, or else the browser's `message`.
 pub(crate) fn trapped(message: String) {
@@ -93,6 +95,7 @@ pub(crate) fn trapped(message: String) {
     }
 }
 
+// [spec:drt:req:wasm.sink]
 /// Sends tracing events at `level` and above from here on. Tracing caches
 /// which callsites are enabled, so the cache is rebuilt against the new level.
 #[wasm_bindgen(js_name = setLogLevel)]
@@ -125,6 +128,7 @@ fn level_filter(number: u8) -> LevelFilter {
     }
 }
 
+// [spec:drt:req:wasm.sink]
 /// Sends tracing events to the wrapper's logger. A callsite below the level
 /// gets `Interest::never`, so a disabled event costs one cached check. Spans
 /// are never enabled, so the registry under it never records one.
@@ -168,6 +172,7 @@ impl<S: Subscriber> Layer<S> for SinkLayer {
     }
 }
 
+// [spec:drt:req:wasm.sink]
 /// An event's message followed by its other fields as `name=value`.
 fn render(event: &Event<'_>) -> String {
     let mut text = Text::default();

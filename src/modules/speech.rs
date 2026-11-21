@@ -14,6 +14,7 @@ use super::{
 };
 use crate::modules::cg3::{self, Cohort, Reading};
 
+// [spec:drt:req:speech.tts.args-errors]
 /// The synthesizer takes its models as memory maps, which a bundle held in
 /// memory cannot give it.
 fn mapped(model: AssetBytes, path: &str) -> Result<mmap_io::segment::Segment, Error> {
@@ -43,6 +44,8 @@ struct Phon {
     args = [model = "Path", tag_models = "MapPath"]
 )]
 impl Phon {
+    // [spec:drt:req:speech.phon.models-errors]
+    // [spec:drt:def:speech.phon.models]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -73,6 +76,7 @@ impl Phon {
         Ok(Arc::new(Self { model, tag_models }))
     }
 
+    // [spec:drt:sem:speech.phon]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
         for reading in cohort.kept() {
             let mut phon = cohort.word_form;
@@ -126,6 +130,7 @@ impl Phon {
         None
     }
 
+    // [spec:drt:sem:speech.phon]
     pub fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -242,6 +247,7 @@ impl NormalizedCohort {
     args = [normalizers = "MapPath", generator = "Path", analyzer = "Path"]
 )]
 impl Normalize {
+    // [spec:drt:sem:speech.normalize]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -289,6 +295,7 @@ impl Normalize {
         }))
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn needs_expansion(&self, reading: &Reading) -> Option<&AnyTransducer> {
         if self.normalizers.is_empty() {
             return None;
@@ -303,6 +310,7 @@ impl Normalize {
         })
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn extract_surface_form<'a>(&self, cohort: &'a Cohort, reading: &'a Reading) -> &'a str {
         // Try to find existing "phon tag first
         for tag in &reading.tags {
@@ -339,6 +347,7 @@ impl Normalize {
         }
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn extract_regentags(&self, reading: &Reading) -> String {
         let mut regentags = String::new();
 
@@ -402,6 +411,7 @@ impl Normalize {
         s
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn try_regenerate_and_reanalyze(
         &self,
         normalized_form: &str,
@@ -531,6 +541,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn process_expansion(
         &self,
         normalizer: &AnyTransducer,
@@ -604,6 +615,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:sem:speech.normalize]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
         tracing::debug!("Processing whole cohort");
 
@@ -614,6 +626,7 @@ impl Normalize {
         self.process_reading_hierarchy(cohort, &mut reading_hierarchy)
     }
 
+    // [spec:drt:sem:speech.normalize]
     fn build_reading_hierarchy(&self, readings: &[Reading]) -> Vec<ReadingNode> {
         let mut hierarchy: Vec<ReadingNode> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
@@ -679,6 +692,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:sem:speech.normalize]
     fn process_reading_node(
         &self,
         cohort: &Cohort,
@@ -769,6 +783,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:sem:speech.normalize]
     fn process_subreading_for_prefix(
         &self,
         cohort: &Cohort,
@@ -815,6 +830,7 @@ impl Normalize {
         Some(prefix)
     }
 
+    // [spec:drt:sem:speech.normalize]
     fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -856,6 +872,7 @@ impl Normalize {
         result
     }
 
+    // [spec:drt:sem:speech.normalize]
     fn combine_prefix_with_main(
         &self,
         prefix: &str,
@@ -905,6 +922,7 @@ pub struct TtsVoiceConfig {
     pub speakers: HashMap<u32, String>,
 }
 
+// [spec:drt:def:speech.tts.args]
 /// TTS configuration containing all available voices
 #[rt_struct(module = "speech")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -934,6 +952,8 @@ struct Tts {
     args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config = "TtsConfig"]
 )]
 impl Tts {
+    // [spec:drt:req:speech.tts.args-errors]
+    // [spec:drt:def:speech.tts.args]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -995,6 +1015,7 @@ impl Tts {
     }
 }
 
+// [spec:drt:req:speech.tts.ssml]
 /// SSML `<break>` sentinel format emitted by `cg3::sentences`: a single
 /// "sentence" string of the shape `\x1FBREAK:NNNN\x1F` where NNNN is the
 /// silence duration in milliseconds. Unit Separator (`0x1F`) is used as the
@@ -1011,6 +1032,7 @@ struct SentenceOpts {
     pace: Option<f32>,
 }
 
+// [spec:drt:req:speech.tts.ssml]
 /// Strip the `\x1FOPTS:k=v;k=v\x1F` prefix (if any) off a sentence and parse
 /// it into structured overrides. Emitted by `cg3::sentences` when wrapping
 /// SSML elements (e.g. `<prosody rate>`) tag the cohorts of a sentence.
@@ -1036,11 +1058,13 @@ fn parse_opts_prefix(s: &str) -> (SentenceOpts, &str) {
     (opts, text)
 }
 
+// [spec:drt:req:speech.tts.ssml]
 fn silence_samples(ms: u32) -> Vec<f32> {
     let n = (SAMPLE_RATE as usize).saturating_mul(ms as usize) / 1000;
     vec![0.0_f32; n]
 }
 
+// [spec:drt:sem:speech.tts]
 async fn speak_sentence(
     this: Arc<Tts>,
     sentence: String,
@@ -1082,6 +1106,9 @@ async fn speak_sentence(
     Ok(output)
 }
 
+// [spec:drt:sem:speech.tts]
+// [spec:drt:def:speech.tts.args]
+// [spec:drt:req:speech.tts.ssml]
 #[async_trait]
 impl CommandRunner for Tts {
     async fn forward(
@@ -1153,6 +1180,7 @@ impl CommandRunner for Tts {
 mod tts_tests {
     use super::*;
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn sentinel_round_trip() {
         assert_eq!(parse_break_sentinel("\x1FBREAK:500\x1F"), Some(500));
@@ -1160,6 +1188,7 @@ mod tts_tests {
         assert_eq!(parse_break_sentinel("\x1FBREAK:1500\x1F"), Some(1500));
     }
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn sentinel_rejects_non_matches() {
         assert_eq!(parse_break_sentinel("hello"), None);
@@ -1169,6 +1198,7 @@ mod tts_tests {
         assert_eq!(parse_break_sentinel("BREAK:500\x1F"), None);
     }
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn silence_sample_count() {
         // SAMPLE_RATE is a const u32 — half a second of silence is half that many samples.
@@ -1177,6 +1207,7 @@ mod tts_tests {
         assert_eq!(silence_samples(1000).len(), SAMPLE_RATE as usize);
     }
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_extracted() {
         let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=1.25\x1FHello world.");
@@ -1184,6 +1215,7 @@ mod tts_tests {
         assert_eq!(text, "Hello world.");
     }
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_absent_passes_through() {
         let (opts, text) = parse_opts_prefix("Hello world.");
@@ -1191,6 +1223,7 @@ mod tts_tests {
         assert_eq!(text, "Hello world.");
     }
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_unknown_keys_ignored() {
         let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=2.0;unknown=foo\x1Fhi");
@@ -1198,6 +1231,7 @@ mod tts_tests {
         assert_eq!(text, "hi");
     }
 
+    // [spec:drt:req:speech.tts.ssml/test]
     #[test]
     fn opts_prefix_malformed_passes_through() {
         // Missing closing \x1F → treat as plain text.

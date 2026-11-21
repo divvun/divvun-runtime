@@ -6,6 +6,7 @@ use once_cell::sync::Lazy;
 
 use crate::modules::{CommandDef, Module};
 
+// [spec:drt:def:ts-api]
 pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, CommandDef>>> =
     Lazy::new(|| {
         let mut m = HashMap::new();
@@ -23,6 +24,8 @@ pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, Comman
         m
     });
 
+// [spec:drt:def:ts-api]
+// [spec:drt:req:ts-api.generate]
 pub fn generate<P: AsRef<Path>>(output_path: P) -> std::io::Result<()> {
     let output_path = output_path.as_ref();
     std::fs::create_dir_all(output_path)?;
@@ -284,10 +287,13 @@ fn generate_ts(module: &Module) -> Result<String, std::fmt::Error> {
     Ok(s)
 }
 
+// [spec:drt:def:ts-api]
+// [spec:drt:req:ts-api.generate]
 const TS_HEADER: &str = r#"import { Arg, Command, PipelineValue } from './mod.ts';
 
 "#;
 
+// [spec:drt:def:ts-api]
 const INDEX_TS: &str = include_str!("./init.ts");
 
 // Extension trait to convert Rust types to TypeScript types
@@ -296,6 +302,7 @@ trait AsTypeScriptType {
     fn as_ts_type_with_schema(&self, schema: Option<&str>) -> String;
 }
 
+// [spec:drt:def:ts-api.command-fn]
 impl AsTypeScriptType for crate::modules::Ty {
     fn as_ts_type(&self) -> String {
         self.as_ts_type_with_schema(None)
@@ -333,6 +340,7 @@ fn lol() {
     generate("./lol_ts").unwrap();
 }
 
+// [spec:drt:req:ts-api.generate/test]
 /// Every name the generated module files import from `./mod.ts` (via
 /// `TS_HEADER`) must actually be exported by `mod.ts` (i.e. `init.ts`/
 /// `INDEX_TS`). Otherwise `deno check` on a synced bundle fails with TS2305.

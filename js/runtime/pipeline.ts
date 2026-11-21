@@ -17,6 +17,7 @@ export type PipelineInput = string | Uint8Array | JsonValue;
  */
 export type PipelineOutput = string | Uint8Array | JsonValue;
 
+// [spec:drt:sem:wasm.package.forward]
 /**
  * A pipeline loaded from a {@link Bundle}, with the state its commands keep
  * from one input to the next. Its work runs on the runtime's threads.
@@ -27,6 +28,7 @@ export class Pipeline extends Handle<PipelineGlue> {
     super(core, glue);
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   /**
    * Runs the pipeline on `input`, yielding each value it gives, in order.
    * Inputs may overlap, each yielding its own values, and the stages take
@@ -48,6 +50,8 @@ export class Pipeline extends Handle<PipelineGlue> {
   }
 }
 
+// [spec:drt:sem:wasm.package.forward]
+// [spec:drt:req:wasm.package.free]
 /**
  * The values a pipeline gives for one input, as an async iterator. It frees
  * itself when the values run out, when the input fails, and when a loop
@@ -59,6 +63,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
     super(core, glue);
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   async next(): Promise<IteratorResult<PipelineOutput, undefined>> {
     let value: GlueValue | undefined;
     try {
@@ -74,6 +79,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
     return { done: false, value: fromGlue(value) };
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   async return(): Promise<IteratorResult<PipelineOutput, undefined>> {
     this.#end();
     return { done: true, value: undefined };
@@ -93,6 +99,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
   }
 }
 
+// [spec:drt:sem:wasm.package.forward]
 function fromGlue(value: GlueValue): PipelineOutput {
   switch (value.type) {
     case "string":

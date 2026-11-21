@@ -17,6 +17,7 @@ use std::{
     sync::Arc,
 };
 
+// [spec:drt:req:divvun.suggest.messages]
 /// Look up an error tag's Fluent message, tolerating both identifier
 /// conventions found in the wild.
 ///
@@ -44,6 +45,7 @@ fn localized_message(
     fluent_loader.get_message_localized(language_tags, &encoded, args)
 }
 
+// [spec:drt:req:divvun.suggest.messages]
 fn encode_unicode_identifier(s: &str) -> String {
     let mut result = String::new();
 
@@ -75,6 +77,7 @@ struct ErrorJsonEntry {
     re: Option<String>,
 }
 
+// [spec:drt:req:divvun.suggest.errors-json]
 async fn load_error_mappings(context: &Arc<Context>) -> Result<IndexMap<String, Vec<Id>>, Error> {
     let Some(content) = context.load_file_optional("errors.json").await? else {
         tracing::debug!("No errors.json found, using empty error mappings");
@@ -143,6 +146,7 @@ impl Hash for Id {
 }
 
 impl Id {
+    // [spec:drt:req:divvun.suggest.errors-json]
     pub fn matches(&self, tag: &str) -> bool {
         match self {
             Id::Explicit(value) => value == tag,
@@ -151,6 +155,7 @@ impl Id {
     }
 }
 
+// [spec:drt:def:divvun.suggest.config]
 /// Configuration for the suggest command's forward() function
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -167,6 +172,7 @@ pub struct SuggestConfig {
     pub format: Option<String>,
 }
 
+// [spec:drt:sem:divvun.suggest]
 /// Grammar and spelling suggestion for text
 #[derive(facet::Facet)]
 pub struct Suggest {
@@ -224,15 +230,18 @@ impl Suggest {
         }) as _)
     }
 
+    // [spec:drt:req:divvun.suggest.errors-json]
     pub fn error_mappings(&self) -> &Arc<IndexMap<String, Vec<Id>>> {
         &self.error_mappings
     }
 
+    // [spec:drt:req:divvun.suggest.preferences]
     /// Locales the bundle has an errors-<lang>.ftl message file for, sorted.
     pub fn message_locales(&self) -> Vec<String> {
         self.fluent_loader.locales()
     }
 
+    // [spec:drt:req:divvun.suggest.preferences]
     pub fn error_preferences(&self, language_tags: &[&str]) -> IndexMap<String, String> {
         let mut prefs = IndexMap::new();
 
@@ -249,6 +258,8 @@ impl Suggest {
     }
 }
 
+// [spec:drt:sem:divvun.suggest]
+// [spec:drt:def:divvun.suggest.config]
 #[async_trait]
 impl CommandRunner for Suggest {
     async fn forward(
@@ -376,6 +387,8 @@ enum AddedStatus {
     AddedBeforeBlank,
 }
 
+// [spec:drt:def:divvun.suggest.error-tags]
+// [spec:drt:req:divvun.suggest.suggestions]
 fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Reading {
     let mut r = Reading::default();
     tracing::debug!("Subreading: {:?}", reading);
@@ -511,6 +524,8 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
     r
 }
 
+// [spec:drt:def:divvun.suggest.error-tags]
+// [spec:drt:req:divvun.suggest.suggestions]
 fn proc_reading(
     generator: &AnyTransducer,
     cohort: &cg3::Cohort,
@@ -590,6 +605,8 @@ fn proc_reading(
     r
 }
 
+// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.cg-format]
 /// Group a cohort's flat, depth-tagged readings into analyses: a depth-1
 /// reading starts a new analysis, deeper readings are its compound parts.
 /// Returns indices into `cohort.readings` (parallel to the `subs` vector).
@@ -607,6 +624,8 @@ fn group_readings(cohort: &cg3::Cohort) -> Vec<Vec<usize>> {
     groups
 }
 
+// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.cg-format]
 /// Build a group's full (possibly compound) analysis — innermost compound part
 /// first, head last, joined with '#' — and generate its surface forms. Returns
 /// the analysis string and the generated forms (#31).
@@ -634,6 +653,7 @@ fn generate_group(
     }
     (ana, paths)
 }
+// [spec:drt:def:divvun.suggest.report]
 /// Output structure for JSON serialization with position encoding support
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -648,6 +668,7 @@ pub struct GrammarErr {
 }
 
 impl GrammarErr {
+    // [spec:drt:def:divvun.suggest.report]
     /// Create GrammarErr with UTF-16 positions
     fn into_utf16(mut self, text: &str) -> Self {
         self.start = byte_to_utf16_offset(text, self.start);
@@ -704,6 +725,7 @@ where
     }
 }
 
+// [spec:drt:req:divvun.suggest.span]
 /**
  * Calculate the left/right bounds of the error underline, as indices into sentence.
  */
@@ -741,6 +763,7 @@ fn squiggle_bounds(
     (left, right)
 }
 
+// [spec:drt:req:divvun.suggest.span]
 /**
  * Return the readings of Cohort trg that have ErrId err_id and apply
  * some change; fallback to all the readings if no match.
@@ -774,6 +797,7 @@ fn readings_with_errtype(trg: &Cohort, err_id: &str, applies_deletion: bool) -> 
     }
 }
 
+// [spec:drt:req:divvun.suggest.span]
 /**
  * CG relations unfortunately go from Cohort to Cohort. But we may
  * have several readings on one cohort with different error tags, only
@@ -826,6 +850,7 @@ enum Casing {
     Mixed,
 }
 
+// [spec:drt:req:divvun.suggest.suggestions]
 fn get_casing(input: &str) -> Casing {
     if input.is_empty() {
         return Casing::Mixed;
@@ -863,6 +888,8 @@ fn get_casing(input: &str) -> Casing {
     }
 }
 
+// [spec:drt:req:divvun.suggest.suggestions]
+// [spec:drt:req:divvun.suggest.span]
 /// Drop repeated suggestions, keeping the first occurrence in place.
 ///
 /// `Vec::dedup` collapses only *consecutive* repeats, which is not what these
@@ -902,6 +929,7 @@ fn order_by_weight(items: &mut [(Option<f64>, String)]) {
     }
 }
 
+// [spec:drt:req:divvun.suggest.suggestions]
 fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     if fixedcase {
         return input.to_string();
@@ -923,6 +951,7 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     }
 }
 
+// [spec:drt:req:divvun.suggest.span]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1088,6 +1117,8 @@ fn build_squiggle_replacement(
     Some(((beg, end), reps))
 }
 
+// [spec:drt:sem:divvun.suggest]
+// [spec:drt:req:divvun.suggest.span]
 fn clean_blank(raw: &str) -> String {
     let mut escaped = false;
     let mut bol = true; // at beginning of line
@@ -1115,6 +1146,7 @@ fn clean_blank(raw: &str) -> String {
     text
 }
 
+// [spec:drt:def:divvun.suggest.error-tags]
 fn demote_error_to_coerror(
     source: &Cohort,
     target_errtypes: &mut HashSet<String>,
@@ -1127,6 +1159,7 @@ fn demote_error_to_coerror(
     }
 }
 
+// [spec:drt:req:divvun.suggest.overlap]
 fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
     if errs.len() < 2 {
         return;
@@ -1167,6 +1200,7 @@ fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
     }
 }
 
+// [spec:drt:def:divvun.suggest.report]
 /// Convert a byte offset to a UTF-16 code unit offset
 fn byte_to_utf16_offset(text: &str, byte_offset: usize) -> usize {
     text[..byte_offset].encode_utf16().count()
@@ -1203,6 +1237,7 @@ struct Suggester<'a> {
     generate_all_readings: bool,
 }
 
+// [spec:drt:def:divvun.suggest.report]
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarOutput {
@@ -1240,6 +1275,7 @@ impl<'a> Suggester<'a> {
         }
     }
 
+    // [spec:drt:req:divvun.suggest.errors-json]
     fn find_error_id_for_tag(&self, tag: &str) -> Option<&str> {
         for (error_id, ids) in self.error_mappings.iter() {
             for id in ids {
@@ -1251,6 +1287,7 @@ impl<'a> Suggester<'a> {
         None
     }
 
+    // [spec:drt:def:divvun.suggest.report]
     fn run(&self, text: &str, encoding: Option<&str>) -> GrammarOutput {
         tracing::debug!("run with input: {:?}", text);
         let sentence = self.run_sentence(text, FlushOn::Nul);
@@ -1279,6 +1316,7 @@ impl<'a> Suggester<'a> {
         }
     }
 
+    // [spec:drt:req:divvun.suggest.cg-format]
     /// Re-emit the input CG3 stream with generated suggestions appended to each
     /// cohort, for linguist-readable output (#29). The stream is round-tripped
     /// through cg3-rs (so readings and blanks are preserved verbatim); the
@@ -1325,6 +1363,8 @@ impl<'a> Suggester<'a> {
         out
     }
 
+    // [spec:drt:req:divvun.suggest.messages]
+    // [spec:drt:req:divvun.suggest.span]
     fn cohort_errs(
         &self,
         err_id: &str,
@@ -1433,6 +1473,8 @@ impl<'a> Suggester<'a> {
         })
     }
 
+    // [spec:drt:def:divvun.suggest.error-tags]
+    // [spec:drt:req:divvun.suggest.errors-json]
     fn mk_errs(&self, sentence: &mut Sentence) {
         tracing::debug!("mk_errs {:?}", sentence.text);
         let text = &sentence.text;
@@ -1514,6 +1556,7 @@ impl<'a> Suggester<'a> {
         expand_errs(&mut sentence.errs, &text);
     }
 
+    // [spec:drt:sem:divvun.suggest]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
         let input = cg3::Output::new(reader.trim());
         let mut sentence = Sentence::default();
@@ -1627,6 +1670,7 @@ impl<'a> Suggester<'a> {
         sentence
     }
 
+    // [spec:drt:def:divvun.suggest.error-tags]
     fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, raw_pre_blank: String) -> Cohort {
         let mut cohort = Cohort {
             form: cg_cohort.word_form.to_string(),
@@ -1720,6 +1764,7 @@ mod dedup_tests {
         items.iter().map(|s| s.to_string()).collect()
     }
 
+    // [spec:drt:req:divvun.suggest.suggestions/test]
     #[test]
     fn drops_non_adjacent_repeats() {
         // The real shape: two analysis groups of one lemma generate the same
@@ -1729,6 +1774,7 @@ mod dedup_tests {
         assert_eq!(items, v(&["háliidat", "háliidit", "háliidedjet"]));
     }
 
+    // [spec:drt:req:divvun.suggest.suggestions/test]
     #[test]
     fn keeps_first_occurrence_position() {
         let mut items = v(&["b", "a", "b", "c"]);
@@ -1736,6 +1782,7 @@ mod dedup_tests {
         assert_eq!(items, v(&["b", "a", "c"]));
     }
 
+    // [spec:drt:req:divvun.suggest.suggestions/test]
     #[test]
     fn leaves_a_list_without_repeats_alone() {
         let mut items = v(&["a", "b", "c"]);

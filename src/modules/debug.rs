@@ -11,6 +11,7 @@ use super::{
     PipelineValueRx, PipelineValueTx, PipelineValues, Tap,
 };
 
+// [spec:drt:sem:debug.trickle]
 /// Streaming test command: trickles `count` values out one at a time, with
 /// `delay_ms` between each. The body of each emitted value is the input
 /// string suffixed with `"#N"` where N is the index.
@@ -27,6 +28,7 @@ pub struct Trickle {
     pub delay_ms: u64,
 }
 
+// [spec:drt:sem:debug.trickle]
 #[rt_command(
     module = "debug",
     name = "trickle",
@@ -55,6 +57,8 @@ impl Trickle {
     }
 }
 
+// [spec:drt:sem:debug.trickle]
+// [spec:drt:req:debug.trickle.cancel]
 #[async_trait]
 impl CommandRunner for Trickle {
     async fn forward(
@@ -149,6 +153,8 @@ mod tests {
         Envelope { input, event }
     }
 
+    // [spec:drt:sem:debug.trickle/test]
+    // [spec:drt:req:debug.trickle.cancel/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn cancel_stops_emission_keeps_command_alive() {
         let trickle = Arc::new(Trickle {

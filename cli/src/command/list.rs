@@ -6,6 +6,7 @@ use crate::{cli::ListArgs, shell::Shell};
 
 use super::utils;
 
+// [spec:drt:sem:cli.list]
 pub async fn list(shell: &mut Shell, args: ListArgs) -> miette::Result<()> {
     let path = args
         .path

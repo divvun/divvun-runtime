@@ -19,6 +19,7 @@ use crate::{
     ts::MODULES,
 };
 
+// [spec:drt:def:pipeline.definition.command]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ref {
     pub r#ref: String,
@@ -30,20 +31,24 @@ impl Ref {
     }
 }
 
+// [spec:drt:def:pipeline.definition]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub value_type: String,
 }
 
+// [spec:drt:def:pipeline.definition]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PipelineDefinition {
     pub entry: Entry,
     pub output: Ref,
     pub commands: IndexMap<String, Command>,
+    // [spec:drt:def:pipeline.definition.dev]
     #[serde(default)]
     pub dev: bool,
 }
 
+// [spec:drt:def:pipeline.definition.bundle]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PipelineBundle {
     pub version: u32,
@@ -52,6 +57,7 @@ pub struct PipelineBundle {
 }
 
 impl PipelineBundle {
+    // [spec:drt:req:pipeline.definition.legacy]
     pub fn from_json(json: serde_json::Value) -> Result<Self, serde_json::Error> {
         if json.get("version").is_some() {
             serde_json::from_value(json)
@@ -69,15 +75,18 @@ impl PipelineBundle {
         }
     }
 
+    // [spec:drt:req:pipeline.definition.lookup]
     pub fn get_pipeline(&self, name: Option<&str>) -> Option<&PipelineDefinition> {
         let name = name.unwrap_or(&self.default);
         self.pipelines.get(name)
     }
 
+    // [spec:drt:req:pipeline.definition.lookup]
     pub fn list_pipelines(&self) -> Vec<&str> {
         self.pipelines.keys().map(|s| s.as_str()).collect()
     }
 
+    // [spec:drt:req:pipeline.definition.assets]
     pub fn assets(&self) -> Vec<PathBuf> {
         self.pipelines
             .values()
@@ -88,6 +97,7 @@ impl PipelineBundle {
 }
 
 impl PipelineDefinition {
+    // [spec:drt:req:pipeline.definition.assets]
     pub fn assets(&self) -> Vec<PathBuf> {
         self.commands
             .values()
@@ -119,6 +129,7 @@ impl PipelineDefinition {
     }
 }
 
+// [spec:drt:def:pipeline.definition.command]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InputValue {
@@ -126,6 +137,7 @@ pub enum InputValue {
     Multiple(Vec<Ref>),
 }
 
+// [spec:drt:def:pipeline.definition.command]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Command {
     pub module: String,
@@ -216,6 +228,7 @@ impl Display for Command {
     }
 }
 
+// [spec:drt:def:pipeline.definition.arg]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
@@ -386,6 +399,7 @@ impl Value {
     }
 }
 
+// [spec:drt:def:pipeline.definition.arg]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Arg {
     pub r#type: String,
@@ -409,6 +423,7 @@ pub enum Error {
     Command(#[from] crate::modules::Error),
 }
 
+// [spec:drt:def:pipeline.handle]
 pub struct PipelineHandle {
     handles: Vec<JoinHandle<Result<(), crate::modules::Error>>>,
     input: PipelineValueTx,
@@ -418,6 +433,7 @@ pub struct PipelineHandle {
     in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
 }
 
+// [spec:drt:sem:pipeline.handle.drop]
 impl Drop for PipelineHandle {
     fn drop(&mut self) {
         let _ = self.input.send(Envelope::close());
@@ -431,6 +447,7 @@ impl Drop for PipelineHandle {
 type PipelineStream =
     Pin<Box<dyn Stream<Item = Result<PipelineValue, crate::modules::Error>> + Send + 'static>>;
 
+// [spec:drt:req:pipeline.handle.drop-stream]
 /// An input whose stream has not ended. Dropped before it ends, which is
 /// how a caller that stops reading gives the input up, it cancels the input.
 struct InFlight {
@@ -440,6 +457,7 @@ struct InFlight {
     ended: bool,
 }
 
+// [spec:drt:req:pipeline.handle.drop-stream]
 impl Drop for InFlight {
     fn drop(&mut self) {
         self.in_flight
@@ -537,6 +555,7 @@ impl PipelineHandle {
         })
     }
 
+    // [spec:drt:req:pipeline.handle.cancel]
     /// Cancels every input whose stream has not ended: each stage drops the
     /// work in flight for them, and their streams end. The pipeline stays
     /// alive for the next input; drop the handle to end it. Infallible: a
@@ -557,6 +576,7 @@ impl PipelineHandle {
 }
 
 impl Pipe {
+    // [spec:drt:req:bundle.load]
     #[inline]
     pub async fn new(context: Arc<Context>, defn: Arc<PipelineDefinition>) -> Result<Self, Error> {
         let mut cache: IndexMap<String, Arc<dyn CommandRunner + Send + Sync>> = IndexMap::new();
@@ -600,6 +620,7 @@ impl Pipe {
         })
     }
 
+    // [spec:drt:req:bundle.pipelines]
     pub fn command<'a, T: CommandRunner>(
         &'a self,
         key: Option<&'a str>,
@@ -618,6 +639,9 @@ impl Pipe {
             .find_map(|(id, x)| x.downcast_ref::<T>().map(|y| (id.as_str(), y)))
     }
 
+    // [spec:drt:req:pipeline.handle.wiring]
+    // [spec:drt:req:pipeline.config]
+    // [spec:drt:req:pipeline.config.tap]
     pub async fn create_stream(
         &self,
         config: Arc<serde_json::Value>,

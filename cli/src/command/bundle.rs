@@ -9,8 +9,10 @@ use crate::{cli::BundleArgs, shell::Shell};
 
 use super::utils;
 
+// [spec:drt:req:cli.bundle]
 const BUNDLE_ALIGNMENT: u32 = 16;
 
+// [spec:drt:req:cli.bundle]
 async fn insert_assets(box_file: &mut BoxFileWriter, assets_path: &Path) -> miette::Result<()> {
     let mut files = WalkDir::new(assets_path)
         .into_iter()
@@ -48,6 +50,7 @@ async fn insert_assets(box_file: &mut BoxFileWriter, assets_path: &Path) -> miet
     Ok(())
 }
 
+// [spec:drt:req:cli.bundle]
 pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
     shell
         .status("Initializing", "TypeScript runtime environment")
@@ -196,6 +199,7 @@ mod tests {
     use super::*;
     use box_format::BoxFileReader;
 
+    // [spec:drt:req:cli.bundle/test]
     #[tokio::test]
     async fn nested_assets_are_stored_at_sixteen_byte_alignment() {
         let temp = tempfile::tempdir().unwrap();

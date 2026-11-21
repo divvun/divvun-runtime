@@ -4,6 +4,7 @@ use quote::quote;
 use syn::{Field, Fields, ItemImpl, ItemStruct, Type, parse_macro_input};
 use unsynn::*;
 
+// [spec:drt:req:module.register]
 /// Proc macro for registering command implementations
 ///
 /// Usage:
@@ -32,6 +33,8 @@ pub fn rt_command(args: TokenStream, input: TokenStream) -> TokenStream {
     }
 }
 
+// [spec:drt:req:module.register]
+// [spec:drt:def:module.arg]
 fn expand_divvun_command(
     args: TokenStream,
     input_impl: ItemImpl,
@@ -222,6 +225,7 @@ enum AssetDepDef {
     OptionalRegex(String),
 }
 
+// [spec:drt:req:module.register]
 fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<CommandAttrs> {
     let mut module = None;
     let mut name = None;
@@ -393,6 +397,7 @@ unsynn! {
     }
 }
 
+// [spec:drt:def:module.struct]
 /// Proc macro for registering struct definitions for TypeScript generation
 ///
 /// Usage:
@@ -418,6 +423,7 @@ pub fn rt_struct(args: TokenStream, input: TokenStream) -> TokenStream {
     }
 }
 
+// [spec:drt:def:module.struct]
 fn expand_rt_struct(
     args: TokenStream,
     input_struct: ItemStruct,
@@ -484,6 +490,7 @@ fn expand_rt_struct(
     Ok(expanded)
 }
 
+// [spec:drt:def:module.struct]
 fn extract_field_type_info(
     field: &Field,
 ) -> std::result::Result<(String, bool), Box<dyn std::error::Error>> {
@@ -537,6 +544,7 @@ fn extract_field_type_info(
     Ok((ts_type, is_optional))
 }
 
+// [spec:drt:def:module.struct]
 fn map_rust_type_to_ts(rust_type: &str) -> String {
     match rust_type.trim() {
         "String" | "&str" | "str" => "string".to_string(),
@@ -580,6 +588,7 @@ fn map_rust_type_to_ts(rust_type: &str) -> String {
     }
 }
 
+// [spec:drt:def:module.struct]
 fn parse_struct_module(token_iter: &mut TokenIter) -> unsynn::Result<String> {
     // Parse: module = "divvun"
     let ident: Ident = token_iter.parse()?;

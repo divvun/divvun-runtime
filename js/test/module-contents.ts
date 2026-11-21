@@ -15,6 +15,7 @@ export interface ForbiddenPart {
 // has no speech. hfst's reader of transducer streams does bring in rustfst's
 // binary reader and hfst's transducer enum, and divvun-fst reads box and zip
 // archives, so those are not on the list.
+// [spec:drt:def:wasm.package]
 export const FORBIDDEN: readonly ForbiddenPart[] = [
   { part: "the regex compiler", paths: ["hfst::xre::", "nfst_xre::"] },
   { part: "the lexc compiler", paths: ["hfst::lexc::", "nfst_lexc::"] },
@@ -173,6 +174,7 @@ function report(offences: readonly Offence[]): string {
 // function LLVM inlines into a permitted one leaves no name of its own, but
 // the forbidden parts are large, and code that reaches one brings in
 // functions that keep their names.
+// [spec:drt:def:wasm.package]
 /**
  * Throws, naming the offending functions, when the module carries code from
  * a part on {@link FORBIDDEN}. Also throws when the module's names cannot

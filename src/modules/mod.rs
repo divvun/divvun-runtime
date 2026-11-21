@@ -32,6 +32,7 @@ use tokio::{
 use crate::ast::{self, Command, PipelineBundle, PipelineDefinition};
 
 // Simple glob matching for patterns like "errors-*.ftl"
+// [spec:drt:req:bundle.assets.glob]
 fn glob_match(pattern: &str, text: &str) -> bool {
     // Simple implementation for patterns like "errors-*.ftl"
     if let Some(star_pos) = pattern.find('*') {
@@ -46,33 +47,41 @@ fn glob_match(pattern: &str, text: &str) -> bool {
 pub mod debug;
 pub mod example;
 // Opens another bundle by its path on the host.
+// [spec:drt:req:module.features]
 #[cfg(feature = "fs")]
 pub mod runtime;
 pub mod spell;
 
+// [spec:drt:req:module.features]
 #[cfg(feature = "mod-cg3")]
 pub mod cg3;
 
 #[cfg(feature = "mod-cg3")]
 pub(crate) mod cg3_util;
 
+// [spec:drt:req:module.features]
 #[cfg(feature = "mod-divvun")]
 pub mod divvun;
 
+// [spec:drt:req:module.features]
 #[cfg(feature = "mod-hfst")]
 pub mod hfst;
 
+// [spec:drt:req:module.features]
 #[cfg(feature = "mod-jq")]
 pub mod jq;
 
+// [spec:drt:req:module.features]
 #[cfg(feature = "mod-speech")]
 pub mod speech;
 
+// [spec:drt:req:module.features]
 #[cfg(feature = "mod-ssml")]
 pub mod ssml;
 
 pub type PipelineValueFut = Pin<Box<dyn Future<Output = Result<PipelineValue, Error>> + Send>>;
 
+// [spec:drt:def:pipeline.handle.envelope]
 #[derive(Debug, Clone)]
 pub enum PipelineEvent {
     Value(PipelineValue),
@@ -88,11 +97,13 @@ pub enum PipelineEvent {
     Close,
 }
 
+// [spec:drt:def:pipeline.handle.envelope]
 /// Which input of a pipeline handle an event belongs to. A handle numbers its
 /// inputs from 1, in the order it is given them; Close belongs to none, and
 /// carries 0.
 pub type InputId = u64;
 
+// [spec:drt:def:pipeline.handle.envelope]
 /// An event on its way through a pipeline, with the input it belongs to.
 /// Every stage passes an input's id on with whatever it makes of the input,
 /// so the handle can tell inputs' events apart however they overlap.
@@ -123,6 +134,7 @@ pub enum Interrupt {
     Closed,
 }
 
+// [spec:drt:def:pipeline.handle.stage]
 /// The events a stage reads: its channel, and the events it read ahead while
 /// it worked on an input, in the order they came.
 pub struct Inbox {
@@ -146,6 +158,7 @@ impl Inbox {
         }
     }
 
+    // [spec:drt:req:pipeline.handle.cancel]
     /// Whether `input` was cancelled among the events read ahead: its values
     /// still to come are to be dropped.
     pub fn cancelled(&self, input: InputId) -> bool {
@@ -154,6 +167,7 @@ impl Inbox {
             .any(|e| e.input == input && matches!(e.event, PipelineEvent::Cancel))
     }
 
+    // [spec:drt:req:pipeline.handle.cancel]
     /// Runs `work` for `input`, reading the channel meanwhile. Stops `work`,
     /// dropping it, at a Cancel for `input` or at a Close.
     pub async fn watch<F: Future>(
@@ -337,6 +351,7 @@ impl Display for PipelineValue {
     }
 }
 
+// [spec:drt:def:module.error]
 /// Error location as file + path (not byte offsets)
 #[derive(Clone, Debug, Default)]
 pub struct ErrorLocation {
@@ -358,6 +373,7 @@ impl std::fmt::Display for ErrorLocation {
     }
 }
 
+// [spec:drt:def:module.error]
 /// The inner error content
 #[derive(Clone, Debug)]
 pub enum ErrorKind {
@@ -365,6 +381,7 @@ pub enum ErrorKind {
     Wrapped(Arc<dyn std::error::Error + Send + Sync>),
 }
 
+// [spec:drt:def:module.error]
 /// A diagnostic error with location info
 #[derive(Clone, Debug)]
 pub struct Error {
@@ -390,6 +407,7 @@ impl std::error::Error for Error {
     }
 }
 
+// [spec:drt:def:module.error]
 impl miette::Diagnostic for Error {
     fn help<'a>(&'a self) -> Option<Box<dyn std::fmt::Display + 'a>> {
         if self.location.file.is_empty() && self.location.path.is_empty() {
@@ -433,6 +451,7 @@ impl Error {
         self
     }
 
+    // [spec:drt:req:module.error.location]
     /// Anchor an error raised while building a command at that command's entry
     /// in the pipeline definition, so the reader is told *which* step of the
     /// pipeline failed and not just that something did.
@@ -453,6 +472,7 @@ impl Error {
     }
 }
 
+// [spec:drt:sem:module.forward]
 impl PipelineValue {
     pub fn try_into_string(self) -> Result<String, Error> {
         match self {
@@ -551,6 +571,7 @@ impl From<Vec<PipelineValue>> for PipelineValues {
     }
 }
 
+// [spec:drt:def:bundle]
 pub enum DataRef {
     #[cfg(feature = "fs")]
     BoxFile(Box<BoxFileReader>),
@@ -559,6 +580,7 @@ pub enum DataRef {
     Memory(Arc<MemoryBundle>),
 }
 
+// [spec:drt:req:bundle.memory]
 /// A bundle's box archive held in memory. Its members are read in place,
 /// so it must store them uncompressed, as `divvun-runtime bundle` does.
 pub struct MemoryBundle {
@@ -569,6 +591,7 @@ pub struct MemoryBundle {
 }
 
 impl MemoryBundle {
+    // [spec:drt:req:bundle.memory]
     pub fn new(bytes: Vec<u8>) -> Result<MemoryBundle, Error> {
         static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         let files = divvun_fst::vfs::bytes::Filesystem::from_box(bytes)
@@ -579,6 +602,7 @@ impl MemoryBundle {
         })
     }
 
+    // [spec:drt:req:bundle.assets.read]
     /// The member at `path`, or `None` if the archive has none there.
     fn get(&self, path: &Path) -> Result<Option<divvun_fst::vfs::Bytes>, Error> {
         let display = || path.display().to_string();
@@ -592,6 +616,7 @@ impl MemoryBundle {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
     fn read(&self, path: &Path) -> Result<divvun_fst::vfs::Bytes, Error> {
         self.get(path)?.ok_or_else(|| {
             Error::msg("not found in the bundle").at_file(path.display().to_string())
@@ -677,6 +702,8 @@ impl<T> FstLoader for T where
 {
 }
 
+// [spec:drt:def:bundle.context]
+// [spec:drt:def:bundle.assets]
 pub struct Context {
     pub(crate) data: DataRef,
     pub dev: bool,
@@ -684,6 +711,7 @@ pub struct Context {
 }
 
 impl Context {
+    // [spec:drt:req:bundle.load]
     pub async fn load_pipeline_bundle(&self) -> Result<PipelineBundle, Error> {
         let bundle: PipelineBundle = match &self.data {
             DataRef::Memory(bundle) => {
@@ -744,6 +772,7 @@ impl Context {
         Ok(bundle)
     }
 
+    // [spec:drt:req:bundle.load]
     pub async fn load_pipeline_definition(&self) -> Result<PipelineDefinition, Error> {
         let bundle = self.load_pipeline_bundle().await?;
         self.enrich_pipeline(
@@ -754,6 +783,7 @@ impl Context {
         )
     }
 
+    // [spec:drt:req:bundle.load]
     pub async fn load_pipeline_definition_named(
         &self,
         name: &str,
@@ -769,6 +799,7 @@ impl Context {
         )
     }
 
+    // [spec:drt:req:bundle.load]
     fn enrich_pipeline(
         &self,
         mut pipeline: PipelineDefinition,
@@ -796,6 +827,8 @@ impl Context {
         Ok(pipeline)
     }
 
+    // [spec:drt:def:bundle.assets]
+    // [spec:drt:req:bundle.assets.dev-paths]
     fn resolve_path(&self, path: &str) -> Result<PathBuf, Error> {
         if path.starts_with('@') {
             // @ prefix - only allowed in dev mode
@@ -823,6 +856,7 @@ impl Context {
         }
     }
 
+    // [spec:drt:sem:bundle.assets.identity]
     /// A process-wide identity for the file `path` resolves to, stable across
     /// `Context` instances over the same bundle or directory. Filesystem paths
     /// include length and mtime so an edited model reads as a different file.
@@ -883,6 +917,7 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
     pub async fn load_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, Error> {
         let path_str = path
             .as_ref()
@@ -924,6 +959,7 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
     pub async fn load_file_optional(
         &self,
         path: impl AsRef<Path>,
@@ -970,6 +1006,7 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.glob]
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
         match &self.data {
             DataRef::Memory(bundle) => {
@@ -1031,6 +1068,7 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
     /// The bytes of the asset at `path`, without copying them: memory-mapped
     /// from a file, or read in place from a bundle held in memory.
     pub async fn memory_map_file(&self, path: impl AsRef<Path>) -> Result<AssetBytes, Error> {
@@ -1082,6 +1120,7 @@ impl Context {
     }
 }
 
+// [spec:drt:def:module]
 #[derive(Debug, Clone, Copy)]
 pub struct Module {
     pub name: &'static str,
@@ -1102,6 +1141,7 @@ impl Display for Module {
     }
 }
 
+// [spec:drt:req:module.init]
 pub type InitFn = fn(
     Arc<Context>,
     HashMap<String, ast::Arg>,
@@ -1109,6 +1149,7 @@ pub type InitFn = fn(
     Box<dyn Future<Output = Result<Arc<dyn CommandRunner + Send + Sync>, Error>> + Send>,
 >;
 
+// [spec:drt:def:module.command]
 #[derive(Debug, Clone)]
 pub struct CommandDef {
     pub name: &'static str,
@@ -1125,6 +1166,7 @@ pub struct CommandDef {
     pub config_shape: Option<&'static facet::Shape>,
 }
 
+// [spec:drt:def:module.arg]
 #[derive(Debug, Clone)]
 pub struct Arg {
     pub name: &'static str,
@@ -1132,6 +1174,7 @@ pub struct Arg {
     pub optional: bool,
 }
 
+// [spec:drt:def:module.struct]
 #[derive(Debug, Clone)]
 pub struct StructDef {
     pub name: &'static str,
@@ -1140,6 +1183,7 @@ pub struct StructDef {
     pub shape: Option<&'static facet::Shape>,
 }
 
+// [spec:drt:def:module.struct]
 #[derive(Debug, Clone)]
 pub struct StructField {
     pub name: &'static str,
@@ -1155,6 +1199,7 @@ pub enum AssetDep {
     OptionalRegex(&'static str), // optional(r"pattern")
 }
 
+// [spec:drt:def:module.ty]
 #[derive(Debug, Clone)]
 pub enum Ty {
     Path,
@@ -1171,6 +1216,7 @@ pub enum Ty {
     Union(Vec<Ty>),       // For supporting multiple types (replacing bitmask functionality)
 }
 
+// [spec:drt:syn:module.ty.tag]
 impl FromStr for Ty {
     type Err = ();
 
@@ -1211,6 +1257,7 @@ impl FromStr for Ty {
 }
 
 impl Ty {
+    // [spec:drt:def:module.ty]
     pub fn as_dr_type(&self) -> Cow<'static, str> {
         match self {
             Ty::Path => "path".into(),
@@ -1232,9 +1279,11 @@ impl Ty {
     }
 }
 
+// [spec:drt:req:module.register]
 inventory::collect!(&'static CommandDef);
 inventory::collect!(&'static StructDef);
 
+// [spec:drt:def:module]
 static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
     let mut modules_map: HashMap<&str, Vec<&CommandDef>> = HashMap::new();
 
@@ -1263,14 +1312,17 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
     modules
 });
 
+// [spec:drt:def:module]
 pub fn get_modules() -> &'static Vec<Module> {
     &*MODULES
 }
 
+// [spec:drt:def:module.struct]
 pub fn get_structs() -> impl Iterator<Item = &'static StructDef> {
     inventory::iter::<&StructDef>().copied()
 }
 
+// [spec:drt:req:pipeline.config.tap]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TapOutput {
     #[default]
@@ -1278,6 +1330,7 @@ pub enum TapOutput {
     Stop,
 }
 
+// [spec:drt:req:pipeline.config.tap]
 pub type TapFn = dyn Fn(&str, &Command, &PipelineEvent) -> Pin<Box<dyn Future<Output = TapOutput> + Send>>
     + Send
     + Sync;
@@ -1289,6 +1342,7 @@ pub struct Tap {
     pub tap: Arc<TapFn>,
 }
 
+// [spec:drt:sem:module.forward]
 #[async_trait]
 pub trait CommandRunner: Any
 where
@@ -1302,6 +1356,11 @@ where
         Ok(input.into())
     }
 
+    // [spec:drt:def:pipeline.handle.stage]
+    // [spec:drt:sem:pipeline.handle.failure]
+    // [spec:drt:req:pipeline.handle.cancel]
+    // [spec:drt:req:pipeline.config]
+    // [spec:drt:req:pipeline.config.tap]
     fn forward_stream(
         self: Arc<Self>,
         input_rx: PipelineValueRx,
@@ -1422,6 +1481,9 @@ mod context_tests {
         );
     }
 
+    // [spec:drt:def:bundle.assets/test]
+    // [spec:drt:req:bundle.assets.dev-paths/test]
+    // [spec:drt:req:bundle.assets.read/test]
     #[cfg(feature = "fs")]
     #[tokio::test]
     async fn memory_map_file_resolves_asset_and_dev_paths() {

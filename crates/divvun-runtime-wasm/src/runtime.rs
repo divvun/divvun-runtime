@@ -17,6 +17,7 @@ use crate::sink;
 
 static RUNTIME: OnceLock<Handle> = OnceLock::new();
 
+// [spec:drt:req:wasm.runtime-thread]
 /// Makes this thread the host, which starts every thread from here on with
 /// glue imported from `glue_url`, and starts the runtime's thread. The
 /// wrapper calls it once, from `init()`, after `install`.
@@ -50,12 +51,14 @@ pub async fn start_runtime(glue_url: String) -> Result<(), GlueError> {
         .map_err(|_| GlueError::new(Code::Internal, "the runtime is started already"))
 }
 
+// [spec:drt:req:wasm.runtime-thread]
 fn handle() -> Result<&'static Handle, GlueError> {
     RUNTIME
         .get()
         .ok_or_else(|| GlueError::new(Code::Internal, "the runtime has not started"))
 }
 
+// [spec:drt:req:wasm.runtime-thread]
 /// Runs `future` on the runtime's thread, and waits here for what it gives.
 pub(crate) async fn run<F, T>(future: F) -> Result<T, GlueError>
 where
@@ -70,6 +73,7 @@ where
         .map_err(|_| GlueError::new(Code::ThreadFailed, "the runtime dropped the call"))
 }
 
+// [spec:drt:req:wasm.runtime-thread]
 /// Starts `future` on the runtime's thread. Nothing waits for it.
 pub(crate) fn spawn<F>(future: F) -> Result<(), GlueError>
 where
@@ -79,6 +83,7 @@ where
     Ok(())
 }
 
+// [spec:drt:req:wasm.runtime-thread]
 /// Drops `value` on the runtime's thread: a pipeline stops the tasks it runs
 /// there as it goes.
 pub(crate) fn drop_there<T: Send + 'static>(value: T) {

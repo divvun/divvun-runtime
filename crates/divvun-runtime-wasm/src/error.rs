@@ -2,6 +2,7 @@
 
 use wasm_bindgen::JsValue;
 
+// [spec:drt:def:wasm.errors]
 /// The codes of the errors the module raises itself. The wrapper raises the
 /// rest of `DivvunRuntimeErrorCode` in `js/runtime/errors.ts`, which
 /// documents them all.
@@ -45,6 +46,7 @@ impl Code {
     }
 }
 
+// [spec:drt:def:wasm.errors]
 /// An error for the wrapper: a stable code and the message. Every export that
 /// can fail returns it, and it reaches JavaScript as a plain object with
 /// `code` and `message`, which the wrapper rethrows as a
@@ -63,6 +65,7 @@ impl GlueError {
         }
     }
 
+    // [spec:drt:def:wasm.errors]
     /// An error of the runtime's, with its message and where it points.
     pub fn from_runtime(code: Code, error: &dyn miette::Diagnostic) -> Self {
         let message = match error.help() {
@@ -73,6 +76,7 @@ impl GlueError {
     }
 }
 
+// [spec:drt:def:wasm.errors]
 impl From<GlueError> for JsValue {
     fn from(error: GlueError) -> Self {
         let object = js_sys::Object::new();
@@ -91,6 +95,7 @@ pub fn set(object: &js_sys::Object, key: &str, value: &JsValue) {
 mod tests {
     use super::*;
 
+    // [spec:drt:def:wasm.errors/test]
     #[test]
     fn the_wrapper_documents_every_code() {
         let errors_ts = std::fs::read_to_string(concat!(
@@ -107,6 +112,7 @@ mod tests {
         }
     }
 
+    // [spec:drt:def:wasm.errors/test]
     #[test]
     fn a_runtime_error_keeps_where_it_points() {
         let error = divvun_runtime::modules::Error::msg("model_path missing")

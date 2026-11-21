@@ -18,6 +18,8 @@ mod command;
 mod deno_rt;
 mod shell;
 
+// [spec:drt:def:cli]
+// [spec:drt:req:cli.no-command]
 pub async fn run_cli() -> miette::Result<()> {
     let mut shell = Shell::new();
 

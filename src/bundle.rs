@@ -27,6 +27,7 @@ pub enum Error {
     Bundle(#[from] OpenError),
 }
 
+// [spec:drt:def:bundle]
 pub struct Bundle {
     context: Arc<Context>,
     bundle: Arc<PipelineBundle>,
@@ -40,12 +41,14 @@ impl Drop for Bundle {
 }
 
 impl Bundle {
+    // [spec:drt:req:bundle.metadata]
     /// The pipelines of the bundle archive `bytes` (a `.drb`), without
     /// loading any of them.
     pub async fn metadata_from_bytes(bytes: Vec<u8>) -> Result<Arc<PipelineBundle>, Error> {
         Self::metadata_from_memory(Arc::new(MemoryBundle::new(bytes)?)).await
     }
 
+    // [spec:drt:req:bundle.metadata]
     /// The pipelines of a bundle archive held in memory, without loading any
     /// of them.
     pub async fn metadata_from_memory(
@@ -59,16 +62,19 @@ impl Bundle {
         Ok(Arc::new(context.load_pipeline_bundle().await?))
     }
 
+    // [spec:drt:req:bundle.memory]
     /// Load the default pipeline of the bundle archive `bytes` (a `.drb`),
     /// held in memory: how a build without the `fs` feature reads a bundle.
     pub async fn from_bytes(bytes: Vec<u8>) -> Result<Bundle, Error> {
         Self::from_memory(Arc::new(MemoryBundle::new(bytes)?), None).await
     }
 
+    // [spec:drt:req:bundle.memory]
     pub async fn from_bytes_named(bytes: Vec<u8>, pipeline_name: &str) -> Result<Bundle, Error> {
         Self::from_memory(Arc::new(MemoryBundle::new(bytes)?), Some(pipeline_name)).await
     }
 
+    // [spec:drt:req:bundle.memory]
     /// Load the pipeline `pipeline_name`, or the default one, of a bundle
     /// archive held in memory. Pipelines loaded from one archive share the
     /// models they have in common, for as long as any of them holds one.
@@ -84,6 +90,7 @@ impl Bundle {
         Self::from_context(context, pipeline_name).await
     }
 
+    // [spec:drt:req:bundle.load]
     async fn from_context(
         mut context: Context,
         pipeline_name: Option<&str>,
@@ -108,6 +115,7 @@ impl Bundle {
         })
     }
 
+    // [spec:drt:req:bundle.metadata]
     #[cfg(feature = "fs")]
     pub async fn metadata_from_bundle<P: AsRef<Path>>(
         bundle_path: P,
@@ -121,6 +129,7 @@ impl Bundle {
         Ok(Arc::new(context.load_pipeline_bundle().await?))
     }
 
+    // [spec:drt:req:bundle.metadata]
     #[cfg(feature = "fs")]
     pub async fn metadata_from_path<P: AsRef<Path>>(
         contents_path: P,
@@ -139,11 +148,13 @@ impl Bundle {
         Ok(Arc::new(context.load_pipeline_bundle().await?))
     }
 
+    // [spec:drt:req:bundle.archive]
     #[cfg(feature = "fs")]
     pub async fn from_bundle<P: AsRef<Path>>(bundle_path: P) -> Result<Bundle, Error> {
         Self::_from_bundle_named(bundle_path, None).await
     }
 
+    // [spec:drt:req:bundle.archive]
     #[cfg(feature = "fs")]
     async fn _from_bundle_named<P: AsRef<Path>>(
         bundle_path: P,
@@ -159,6 +170,7 @@ impl Bundle {
         Self::from_context(context, pipeline_name).await
     }
 
+    // [spec:drt:req:bundle.archive]
     #[cfg(feature = "fs")]
     pub async fn from_bundle_named<P: AsRef<Path>>(
         bundle_path: P,
@@ -167,11 +179,13 @@ impl Bundle {
         Self::_from_bundle_named(bundle_path, Some(pipeline_name)).await
     }
 
+    // [spec:drt:req:bundle.directory]
     #[cfg(feature = "fs")]
     pub async fn from_path<P: AsRef<Path>>(contents_path: P) -> Result<Bundle, Error> {
         Self::_from_path_named(contents_path, None).await
     }
 
+    // [spec:drt:req:bundle.directory]
     #[cfg(feature = "fs")]
     async fn _from_path_named<P: AsRef<Path>>(
         contents_path: P,
@@ -196,6 +210,7 @@ impl Bundle {
         Self::from_context(context, pipeline_name).await
     }
 
+    // [spec:drt:req:bundle.directory]
     #[cfg(feature = "fs")]
     pub async fn from_path_named<P: AsRef<Path>>(
         contents_path: P,
@@ -204,6 +219,8 @@ impl Bundle {
         Self::_from_path_named(contents_path, Some(pipeline_name)).await
     }
 
+    // [spec:drt:def:pipeline.handle]
+    // [spec:drt:req:pipeline.config]
     pub async fn create(&self, config: serde_json::Value) -> Result<PipelineHandle, Error> {
         self.pipe
             .create_stream(Arc::new(config), None)
@@ -211,6 +228,7 @@ impl Bundle {
             .map_err(|e| Error::Ast(e))
     }
 
+    // [spec:drt:req:pipeline.config.tap]
     pub async fn create_with_tap(
         &self,
         config: serde_json::Value,
@@ -222,10 +240,12 @@ impl Bundle {
             .map_err(|e| Error::Ast(e))
     }
 
+    // [spec:drt:req:bundle.pipelines]
     pub fn definition(&self) -> &Arc<PipelineDefinition> {
         &self.pipe.defn
     }
 
+    // [spec:drt:req:bundle.pipelines]
     pub fn command<'a, T: modules::CommandRunner>(
         &'a self,
         key: Option<&'a str>,
@@ -233,14 +253,17 @@ impl Bundle {
         self.pipe.command(key)
     }
 
+    // [spec:drt:def:bundle.context]
     pub fn context(&self) -> &Arc<Context> {
         &self.context
     }
 
+    // [spec:drt:req:bundle.pipelines]
     pub fn list_pipelines(&self) -> Vec<&str> {
         self.bundle.list_pipelines()
     }
 
+    // [spec:drt:req:bundle.pipelines]
     pub fn bundle(&self) -> &Arc<PipelineBundle> {
         &self.bundle
     }

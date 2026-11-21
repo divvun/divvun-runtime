@@ -8,6 +8,7 @@ import type { Glue } from "./glue.ts";
 
 export * from "./index.ts";
 
+// [spec:drt:sem:wasm.test-hooks]
 /** The exports a test build of the module adds. */
 interface TestHooksGlue {
   testPanic(message: string): void;
@@ -16,6 +17,7 @@ interface TestHooksGlue {
   testThreadLog(level: number, message: string): void;
 }
 
+// [spec:drt:sem:wasm.test-hooks]
 export interface TestHooks {
   /** Panics on the host, the worker that called `init()`. */
   panic(message: string): void;
@@ -31,6 +33,7 @@ function hooks(glue: Glue): TestHooksGlue {
   return glue as unknown as TestHooksGlue;
 }
 
+// [spec:drt:sem:wasm.test-hooks]
 export const testing: TestHooks = {
   panic: (message) => core.call((glue) => hooks(glue).testPanic(message)),
   threadPanic: (message) => core.call((glue) => hooks(glue).testThreadPanic(message)),

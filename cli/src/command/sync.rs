@@ -2,6 +2,7 @@ use miette::IntoDiagnostic;
 
 use crate::{cli::SyncArgs, shell::Shell};
 
+// [spec:drt:req:cli.sync]
 pub async fn sync(shell: &mut Shell, args: SyncArgs) -> miette::Result<()> {
     let cur_dir = args
         .path

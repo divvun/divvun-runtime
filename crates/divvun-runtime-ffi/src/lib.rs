@@ -10,4 +10,5 @@
 
 #![allow(non_snake_case)]
 
+// [spec:drt:def:ffi.abi]
 pub use divvun_runtime::ffi::*;

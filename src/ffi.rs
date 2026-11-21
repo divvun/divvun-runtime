@@ -7,12 +7,15 @@ use futures_util::StreamExt;
 
 use crate::{ast::PipelineHandle, bundle::Bundle, modules::PipelineValue};
 
+// [spec:drt:req:ffi.memory]
 type U8VecMarshaler = cffi::VecMarshaler<u8>;
+// [spec:drt:def:ffi.abi.handles]
 type BundleArcMarshaler = cffi::ArcMarshaler<Bundle>;
 type BundleArcRefMarshaler = cffi::ArcRefMarshaler<Bundle>;
 type PipelineHandleBoxMarshaler = cffi::BoxMarshaler<PipelineHandle>;
 type PipelineHandleBoxMutRefMarshaler = cffi::BoxMutRefMarshaler<PipelineHandle>;
 
+// [spec:drt:req:ffi.errors]
 /// `cffi::BoolMarshaler` has no fallible form. This one reports an error
 /// through the callback and returns false.
 struct BoolResultMarshaler;
@@ -101,6 +104,8 @@ pub fn DRT_Bundle_fromPath(
     })
 }
 
+// [spec:drt:sem:ffi.pipeline]
+// [spec:drt:req:ffi.abi.strings]
 #[marshal(return_marshaler = PipelineHandleBoxMarshaler)]
 pub fn DRT_Bundle_create(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -207,6 +212,7 @@ pub fn DRT_Bundle_runPipeline(
     })?)
 }
 
+// [spec:drt:req:ffi.bundle.metadata]
 /// Takes a path, not a bundle handle: reads the box trailer only, so callers can
 /// scan every installed bundle without loading gigabyte-sized pipelines. Empty
 /// slice if the key is absent.
@@ -244,6 +250,7 @@ pub fn DRT_Bundle_metadataKeys(
     })
 }
 
+// [spec:drt:req:ffi.bundle.commands]
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_errorPreferences(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -270,6 +277,7 @@ pub fn DRT_Bundle_messageLocales(
     Ok(serde_json::to_vec(&suggest.message_locales())?)
 }
 
+// [spec:drt:req:ffi.bundle.commands]
 /// Whether the bundle's speller accepts `word` as a single entry, asked of the
 /// cgspell acceptor directly rather than by running the pipeline. A string
 /// with a space in it is accepted only as a multi-word entry.

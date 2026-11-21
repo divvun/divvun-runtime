@@ -1,0 +1,135 @@
+# Bundles
+
+This concern is loading a bundle, a `pipeline.json` and the assets its
+pipelines name, from a `.drb` archive, an unpacked directory, or an archive's
+bytes in memory, into a `Bundle` whose commands are initialized, and how those
+commands read the bundle's assets.
+
+## Bundles and where they lie
+
+> [spec:drt:def:bundle]
+> A bundle is a `pipeline.json` and the assets its pipelines name. It lies in
+> one of three forms: a bundle archive, a `.drb` box archive holding
+> `pipeline.json` and the assets at its root; an unpacked bundle, a directory
+> holding `pipeline.json` and an `assets` subdirectory of the assets; or a
+> bundle archive's bytes held in memory (`modules::MemoryBundle`). A `Bundle`
+> (`bundle::Bundle`) is one pipeline of a bundle, loaded: its definition, each
+> of its commands initialized, and the context those commands read the
+> bundle's assets through.
+
+> [spec:drt:def:bundle.context]
+> A context (`modules::Context`) is a bundle as its commands see it: where the
+> bundle lies (an archive file, a directory, or an archive in memory), whether
+> the pipeline loaded from it is a development pipeline, and, for an unpacked
+> bundle, the bundle's directory, which `@` paths are relative to. Every
+> command of a `Bundle` is initialized with the same context.
+
+## Loading
+
+> [spec:drt:req:bundle.archive]
+> `Bundle::from_bundle(path)` MUST open the bundle archive at `path` and load
+> its default pipeline, and `Bundle::from_bundle_named(path, name)` MUST load
+> its pipeline `name`, failing when it has none (`Pipeline 'name' not found`).
+> A file that is not a box archive MUST fail with the archive's open error.
+> Both need the `fs` feature.
+
+> [spec:drt:req:bundle.directory]
+> `Bundle::from_path(path)` MUST load the default pipeline of an unpacked
+> bundle, and `Bundle::from_path_named(path, name)` its pipeline `name`. When
+> `path` is a directory it is the bundle's directory; otherwise the bundle's
+> directory is the one `path` is in, so the path of the bundle's
+> `pipeline.json` or `pipeline.ts` works as well. That directory MUST be the
+> base of the pipeline's `@` paths. Both need the `fs` feature.
+
+> [spec:drt:req:bundle.memory]
+> `Bundle::from_bytes(bytes)` MUST load the default pipeline of the bundle
+> archive `bytes`, held in memory, and `Bundle::from_bytes_named(bytes, name)`
+> its pipeline `name`; `Bundle::from_memory(archive, name)` MUST do the same
+> for an archive already opened as a `MemoryBundle`, and the pipelines loaded
+> from one `MemoryBundle` share the models they have in common. These MUST
+> work without the `fs` feature, as on `wasm32-unknown-unknown`.
+> `MemoryBundle::new` MUST fail on bytes that are not a box archive. The
+> archive's members are read in place, so a member stored compressed fails only
+> when it is read.
+
+> [spec:drt:req:bundle.load]
+> Loading a pipeline MUST read and parse the bundle's `pipeline.json`, failing
+> with an error located at it when it is missing or malformed; take the named
+> pipeline, or else the default one, failing when there is none
+> (`Pipeline 'name' not found`, `No default pipeline found`); give each command
+> that has no `kind` the kind its command registered; mark the context as a
+> development one when the pipeline is one; and initialize every command, in
+> the order of `commands`, loading its models. A command whose module or
+> command this build does not have MUST fail the load (`Module m not found`,
+> `Module m, command c not found`), and so MUST a command that fails to
+> initialize, with its error located at `/commands/<id>`.
+
+> [spec:drt:req:bundle.metadata]
+> `Bundle::metadata_from_bundle(path)`, `metadata_from_path(path)`,
+> `metadata_from_bytes(bytes)` and `metadata_from_memory(archive)` MUST give
+> the bundle's parsed `pipeline.json` without initializing any command, so
+> that no model is loaded. `metadata_from_path` takes a directory, or a file in
+> it, as `from_path` does. The first two need the `fs` feature.
+
+> [spec:drt:req:bundle.pipelines]
+> A `Bundle` MUST give the name of every pipeline of its bundle, the loaded one
+> among them, from `list_pipelines`, in the order of `pipeline.json`; every
+> pipeline from `bundle`; and the loaded pipeline's definition, its kinds
+> filled in, from `definition`. `Bundle::command::<T>(Some(id))` MUST give the
+> initialized command with that id when it is a `T`, and
+> `Bundle::command::<T>(None)` the first command that is a `T` in the order of
+> `commands`, each with its id.
+
+## Assets
+
+> [spec:drt:def:bundle.assets]
+> An asset path is how a command names a file of its bundle: a path relative to
+> the bundle's assets, which are the root of a bundle archive, in a file or in
+> memory, and the `assets` directory of an unpacked bundle. A path that starts
+> with `@` is a development path, relative to the bundle's directory instead.
+> A path is joined to its base as written, without being normalized.
+
+> [spec:drt:req:bundle.assets.dev-paths]
+> A context MUST resolve an `@` path only for a development pipeline, as the
+> path after the `@` relative to the bundle's directory, and MUST fail any
+> other pipeline's `@` path (`@ prefix paths are only allowed in dev
+> pipelines`). A development pipeline loaded from an archive has no bundle
+> directory, so its `@` paths fail as well.
+
+> [spec:drt:req:bundle.assets.read]
+> `Context::load_file(path)` MUST give the whole of the asset at `path`, and
+> fail when there is none. `Context::load_file_optional(path)` MUST give `None`
+> instead when there is none, and fail only when the asset cannot be read.
+> `Context::memory_map_file(path)` MUST give the asset's bytes without copying
+> them: a memory map of a file or of an archive member, or a window onto an
+> archive in memory. An asset missing from an archive in memory fails with
+> `not found in the bundle`. A path that is not valid UTF-8 fails with
+> `Invalid path`, and an `@` path with no bundle directory to resolve it
+> against (`bundle.assets.dev-paths`) with `base_path not set for dev
+> context`, neither naming a file; every other failure names the file, as its
+> error's file.
+
+> [spec:drt:req:bundle.assets.glob]
+> `Context::load_files_glob(pattern)` MUST give every asset whose path matches
+> `pattern`, each with its path, in no fixed order. In an archive, in a file or
+> in memory, `pattern` holds at most one `*`, which matches any run of
+> characters, `/` among them, and the paths given are the archive's. In an
+> unpacked bundle, `pattern` is a glob pattern under `assets`, and the paths
+> given are the files' paths on the host. `pattern` takes no `@`.
+
+> [spec:drt:sem:bundle.assets.identity]
+> Each asset has a process-wide identity, `Context::file_identity`, that the
+> asset caches of the modules key loaded models by: `mem:<n>:<path>` for an
+> archive in memory, where `n` tells `MemoryBundle`s apart;
+> `box:<archive path>:<path>` for an archive file; and
+> `fs:<path>:<length>:<mtime>` for a file on the host. So two contexts over one
+> bundle share a model, and an edited model file reads as a different file.
+
+## Defects to fix
+
+> [spec:drt:req:bundle.path-errors]
+> A path that cannot name a bundle, or a member of one, MUST make loading fail
+> with an error, never panic: an empty path given to `Bundle::from_path` or
+> `Bundle::metadata_from_path`; a bundle directory whose path is not UTF-8,
+> when its assets are matched by a glob; and a `.drb` whose `pipeline.json`
+> or asset path names a directory where a file is expected.

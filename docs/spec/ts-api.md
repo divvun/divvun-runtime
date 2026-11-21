@@ -1,0 +1,92 @@
+# The pipeline-authoring API
+
+The TypeScript that pipelines are written in: `src/ts.rs` generates it from
+the modules and commands of the build, and `src/init.ts` is its core, which
+every generated module file imports as `mod.ts`.
+
+## Generating the API
+
+> [spec:drt:def:ts-api]
+> The pipeline-authoring API is a directory of TypeScript, `.divvun-rt/` beside
+> a pipeline. It holds `mod.ts`, which is `src/init.ts` as the build includes
+> it, and one `<module>.ts` per module of the build, with the module's
+> interfaces and a function per command. Each module file begins
+> `import { Arg, Command, PipelineValue } from './mod.ts';`, and a pipeline
+> imports `mod.ts` and each module it uses as a namespace of its own, such as
+> `import * as hfst from "./.divvun-rt/hfst.ts"`. `MODULES` holds every command
+> of the build, by its module's name and then its own.
+
+> [spec:drt:req:ts-api.generate]
+> `generate(dir)` MUST create `dir` and write `mod.ts` and every module's file
+> into it, replacing files of the same names, and fail with an I/O error when
+> it cannot. Every name a module file imports from `./mod.ts` MUST be one that
+> `init.ts` exports, or `deno check` fails on every synced pipeline.
+
+> [spec:drt:def:ts-api.command-fn]
+> Each command becomes an exported function of its name with two overloads,
+> `(id: string, input: PipelineValue, …)` and `(input: PipelineValue, …)`, told
+> apart by whether the first argument is a string. A command with arguments also
+> takes `options: <Name>Options`, an exported interface named for the command
+> with its first letter in upper case, with a property per argument, optional
+> (`?`) when the argument is, and typed by the argument's type: `string` for a
+> path or a string, `any` for JSON, `Uint8Array` for bytes, `number` for an int,
+> `string[]` and `Uint8Array[]` for arrays, `Record<string, string>` for a map of
+> paths or strings, `Record<string, Uint8Array>` for a map of bytes, a struct's
+> own name, and a union's members joined by `|`. The function returns
+> `new Command({ id, module, command, input, returns, … })`, with the command's
+> runtime return type, its `schema`, `config` and `kind` when it has them, and
+> each argument as `new Arg("<runtime type>", options.<name>)`. Each struct a
+> module declares becomes an exported interface of its fields.
+
+> [spec:drt:req:ts-api.jsdoc]
+> Doc comments MUST carry over from the Rust facet shapes. A command struct's
+> doc comment MUST become the JSDoc of the command's function, a ` *` line per
+> line, and the doc comment of the struct field an argument is read from MUST
+> become the JSDoc of that argument's property, its lines trimmed and joined
+> with spaces on one line. A module struct's doc comment, and its fields', become
+> the JSDoc of its interface and of their properties. Nothing without a doc
+> comment gets JSDoc.
+
+> [spec:drt:req:ts-api.package]
+> `generate_package(dir, version)` MUST write the API as a package that
+> documentation tools can read: `mod.ts`; a file per module, in the order of
+> the modules' names, that declares `export namespace <module>` around what
+> `generate` writes for the module, indented four spaces, because two modules
+> export the same names (`divvun` and `spell` both have `suggest`); an
+> `index.ts` with a module JSDoc that exports `mod.ts` and every module file; a
+> `tsconfig.json` (ES2022, strict, `noEmit`, over `index.ts`); and a private
+> `package.json` named `@divvun/runtime-pipeline` at `version`.
+
+## The core
+
+> [spec:drt:def:ts-api.core]
+> `mod.ts` exports what pipelines are built from. An `Entry` is a pipeline's
+> input, `{ type: "entry", value_type }`, where the `ValueType` is `string` for
+> a `StringEntry` and `path` for a `PathEntry`, which takes the path of a file.
+> An `InputSingle` is a `Command`, an `Entry` or a `Ref`, and a `PipelineValue`
+> is one of them or an array of them. An `Arg` is a command's argument,
+> `{ type, value }`, where `type` is the type the runtime reads the value as. A
+> `Command` is one step of a pipeline,
+> `{ type: "command", module, command, input, returns }`, with `config`, `args`
+> and `kind` when it has them. `_current` is the registry of every command made
+> while a pipeline function runs, by id, which the CLI clears before it calls
+> the function and reads afterwards.
+
+> [spec:drt:req:ts-api.core.registry]
+> Making a `Command` MUST record it in `_current` under its `id`, or under a
+> random hexadecimal id when it has none or an empty one. An id already
+> recorded MUST be given the first free numeric suffix, `<id>_1`, `<id>_2` and
+> so on, with a warning on standard error naming both ids. The command keeps
+> `config`, `args` and `kind` only when they are given, and never keeps
+> `schema`.
+
+> [spec:drt:def:ts-api.core.ref]
+> A `Ref` is a reference in a pipeline's JSON, `{ type: "ref", ref }`. Made from
+> a `Command`, its `ref` is the id `_current` records the command under, and
+> making one from a command `_current` does not hold throws. Made from a `Ref`,
+> it is that ref's `ref`; made from an `Entry`, it is `#/entry`.
+
+> [spec:drt:sem:ts-api.core.to-json]
+> `toJson(entry, output, commands)` gives the JSON of one pipeline,
+> `{ commands, entry, output }`, indented by two spaces, and `mod.ts` makes it
+> `globalThis.__divvun_runtime_to_json` when it loads.

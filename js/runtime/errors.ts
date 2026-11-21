@@ -1,3 +1,4 @@
+// [spec:drt:def:wasm.package.errors]
 /**
  * Every code a {@link DivvunRuntimeError} can carry. Code may test
  * `error.code` against these; they do not change between releases.
@@ -37,6 +38,7 @@ export const DIVVUN_RUNTIME_ERROR_CODES = [
 
 export type DivvunRuntimeErrorCode = (typeof DIVVUN_RUNTIME_ERROR_CODES)[number];
 
+// [spec:drt:def:wasm.package.errors]
 /** An error from Divvun Runtime. `code` says what went wrong, in a form code can test. */
 export class DivvunRuntimeError extends Error {
   readonly code: DivvunRuntimeErrorCode;
@@ -52,6 +54,7 @@ function isErrorCode(code: string): code is DivvunRuntimeErrorCode {
   return (DIVVUN_RUNTIME_ERROR_CODES as readonly string[]).includes(code);
 }
 
+// [spec:drt:def:wasm.package.errors]
 /**
  * The error for an object a glue call threw or rejected with, or null when
  * it is not one. The glue throws plain objects with `code` and `message`.

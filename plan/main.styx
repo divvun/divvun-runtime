@@ -1,0 +1,640 @@
+name divvun-runtime
+
+source {
+    url "git@github.com:divvun/divvun-runtime.git"
+    ref main
+}
+
+children (
+    {
+        id pipeline
+        title "Pipeline definitions and running pipelines"
+        kind @feat
+        children (
+            {
+                id pipeline.definition
+                title "The pipeline definition a bundle's pipeline.json holds"
+                implements {
+                    main (
+                        [spec:drt:def:pipeline.definition]
+                        [spec:drt:def:pipeline.definition.bundle]
+                        [spec:drt:req:pipeline.definition.legacy]
+                        [spec:drt:req:pipeline.definition.lookup]
+                        [spec:drt:def:pipeline.definition.command]
+                        [spec:drt:def:pipeline.definition.arg]
+                        [spec:drt:def:pipeline.definition.dev]
+                        [spec:drt:req:pipeline.definition.assets]
+                    )
+                }
+            }
+
+            {
+                id pipeline.run
+                title "Running a pipeline: inputs, cancellation and configuration"
+                implements {
+                    main (
+                        [spec:drt:def:pipeline.handle]
+                        [spec:drt:req:pipeline.config]
+                        [spec:drt:def:pipeline.handle.envelope]
+                        [spec:drt:def:pipeline.handle.stage]
+                        [spec:drt:req:pipeline.handle.wiring]
+                        [spec:drt:req:pipeline.handle.forward]
+                        [spec:drt:req:pipeline.handle.drop-stream]
+                        [spec:drt:req:pipeline.handle.cancel]
+                        [spec:drt:sem:pipeline.handle.failure]
+                        [spec:drt:req:pipeline.handle.in-flight]
+                        [spec:drt:sem:pipeline.handle.drop]
+                        [spec:drt:req:pipeline.config.tap]
+                    )
+                }
+                deps (pipeline.definition)
+            }
+        )
+    }
+
+    {
+        id bundle
+        title "Loading bundles from archives, directories and memory"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:bundle]
+                [spec:drt:def:bundle.context]
+                [spec:drt:req:bundle.archive]
+                [spec:drt:req:bundle.directory]
+                [spec:drt:req:bundle.memory]
+                [spec:drt:req:bundle.load]
+                [spec:drt:req:bundle.metadata]
+                [spec:drt:req:bundle.pipelines]
+                [spec:drt:def:bundle.assets]
+                [spec:drt:req:bundle.assets.dev-paths]
+                [spec:drt:req:bundle.assets.read]
+                [spec:drt:req:bundle.assets.glob]
+                [spec:drt:sem:bundle.assets.identity]
+            )
+        }
+        deps (pipeline.definition)
+    }
+
+    {
+        id modules
+        title "The modules and commands pipelines are built from"
+        kind @feat
+        children (
+            {
+                id modules.registry
+                title "Registering modules and commands, their arguments and errors"
+                implements {
+                    main (
+                        [spec:drt:def:module]
+                        [spec:drt:req:module.features]
+                        [spec:drt:def:module.command]
+                        [spec:drt:req:module.register]
+                        [spec:drt:def:module.arg]
+                        [spec:drt:def:module.ty]
+                        [spec:drt:syn:module.ty.tag]
+                        [spec:drt:def:module.struct]
+                        [spec:drt:req:module.init]
+                        [spec:drt:sem:module.forward]
+                        [spec:drt:def:module.error]
+                        [spec:drt:req:module.error.location]
+                        [spec:drt:def:module.worker]
+                        [spec:drt:req:module.worker.reply]
+                        [spec:drt:req:module.worker.serial]
+                        [spec:drt:req:module.worker.in-place]
+                        [spec:drt:req:module.worker.gone]
+                        [spec:drt:def:module.asset-cache]
+                        [spec:drt:req:module.asset-cache.weak]
+                        [spec:drt:req:module.asset-cache.single-flight]
+                        [spec:drt:req:module.asset-cache.retry]
+                    )
+                }
+            }
+
+            {
+                id modules.hfst
+                title "HFST tokenizer"
+                implements {
+                    main (
+                        [spec:drt:sem:hfst.tokenize]
+                        [spec:drt:req:hfst.tokenize.model]
+                        [spec:drt:req:hfst.tokenize.ssml]
+                        [spec:drt:req:hfst.tokenize.ssml.break]
+                    )
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.cg3
+                title "CG-3 streams and commands"
+                implements {
+                    main (
+                        [spec:drt:def:cg3.stream]
+                        [spec:drt:sem:cg3.vislcg3]
+                        [spec:drt:sem:cg3.mwesplit]
+                        [spec:drt:sem:cg3.streamcmd]
+                        [spec:drt:sem:cg3.sentences]
+                        [spec:drt:def:cg3.stream.blocks]
+                        [spec:drt:syn:cg3.stream.reading]
+                        [spec:drt:req:cg3.stream.iter]
+                        [spec:drt:req:cg3.stream.display]
+                        [spec:drt:req:cg3.stream.text]
+                        [spec:drt:req:cg3.vislcg3.model]
+                        [spec:drt:req:cg3.vislcg3.trace]
+                        [spec:drt:req:cg3.streamcmd.vars]
+                        [spec:drt:req:cg3.sentences.mode]
+                        [spec:drt:req:cg3.sentences.drt]
+                    )
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.spell
+                title "Standalone speller suggestions"
+                implements {
+                    main ([spec:drt:sem:spell.suggest] [spec:drt:req:spell.suggest.models])
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.utility
+                title "SSML, jq, debug and example commands"
+                implements {
+                    main (
+                        [spec:drt:sem:ssml.strip]
+                        [spec:drt:sem:jq.filter]
+                        [spec:drt:sem:debug.trickle]
+                        [spec:drt:sem:example.text]
+                        [spec:drt:req:jq.filter.results]
+                        [spec:drt:req:debug.trickle.cancel]
+                    )
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.divvun
+                title "Divvun spell and grammar checking commands"
+                implements {
+                    main (
+                        [spec:drt:sem:divvun.blanktag]
+                        [spec:drt:sem:divvun.cgspell]
+                        [spec:drt:sem:divvun.suggest]
+                        [spec:drt:def:divvun.blanktag.model]
+                        [spec:drt:req:divvun.blanktag.stream]
+                        [spec:drt:def:divvun.cgspell.models]
+                        [spec:drt:def:divvun.cgspell.config]
+                        [spec:drt:req:divvun.cgspell.readings]
+                        [spec:drt:req:divvun.cgspell.is-correct]
+                        [spec:drt:def:divvun.suggest.config]
+                        [spec:drt:def:divvun.suggest.error-tags]
+                        [spec:drt:req:divvun.suggest.errors-json]
+                        [spec:drt:def:divvun.suggest.message-files]
+                        [spec:drt:req:divvun.suggest.locale-fallback]
+                        [spec:drt:req:divvun.suggest.messages]
+                        [spec:drt:def:divvun.suggest.report]
+                        [spec:drt:req:divvun.suggest.suggestions]
+                        [spec:drt:req:divvun.suggest.span]
+                        [spec:drt:req:divvun.suggest.overlap]
+                        [spec:drt:req:divvun.suggest.cg-format]
+                        [spec:drt:req:divvun.suggest.preferences]
+                        [spec:drt:req:divvun.blanktag.model-errors]
+                        [spec:drt:req:divvun.cgspell.models-errors]
+                        [spec:drt:req:divvun.cgspell.config-errors]
+                        [spec:drt:req:divvun.suggest.message-files-errors]
+                    )
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id modules.speech
+                title "Text-to-speech commands"
+                implements {
+                    main (
+                        [spec:drt:sem:speech.normalize]
+                        [spec:drt:sem:speech.phon]
+                        [spec:drt:sem:speech.tts]
+                        [spec:drt:def:speech.phon.models]
+                        [spec:drt:req:speech.normalize.expansion]
+                        [spec:drt:def:speech.tts.args]
+                        [spec:drt:req:speech.tts.ssml]
+                        [spec:drt:req:speech.phon.models-errors]
+                        [spec:drt:req:speech.tts.args-errors]
+                    )
+                }
+                deps (modules.cg3)
+            }
+        )
+    }
+
+    {
+        id ffi
+        title "The C ABI"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:ffi.abi]
+                [spec:drt:req:ffi.errors]
+                [spec:drt:req:ffi.memory]
+                [spec:drt:sem:ffi.bundle]
+                [spec:drt:sem:ffi.pipeline]
+                [spec:drt:def:ffi.abi.handles]
+                [spec:drt:req:ffi.abi.strings]
+                [spec:drt:req:ffi.memory.drop]
+                [spec:drt:req:ffi.bundle.metadata]
+                [spec:drt:req:ffi.bundle.commands]
+                [spec:drt:req:ffi.pipeline.first-value]
+                [spec:drt:req:ffi.pipeline.cancel]
+            )
+        }
+        deps (bundle pipeline.run)
+    }
+
+    {
+        id bindings
+        title "Bindings over the C ABI"
+        kind @feat
+        children (
+            {
+                id bindings.java
+                title "Java and Kotlin bindings"
+                implements {
+                    java (
+                        [spec:drt:def:java]
+                        [spec:drt:def:java.bundle]
+                        [spec:drt:def:java.pipeline]
+                        [spec:drt:req:java.library]
+                        [spec:drt:req:java.errors]
+                        [spec:drt:req:java.memory]
+                        [spec:drt:req:java.close]
+                        [spec:drt:sem:java.concurrency]
+                        [spec:drt:req:java.bundle.null-arguments]
+                    )
+                }
+                deps (ffi)
+            }
+
+            {
+                id bindings.swift
+                title "Swift bindings"
+                implements {
+                    swift (
+                        [spec:drt:def:swift]
+                        [spec:drt:def:swift.bundle]
+                        [spec:drt:def:swift.pipeline]
+                        [spec:drt:req:swift.errors]
+                        [spec:drt:req:swift.memory]
+                        [spec:drt:req:swift.lifetime]
+                        [spec:drt:req:swift.c-module]
+                        [spec:drt:sem:swift.concurrency]
+                    )
+                }
+                deps (ffi)
+            }
+        )
+    }
+
+    {
+        id docs
+        title Documentation
+        kind @docs
+        children (
+            {
+                id docs.fieldbook
+                title "Make divvun-runtime documentable with Fieldbook"
+            }
+
+            {
+                id docs.grammar-config
+                title "The grammar configuration guide misstates suggest's encoding and ignore"
+                deps (fixes.suggest-ignore fixes.suggest-encoding)
+            }
+        )
+    }
+
+    {
+        id fixes
+        title "Bugs found while documenting the runtime"
+        kind @fix
+        children (
+            {
+                id fixes.cg3-to-json
+                title "cg3.to_json returns no cohorts for ordinary input"
+                implements {
+                    main ([spec:drt:req:cg3.to-json])
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id fixes.cg3-parse
+                title "Reading a malformed CG-3 line never advances"
+                implements {
+                    main ([spec:drt:req:cg3.parse-advances])
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id fixes.vislcg3-config
+                title "vislcg3 rejects a configuration without trace"
+                implements {
+                    main ([spec:drt:req:cg3.vislcg3-config])
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id fixes.multiple-inputs
+                title "A command with several inputs panics the pipeline"
+                implements {
+                    main ([spec:drt:req:pipeline.multiple-inputs])
+                    ts ([spec:drt:req:pipeline.merge])
+                }
+                deps (pipeline.run)
+            }
+
+            {
+                id fixes.assets-map
+                title "Reading a bundle's assets panics on a map of non-strings"
+                implements {
+                    main ([spec:drt:req:pipeline.assets-map])
+                }
+                deps (pipeline.definition)
+            }
+
+            {
+                id fixes.runtime-forward
+                title "runtime.forward panics instead of running the other bundle"
+                implements {
+                    main ([spec:drt:req:runtime.forward])
+                }
+                deps (modules.registry bundle)
+            }
+
+            {
+                id fixes.suggest-ignore
+                title "suggest's ignore matches its patterns against the error id"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-ignore])
+                }
+                deps (modules.divvun)
+            }
+
+            {
+                id fixes.suggest-encoding
+                title "suggest reports an encoding it did not use"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-encoding])
+                }
+                deps (modules.divvun)
+            }
+
+            {
+                id fixes.cgspell-config
+                title "Two cgspell options are ignored when set from TypeScript"
+                implements {
+                    main ([spec:drt:req:divvun.cgspell-config])
+                }
+                deps (modules.divvun)
+            }
+
+            {
+                id fixes.tts-config
+                title "tts requires a configuration it never reads"
+                implements {
+                    main ([spec:drt:req:speech.tts-config])
+                }
+                deps (modules.speech)
+            }
+
+            {
+                id fixes.spell-suggest
+                title "spell.suggest declares JSON but gives a string, and panics on a bad model"
+                implements {
+                    main ([spec:drt:req:spell.suggest-output])
+                }
+                deps (modules.spell)
+            }
+
+            {
+                id fixes.ffi-threads
+                title "Each thread that calls the C ABI builds its own Tokio runtime"
+                implements {
+                    main ([spec:drt:req:ffi.threads])
+                }
+                deps (ffi)
+            }
+
+            {
+                id fixes.output-entry
+                title "A pipeline whose output is its entry panics when started"
+                implements {
+                    main ([spec:drt:req:pipeline.output-entry])
+                }
+                deps (pipeline.run)
+            }
+
+            {
+                id fixes.bundle-paths
+                title "Empty, non-UTF-8 and directory paths panic while loading a bundle"
+                implements {
+                    main ([spec:drt:req:bundle.path-errors])
+                }
+                deps (bundle)
+            }
+
+            {
+                id fixes.cli-pipeline-json
+                title "run and list read and write pipeline.json in the wrong directory"
+                implements {
+                    main ([spec:drt:req:cli.pipeline-json])
+                }
+                deps (cli)
+            }
+
+            {
+                id fixes.cli-run-errors
+                title "A one-shot run hides a pipeline failure and exits 0"
+                implements {
+                    main ([spec:drt:req:cli.run-errors])
+                }
+                deps (cli)
+            }
+
+            {
+                id fixes.java-close
+                title "Java close, cancel and forward can deadlock"
+                implements {
+                    java ([spec:drt:req:java.close-cancels])
+                }
+                deps (bindings.java)
+            }
+
+            {
+                id fixes.wasm-outputs-done
+                title "Outputs.next() rejects after the values end"
+                implements {
+                    ts ([spec:drt:req:wasm.package.outputs-done])
+                }
+                deps (wasm)
+            }
+
+            {
+                id fixes.suggest-span
+                title "Unchanged cohorts drop out of multi-cohort suggestions"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-span-cohorts])
+                }
+                deps (modules.divvun)
+            }
+
+            {
+                id fixes.fluent-fallback
+                title "suggest's last-resort message locale is arbitrary"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-fallback-order])
+                }
+                deps (modules.divvun)
+            }
+
+            {
+                id fixes.tts-pace
+                title "An SSML rate replaces the pace instead of multiplying it"
+                implements {
+                    main ([spec:drt:req:speech.tts-pace])
+                }
+                deps (modules.speech)
+            }
+
+            {
+                id fixes.cg3-reading-depth
+                title "A tab later in a reading's line corrupts its depth and base form"
+                implements {
+                    main ([spec:drt:req:cg3.reading-depth])
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id fixes.phon-tag
+                title "A bare \"phon tag panics sentences and phon"
+                implements {
+                    main ([spec:drt:req:cg3.phon-tag])
+                }
+                deps (modules.cg3 modules.speech)
+            }
+
+            {
+                id fixes.sentences-mode
+                title "sentences declares mode required though it defaults it"
+                implements {
+                    main ([spec:drt:req:cg3.sentences-mode-optional])
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id fixes.blocking-errors
+                title "A panic in blocking work takes down its stage"
+                implements {
+                    main ([spec:drt:req:module.blocking-errors])
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id fixes.asset-error-location
+                title "An asset's error points at a JSON path inside the asset"
+                implements {
+                    main ([spec:drt:req:module.error.asset-location])
+                }
+                deps (modules.registry)
+            }
+        )
+    }
+
+    {
+        id wasm
+        title "@divvun/runtime, the runtime as WebAssembly"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:wasm]
+                [spec:drt:req:wasm.host]
+                [spec:drt:req:wasm.sleep]
+                [spec:drt:req:wasm.runtime-thread]
+                [spec:drt:def:wasm.errors]
+                [spec:drt:sem:wasm.output]
+                [spec:drt:req:wasm.sink]
+                [spec:drt:sem:wasm.test-hooks]
+            )
+            ts (
+                [spec:drt:def:wasm.package]
+                [spec:drt:req:wasm.package.init]
+                [spec:drt:def:wasm.package.errors]
+                [spec:drt:req:wasm.package.poison]
+                [spec:drt:req:wasm.package.free]
+                [spec:drt:sem:wasm.package.forward]
+                [spec:drt:req:wasm.package.logging]
+                [spec:drt:def:wasm.package.glue]
+            )
+        }
+        deps (bundle pipeline.run)
+    }
+
+    {
+        id ts-api
+        title "The TypeScript API pipelines are written in"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:ts-api]
+                [spec:drt:req:ts-api.generate]
+                [spec:drt:def:ts-api.command-fn]
+                [spec:drt:req:ts-api.jsdoc]
+                [spec:drt:req:ts-api.package]
+            )
+            ts (
+                [spec:drt:def:ts-api.core]
+                [spec:drt:req:ts-api.core.registry]
+                [spec:drt:def:ts-api.core.ref]
+                [spec:drt:sem:ts-api.core.to-json]
+            )
+        }
+        deps (modules.registry)
+    }
+
+    {
+        id cli
+        title "The divvun-runtime CLI"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:cli]
+                [spec:drt:def:cli.ast]
+                [spec:drt:req:cli.run]
+                [spec:drt:req:cli.run.config]
+                [spec:drt:req:cli.run.break-after]
+                [spec:drt:req:cli.sync]
+                [spec:drt:req:cli.bundle]
+                [spec:drt:sem:cli.list]
+                [spec:drt:sem:cli.external]
+                [spec:drt:req:cli.no-command]
+                [spec:drt:sem:cli.repl]
+                [spec:drt:req:cli.repl.output]
+                [spec:drt:sem:cli.repl.commands]
+                [spec:drt:req:cli.repl.set]
+                [spec:drt:req:cli.repl.step]
+                [spec:drt:req:cli.repl.breakpoint]
+                [spec:drt:req:cli.repl.save]
+                [spec:drt:sem:cli.highlight]
+            )
+        }
+        deps (bundle ts-api)
+    }
+)

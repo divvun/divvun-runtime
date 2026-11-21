@@ -18,6 +18,8 @@ pub struct FluentLoader {
 }
 
 impl FluentLoader {
+    // [spec:drt:req:divvun.suggest.message-files-errors]
+    // [spec:drt:def:divvun.suggest.message-files]
     pub async fn new(
         context: Arc<Context>,
         pattern: &str,
@@ -93,6 +95,7 @@ impl FluentLoader {
         })
     }
 
+    // [spec:drt:req:divvun.suggest.locale-fallback]
     /// Look up a localized message, falling back across locales at the *message*
     /// level rather than the bundle level: each candidate locale in `locales`
     /// (priority order), then the default locale, then any loaded bundle. Returns
@@ -160,6 +163,7 @@ impl FluentLoader {
             .ok_or_else(|| Error::msg(format!("Message {} not found", message_id)))
     }
 
+    // [spec:drt:req:divvun.suggest.preferences]
     /// Codes of every locale a message file was loaded for, sorted.
     pub fn locales(&self) -> Vec<String> {
         let mut locales: Vec<String> = self.bundles.keys().cloned().collect();
@@ -179,6 +183,7 @@ impl FluentLoader {
     }
 }
 
+// [spec:drt:def:divvun.suggest.message-files]
 fn extract_language_code(filename: &str) -> Option<String> {
     // Everything after the first dash, so "errors-en.ftl" -> "en" and a
     // regional file keeps its whole tag: "errors-en-US.ftl" -> "en-US".
@@ -255,6 +260,7 @@ fn placeable_span(source: &str, pos: usize) -> Range<usize> {
     start..end
 }
 
+// [spec:drt:req:divvun.suggest.message-files-errors]
 /// Render every parse error in a file as one block, rustc-style: location,
 /// the offending line, and a caret under the span that is wrong.
 fn render_parse_errors(
@@ -327,6 +333,7 @@ fn line_col(source: &str, byte_offset: usize) -> (usize, usize) {
 mod tests {
     use super::*;
 
+    // [spec:drt:def:divvun.suggest.message-files/test]
     #[test]
     fn test_extract_language_code() {
         assert_eq!(
@@ -349,6 +356,7 @@ mod tests {
         assert_eq!(extract_language_code("errors-.ftl"), None);
     }
 
+    // [spec:drt:req:divvun.suggest.preferences/test]
     /// Parse `src`, expect it to fail, and render the report the loader logs.
     #[test]
     fn locales_lists_loaded_bundles_sorted() {
@@ -381,6 +389,7 @@ mod tests {
         render_parse_errors("errors-se.ftl", &resource, &errors)
     }
 
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
     #[test]
     fn points_at_an_invalid_placeable() {
         // The parser blames the indentation of the line above; the mistake is
@@ -401,6 +410,7 @@ mod tests {
         assert!(report.contains("mistyped `$`"), "{report}");
     }
 
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
     #[test]
     fn points_at_an_attribute_missing_its_equals() {
         let report = report("msg = Title\n    .example-1 Dohkko sáhttále buot\n");
@@ -416,6 +426,7 @@ mod tests {
         );
     }
 
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
     #[test]
     fn points_at_tab_indentation() {
         let report = report("msg = Title\n\t.example-3 = Loga eanet\n");
@@ -427,6 +438,7 @@ mod tests {
         assert!(report.contains("only accepts spaces"), "{report}");
     }
 
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
     #[test]
     fn falls_back_to_the_parser_message() {
         // Nothing recognisable: keep the parser's own wording rather than

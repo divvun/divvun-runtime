@@ -36,6 +36,7 @@ use crate::{
 use super::utils;
 
 // Themed helper for rustyline that applies background/foreground colors
+// [spec:drt:sem:cli.repl]
 struct ThemedHelper {
     background: String,
     foreground: String,
@@ -95,6 +96,7 @@ impl Highlighter for ThemedHelper {
 
 impl Helper for ThemedHelper {}
 
+// [spec:drt:req:cli.run]
 fn format_input_highlighted(
     input: &PipelineValue,
     command: Option<&Command>,
@@ -130,6 +132,7 @@ fn format_input_highlighted(
     }
 }
 
+// [spec:drt:req:cli.run]
 fn print_input_highlighted(
     shell: &mut Shell,
     input: &PipelineValue,
@@ -202,12 +205,21 @@ struct TapEvent {
     event: PipelineEvent,
 }
 
+// [spec:drt:req:cli.repl.save]
 #[derive(Clone)]
 struct PipelineRun {
     input: String,
     events: Vec<TapEvent>,
 }
 
+// [spec:drt:sem:cli.repl]
+// [spec:drt:req:cli.repl.output]
+// [spec:drt:sem:cli.repl.commands]
+// [spec:drt:req:cli.repl.set]
+// [spec:drt:req:cli.repl.step]
+// [spec:drt:req:cli.repl.breakpoint]
+// [spec:drt:req:cli.repl.save]
+// [spec:drt:req:cli.run]
 async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
     let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
     std::fs::create_dir_all(dirs.data_dir()).into_diagnostic()?;
@@ -626,6 +638,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
     Ok(())
 }
 
+// [spec:drt:req:cli.run.config]
 fn parse_config(config: &[String]) -> miette::Result<serde_json::Value> {
     tracing::debug!("Parsing config: {:?}", config);
     let map = config
@@ -647,6 +660,7 @@ fn parse_config(config: &[String]) -> miette::Result<serde_json::Value> {
     Ok(serde_json::Value::Object(map))
 }
 
+// [spec:drt:req:cli.repl.save]
 fn strip_ansi_codes(s: &str) -> String {
     // Simple ANSI escape sequence removal
     use regex::Regex;
@@ -654,6 +668,7 @@ fn strip_ansi_codes(s: &str) -> String {
     re.replace_all(s, "").to_string()
 }
 
+// [spec:drt:req:cli.repl.save]
 fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> miette::Result<()> {
     use std::fmt::Write;
 
@@ -703,6 +718,9 @@ fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> 
     Ok(())
 }
 
+// [spec:drt:req:cli.run]
+// [spec:drt:req:cli.run.config]
+// [spec:drt:req:cli.run.break-after]
 pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     let path = args
         .path

@@ -1,0 +1,65 @@
+platforms (
+    {
+        platform "rust"
+        files (src/**/*.rs cli/src/**/*.rs crates/**/*.rs macros/**/*.rs tests/**/*.rs examples/**/*.rs build.rs)
+        checks {
+            format {
+                cmd "cargo fmt --all -- --check"
+                fix "cargo fmt --all"
+            }
+            // The crate is not clippy-clean, so lints only warn, but for two
+            // that deny by default and fire today: never_loop on two loops
+            // used as blocks, and not_unsafe_ptr_arg_deref on the extern "C"
+            // functions cffi's #[marshal] generates.
+            lint {
+                cmd "cargo clippy -p divvun-runtime -p divvun-runtime-cli --all-targets -- -A clippy::never_loop -A clippy::not_unsafe_ptr_arg_deref"
+            }
+            test {
+                cmd "cargo test -p divvun-runtime"
+            }
+        }
+    }
+
+    {
+        platform "typescript"
+        files (src/init.ts js/runtime/*.ts js/test/*.ts build/*.ts)
+        checks {
+            lint {
+                cmd "cd js && deno check && cd ../build && deno check"
+            }
+            test {
+                cmd "cd js && deno test runtime/"
+            }
+        }
+    }
+
+    {
+        platform "java"
+        files (bindings/java/src/**/*.java bindings/java/*.kts bindings/java/gradle/libs.versions.toml)
+        checks {
+            test {
+                cmd "bindings/java/gradlew -p bindings/java build -q"
+            }
+        }
+    }
+
+    {
+        platform "swift"
+        files (bindings/swift/Package.swift bindings/swift/Sources/**/*.swift bindings/swift/Tests/**/*.swift)
+        // The tests link libdivvun_runtime by absolute path, which a check
+        // cannot name; bindings/swift/README.md says how to run them.
+        checks {
+            build {
+                cmd "swift build --package-path bindings/swift"
+            }
+        }
+    }
+)
+
+commit {
+    type-prefix "required"
+}
+
+adoption {
+    scope "maintenance"
+}
