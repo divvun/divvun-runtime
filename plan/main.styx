@@ -478,6 +478,14 @@ children (
                     main ([spec:drt:req:pipeline.output-entry])
                 }
                 deps (pipeline.run)
+                log (
+                    {
+                        at 2026-11-21T11:44:04.264326Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

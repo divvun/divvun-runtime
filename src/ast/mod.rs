@@ -781,10 +781,12 @@ impl Pipe {
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
     // [spec:drt:req:pipeline.multiple-inputs]
+    // [spec:drt:req:pipeline.output-entry]
     /// Starts the pipeline: spawns a Tokio task per command, joined by
     /// broadcast channels from the entry to the output command, and gives the
     /// handle that feeds them. The commands are shared with every other
-    /// handle started from this `Pipe`.
+    /// handle started from this `Pipe`. A pipeline whose output is its entry
+    /// starts no command, and gives each input back unchanged.
     ///
     /// `config` is a JSON object whose keys are command ids, each giving
     /// that command's configuration; a command it leaves out gets `null`.
@@ -903,7 +905,10 @@ impl Pipe {
 
         tracing::debug!("create_stream: DAG complete after {iteration} iterations");
 
-        let main_output_rx = outputs.remove(output_ref).unwrap();
+        // Only the entry is in `cache` without a channel in `outputs`.
+        let main_output_rx = outputs
+            .remove(output_ref)
+            .unwrap_or_else(|| main_input_tx.subscribe());
 
         Ok(PipelineHandle {
             handles: handles.into_values().collect(),
