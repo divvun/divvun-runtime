@@ -8,7 +8,8 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 
 /**
  * What a pipeline takes: a string, bytes, or any other value as JSON. Which
- * one a pipeline wants is its entry's `value_type`.
+ * one a pipeline wants is its entry's `value_type`; an input of another type
+ * fails with `run-failed`.
  */
 export type PipelineInput = string | Uint8Array | JsonValue;
 

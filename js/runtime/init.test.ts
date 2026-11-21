@@ -1,7 +1,22 @@
 // Unit tests for the pipeline-authoring API that `divvun-runtime sync`
 // writes as `.divvun-rt/mod.ts`.
 
-import { _current, Command, merge, StringEntry } from "../../src/init.ts";
+import * as api from "../../src/init.ts";
+import { _current, Command, merge, StringEntry, type ValueType } from "../../src/init.ts";
+
+// [spec:drt:req:pipeline.entry-type/test]
+Deno.test("an entry takes a string, bytes or JSON, and no path", () => {
+  const types: ValueType[] = ["string", "bytes", "json"];
+  // @ts-expect-error `path` is not a value type.
+  const path: ValueType = "path";
+  void [types, path];
+  if ("PathEntry" in api) {
+    throw new Error("the API exports PathEntry");
+  }
+  if (new StringEntry().value_type !== "string") {
+    throw new Error("a StringEntry takes something other than a string");
+  }
+});
 
 // [spec:drt:req:pipeline.merge/test]
 Deno.test("merge throws while the pipeline function runs, making no command", () => {

@@ -912,6 +912,14 @@ children (
                             main ([spec:drt:req:pipeline.entry-type])
                         }
                         deps (pipeline.run ts-api)
+                        log (
+                            {
+                                at 2026-11-21T17:10:21.437897Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

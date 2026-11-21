@@ -40,16 +40,56 @@ impl Ref {
     }
 }
 
-// [spec:drt:def:pipeline.definition]
+// [spec:drt:def:pipeline.definition+1]
 /// What a pipeline takes as its input.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
-    /// What the entry takes: `string` for text, or `path` for the path of a
-    /// file.
-    pub value_type: String,
+    /// What the pipeline takes: [`PipelineHandle::forward`] fails an input
+    /// of any other type.
+    pub value_type: ValueType,
 }
 
-// [spec:drt:def:pipeline.definition]
+// [spec:drt:def:pipeline.definition+1]
+// [spec:drt:req:pipeline.entry-type]
+/// The type of value a pipeline's entry takes, named in `pipeline.json` as
+/// `string`, `bytes` or `json`. A `pipeline.json` that names another type
+/// fails to load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ValueType {
+    /// Text, a [`PipelineValue::String`].
+    String,
+    /// Raw bytes, a [`PipelineValue::Bytes`].
+    Bytes,
+    /// A JSON value, a [`PipelineValue::Json`].
+    Json,
+}
+
+impl ValueType {
+    // [spec:drt:req:pipeline.entry-type]
+    /// The type's name in `pipeline.json`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ValueType::String => "string",
+            ValueType::Bytes => "bytes",
+            ValueType::Json => "json",
+        }
+    }
+
+    // [spec:drt:req:pipeline.entry-type]
+    /// The name of `value`'s type, as an entry names it: `audio` for
+    /// [`PipelineValue::Audio`], which no entry takes.
+    fn name_of(value: &PipelineValue) -> &'static str {
+        match value {
+            PipelineValue::String(_) => "string",
+            PipelineValue::Bytes(_) => "bytes",
+            PipelineValue::Json(_) => "json",
+            PipelineValue::Audio(_) => "audio",
+        }
+    }
+}
+
+// [spec:drt:def:pipeline.definition+1]
 /// One pipeline of a bundle: its entry, its commands, and the command whose
 /// output is the pipeline's.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -560,6 +600,8 @@ const CHANNEL_CAPACITY: usize = 256;
 /// Dropping it stops the tasks.
 pub struct PipelineHandle {
     handles: Vec<JoinHandle<Result<(), crate::modules::Error>>>,
+    /// What the pipeline's entry takes.
+    entry: ValueType,
     input: PipelineValueTx,
     output: PipelineValueRx,
     next_input: AtomicU64,
@@ -612,15 +654,26 @@ impl Drop for InFlight {
 }
 
 impl PipelineHandle {
-    // [spec:drt:req:pipeline.handle.forward]
+    // [spec:drt:req:pipeline.handle.forward+1]
     // [spec:drt:req:pipeline.handle.in-flight]
+    // [spec:drt:req:pipeline.entry-type]
     /// Runs `input` through the pipeline, and streams the values it gives.
     /// Inputs may overlap: each stream has its own input's values, and the
     /// stages take the inputs in the order they were given. Dropping the
     /// stream before it ends cancels its input. With
     /// [`MAX_INPUTS_IN_FLIGHT`] inputs in flight, this waits for one of them
-    /// to end first.
+    /// to end first. An input that is not of the [`ValueType`] the
+    /// pipeline's entry takes is not run: its stream gives an error naming
+    /// both types, and ends.
     pub async fn forward(&self, input: PipelineValue) -> PipelineStream {
+        let given = ValueType::name_of(&input);
+        if given != self.entry.as_str() {
+            let error = crate::modules::Error::msg(format!(
+                "the pipeline takes {}, but was given {given}",
+                self.entry.as_str()
+            ));
+            return Box::pin(futures_util::stream::once(async move { Err(error) }));
+        }
         let slot = Arc::clone(&self.slots)
             .acquire_owned()
             .await
@@ -797,12 +850,13 @@ impl Pipe {
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
     // [spec:drt:req:pipeline.multiple-inputs]
-    // [spec:drt:req:pipeline.output-entry]
+    // [spec:drt:req:pipeline.output-entry+1]
     /// Starts the pipeline: spawns a Tokio task per command, joined by
     /// broadcast channels from the entry to the output command, and gives the
     /// handle that feeds them. The commands are shared with every other
     /// handle started from this `Pipe`. A pipeline whose output is its entry
-    /// starts no command, and gives each input back unchanged.
+    /// starts no command, and gives each input of its entry's type back
+    /// unchanged.
     ///
     /// `config` is a JSON object whose keys are command ids, each giving
     /// that command's configuration; a command it leaves out gets `null`.
@@ -928,6 +982,7 @@ impl Pipe {
 
         Ok(PipelineHandle {
             handles: handles.into_values().collect(),
+            entry: self.defn.entry.value_type,
             input: main_input_tx,
             output: main_output_rx,
             next_input: AtomicU64::new(1),

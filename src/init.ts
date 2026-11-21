@@ -7,11 +7,15 @@
  * @module
  */
 
-// [spec:drt:def:ts-api.core]
-/** What a pipeline's entry takes: text, or the path of a file. */
-export type ValueType = "string" | "path";
+// [spec:drt:def:ts-api.core+1]
+// [spec:drt:req:pipeline.entry-type]
+/**
+ * What a pipeline's entry takes: text, raw bytes, or a JSON value. The
+ * runtime fails an input of another type.
+ */
+export type ValueType = "string" | "bytes" | "json";
 
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 // [spec:drt:req:ts-api.core.registry]
 /**
  * Every command made while a pipeline function runs, by id. The CLI clears
@@ -22,7 +26,7 @@ export type ValueType = "string" | "path";
  */
 export const _current = new Map<string, Command>();
 
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 /**
  * The input of a pipeline: what the caller forwards to it. A pipeline
  * function receives one, and passes it as the input of its first commands.
@@ -41,7 +45,7 @@ export abstract class Entry {
   }
 }
 
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 /** An entry that takes text. Most pipelines take one. */
 export class StringEntry extends Entry {
   constructor() {
@@ -49,15 +53,7 @@ export class StringEntry extends Entry {
   }
 }
 
-// [spec:drt:def:ts-api.core]
-/** An entry that takes the path of a file rather than text. */
-export class PathEntry extends Entry {
-  constructor() {
-    super("path");
-  }
-}
-
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 /**
  * An argument of a command, as a module's command function writes it: the
  * value, and the type the runtime reads it as.
@@ -81,11 +77,11 @@ export class Arg {
   }
 }
 
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 /** One input of a command: another command's output, the entry, or a reference to either. */
 export type InputSingle = Command | Entry | Ref;
 
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 /**
  * What a command takes as its input: one {@link InputSingle}, or several.
  * The runtime does not run a command with several inputs yet, and
@@ -93,7 +89,7 @@ export type InputSingle = Command | Entry | Ref;
  */
 export type PipelineValue = InputSingle | InputSingle[];
 
-// [spec:drt:def:ts-api.core]
+// [spec:drt:def:ts-api.core+1]
 // [spec:drt:req:ts-api.core.registry]
 /**
  * One step of a pipeline: a command of a runtime module, run on its input.

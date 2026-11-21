@@ -12,8 +12,12 @@ use serde_json::json;
 /// A bundle whose one pipeline trickles `count` values out of each input,
 /// `delay_ms` apart.
 async fn trickle(count: u32, delay_ms: u64) -> (Bundle, PipelineHandle) {
+    trickle_taking("string", count, delay_ms).await
+}
+
+async fn trickle_taking(value_type: &str, count: u32, delay_ms: u64) -> (Bundle, PipelineHandle) {
     let pipeline = json!({
-        "entry": { "value_type": "string" },
+        "entry": { "value_type": value_type },
         "output": { "ref": "trickle" },
         "commands": {
             "trickle": {
@@ -66,7 +70,7 @@ async fn collect(handle: &PipelineHandle, input: &str) -> Vec<String> {
     out
 }
 
-// [spec:drt:req:pipeline.handle.forward/test]
+// [spec:drt:req:pipeline.handle.forward+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn inputs_that_overlap_each_get_their_own_values() {
     let (_bundle, handle) = trickle(5, 5).await;
@@ -133,7 +137,7 @@ async fn cancel_ends_the_inputs_in_flight_and_the_pipeline_runs_on() {
 // [spec:drt:sem:pipeline.handle.failure/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_input_that_fails_leaves_the_pipeline_running() {
-    let (_bundle, handle) = trickle(3, 1).await;
+    let (_bundle, handle) = trickle_taking("json", 3, 1).await;
     let mut stream = handle
         .forward(PipelineValue::Json(json!({ "not": "a string" })))
         .await;
@@ -143,11 +147,21 @@ async fn an_input_that_fails_leaves_the_pipeline_running() {
         stream.next().await.is_none(),
         "the failed input's stream ends"
     );
-    assert_eq!(collect(&handle, "fine").await, values("fine", 3));
+    let mut stream = handle
+        .forward(PipelineValue::Json(json!({ "still": "running" })))
+        .await;
+    let error = match stream.next().await.expect("an item") {
+        Ok(value) => panic!("trickle took JSON and gave {value}"),
+        Err(error) => error.to_string(),
+    };
+    assert!(
+        error.contains("Could not convert input to string"),
+        "the next input reaches the command, not a stopped pipeline: {error}"
+    );
 }
 
 // [spec:drt:req:pipeline.handle.in-flight/test]
-// [spec:drt:req:pipeline.handle.forward/test]
+// [spec:drt:req:pipeline.handle.forward+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn many_overlapping_inputs_each_get_their_values() {
     let (_bundle, handle) = trickle(1, 0).await;

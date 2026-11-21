@@ -46,7 +46,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - `Bundle::create` starts the pipeline, a `PipelineHandle`, with each
   command's configuration by the command's name.
 - `PipelineHandle::forward` takes `&self` and returns a stream of the
-  values the pipeline gives for that input. Inputs may overlap, each
+  values the pipeline gives for that input. An input that is not of the
+  type the pipeline's entry takes (`string`, `bytes` or `json`) fails, the
+  stream giving one error. Inputs may overlap, each
   stream gets its own input's values, and dropping a stream before it
   ends cancels its input. `PipelineHandle::cancel` cancels every input in
   flight.

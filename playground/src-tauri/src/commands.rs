@@ -132,7 +132,7 @@ fn create_bundle_info(
         is_dev_path,
         commands,
         entry: EntryInfo {
-            value_type: defn.entry.value_type.clone(),
+            value_type: defn.entry.value_type.as_str().to_string(),
         },
         output: RefInfo {
             r#ref: defn.output.r#ref.clone(),

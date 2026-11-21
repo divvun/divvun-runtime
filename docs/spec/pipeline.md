@@ -6,13 +6,14 @@ and that inputs are forwarded through.
 
 ## The pipeline definition
 
-> [spec:drt:def:pipeline.definition]
+> [spec:drt:def:pipeline.definition+1]
 > A pipeline definition (`ast::PipelineDefinition`) is the JSON object of one
 > pipeline, with the keys `entry`, `output`, `commands` and, optionally, `dev`.
-> `entry` is `{ "value_type": … }`, where the value type is `string` for text or
-> `path` for the path of a file; nothing in the runtime acts on it, and an input
-> is forwarded as it is given. `output` is a ref naming the command whose output
-> is the pipeline's. `commands` is an object of commands by id, kept in the
+> `entry` is `{ "value_type": … }`, where the value type (`ast::ValueType`) is
+> `string` for text, `bytes` for raw bytes or `json` for a JSON value: what the
+> pipeline takes. A definition whose value type is none of them does not
+> parse. `output` is a ref naming the command whose output is the
+> pipeline's. `commands` is an object of commands by id, kept in the
 > order the JSON gives them; the ids are also the keys of the configuration a
 > pipeline is started with. `dev` is a boolean, `false` when absent. Keys the
 > definition does not name, such as the `type` marks the TypeScript API writes
@@ -115,10 +116,12 @@ and that inputs are forwarded through.
 > error naming the commands left unwired (`Pipeline stuck: …`), as for an input
 > that refers to an id the pipeline has no command for, or a cycle.
 
-> [spec:drt:req:pipeline.handle.forward]
+> [spec:drt:req:pipeline.handle.forward+1]
 > `PipelineHandle::forward(input)` MUST give a stream of the values the output
 > command gives for `input`, and for no other input, however many inputs
-> overlap. It takes the next input id, subscribes to the output before it sends
+> overlap. An input that is not of the type the entry takes is not run: the
+> stream yields an error naming both types and ends. Otherwise it takes the
+> next input id, subscribes to the output before it sends
 > anything so that no value of the input is missed, and sends the input's
 > `Value` and then its `Finish` into the entry. The stream yields each `Value`
 > of its input, and ends at its input's `Finish` or `Cancel`, or at a `Close`;
@@ -203,9 +206,10 @@ and that inputs are forwarded through.
 > do for an array with a non-string in it, and `PipelineDefinition::assets` and
 > `PipelineBundle::assets` MUST list no path for such an argument.
 
-> [spec:drt:req:pipeline.output-entry]
+> [spec:drt:req:pipeline.output-entry+1]
 > A pipeline whose `output` is its entry (`#/entry`) MUST give back each input
-> it is forwarded, unchanged, as that input's one value. Starting it MUST NOT
+> it is forwarded that is of the type its entry takes, unchanged, as that
+> input's one value. Starting it MUST NOT
 > panic: today `Pipe::create_stream` takes the output's channel from the
 > channels its commands made, and the entry is none of them.
 

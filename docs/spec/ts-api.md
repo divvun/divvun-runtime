@@ -59,10 +59,10 @@ every generated module file imports as `mod.ts`.
 
 ## The core
 
-> [spec:drt:def:ts-api.core]
+> [spec:drt:def:ts-api.core+1]
 > `mod.ts` exports what pipelines are built from. An `Entry` is a pipeline's
-> input, `{ type: "entry", value_type }`, where the `ValueType` is `string` for
-> a `StringEntry` and `path` for a `PathEntry`, which takes the path of a file.
+> input, `{ type: "entry", value_type }`, where the `ValueType` is `string`,
+> `bytes` or `json`, and a `StringEntry` is an entry of `string`.
 > An `InputSingle` is a `Command`, an `Entry` or a `Ref`, and a `PipelineValue`
 > is one of them or an array of them. An `Arg` is a command's argument,
 > `{ type, value }`, where `type` is the type the runtime reads the value as. A

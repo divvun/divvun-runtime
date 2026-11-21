@@ -4,7 +4,7 @@ use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
 use futures_util::StreamExt;
 use serde_json::json;
 
-// [spec:drt:req:pipeline.output-entry/test]
+// [spec:drt:req:pipeline.output-entry+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_entry_output_gives_each_input_back() {
     let pipeline = json!({
@@ -34,8 +34,7 @@ async fn an_entry_output_gives_each_input_back() {
         let stream = handle.forward(input).await;
         stream
             .map(|value| match value.expect("the input runs") {
-                PipelineValue::String(s) => json!(s),
-                PipelineValue::Json(j) => j,
+                PipelineValue::String(s) => s,
                 other => panic!("the input comes back as it went in, not {other}"),
             })
             .collect::<Vec<_>>()
@@ -44,9 +43,9 @@ async fn an_entry_output_gives_each_input_back() {
     let (a, b, c) = tokio::join!(
         collect(PipelineValue::String("viessu".into())),
         collect(PipelineValue::String("Dat".into())),
-        collect(PipelineValue::Json(json!({ "n": 1 }))),
+        collect(PipelineValue::String(String::new())),
     );
-    assert_eq!(a, [json!("viessu")]);
-    assert_eq!(b, [json!("Dat")]);
-    assert_eq!(c, [json!({ "n": 1 })]);
+    assert_eq!(a, ["viessu"]);
+    assert_eq!(b, ["Dat"]);
+    assert_eq!(c, [""]);
 }
