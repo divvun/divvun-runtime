@@ -156,12 +156,14 @@ configuration, and the errors commands fail with.
 > `at <file>:<path>` when the path is too, and an error with neither has no
 > help.
 
-> [spec:drt:req:module.error.location]
+> [spec:drt:req:module.error.location+1]
 > An error building a command MUST be located at the command's entry in the
-> pipeline's definition: loading a pipeline passes each error `init` gives
+> pipeline's definition, unless it lies in another file, such as one of the
+> command's assets: loading a pipeline passes each error `init` gives
 > through `in_command` with the command's id, which sets the file to
-> `pipeline.json` when it has none and puts `/commands/<id>` in front of the
-> path. A command MUST locate an error about one of its arguments at
+> `pipeline.json` when it has none and, for an error at `pipeline.json`, puts
+> `/commands/<id>` in front of the path. An error at another file it leaves
+> as it is. A command MUST locate an error about one of its arguments at
 > `pipeline.json` and `/args/<name>`, so that it reads
 > `pipeline.json:/commands/<id>/args/<name>`.
 

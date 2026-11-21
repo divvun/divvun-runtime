@@ -516,14 +516,19 @@ impl Error {
     }
 
     // [spec:drt:req:module.error.location]
+    // [spec:drt:req:module.error.asset-location]
     /// Anchor an error raised while building a command at that command's entry
     /// in the pipeline definition, so the reader is told *which* step of the
-    /// pipeline failed and not just that something did.
+    /// pipeline failed and not just that something did. An error located in
+    /// another file, such as one of the command's assets, is left where it
+    /// is: a JSON path names a place in `pipeline.json`, not in the asset.
     pub fn in_command(mut self, key: &str) -> Self {
         if self.location.file.is_empty() {
             self.location.file = "pipeline.json".to_string();
         }
-        self.location.path = format!("/commands/{key}{}", self.location.path);
+        if self.location.file == "pipeline.json" {
+            self.location.path = format!("/commands/{key}{}", self.location.path);
+        }
         self
     }
 

@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T10:59:53.309085Z
+last_sync_at 2026-11-21T11:05:36.665992Z
 
 rule_versions (
     {id bundle, version 0}
@@ -130,7 +130,7 @@ rule_versions (
     {id module.command, version 0}
     {id module.error, version 0}
     {id module.error.asset-location, version 0}
-    {id module.error.location, version 0}
+    {id module.error.location, version 1}
     {id module.features, version 0}
     {id module.forward, version 0}
     {id module.init, version 0}
@@ -271,6 +271,46 @@ assertions (
 )
 
 impl_evidence (
+    {id bindings.java, covered_rules (
+        java
+        java.bundle
+        java.bundle.null-arguments
+        java.close
+        java.concurrency
+        java.errors
+        java.library
+        java.memory
+        java.pipeline
+    ), covered_claims (
+        {impl_name java, rule java}
+        {impl_name java, rule java.bundle}
+        {impl_name java, rule java.bundle.null-arguments}
+        {impl_name java, rule java.close}
+        {impl_name java, rule java.concurrency}
+        {impl_name java, rule java.errors}
+        {impl_name java, rule java.library}
+        {impl_name java, rule java.memory}
+        {impl_name java, rule java.pipeline}
+    )}
+    {id bindings.swift, covered_rules (
+        swift
+        swift.bundle
+        swift.c-module
+        swift.concurrency
+        swift.errors
+        swift.lifetime
+        swift.memory
+        swift.pipeline
+    ), covered_claims (
+        {impl_name swift, rule swift}
+        {impl_name swift, rule swift.bundle}
+        {impl_name swift, rule swift.c-module}
+        {impl_name swift, rule swift.concurrency}
+        {impl_name swift, rule swift.errors}
+        {impl_name swift, rule swift.lifetime}
+        {impl_name swift, rule swift.memory}
+        {impl_name swift, rule swift.pipeline}
+    )}
     {id bundle, covered_rules (
         bundle
         bundle.archive
@@ -338,6 +378,33 @@ impl_evidence (
         {impl_name main, rule cli.run.break-after}
         {impl_name main, rule cli.run.config}
         {impl_name main, rule cli.sync}
+    )}
+    {id ffi, covered_rules (
+        ffi.abi
+        ffi.abi.handles
+        ffi.abi.strings
+        ffi.bundle
+        ffi.bundle.commands
+        ffi.bundle.metadata
+        ffi.errors
+        ffi.memory
+        ffi.memory.drop
+        ffi.pipeline
+        ffi.pipeline.cancel
+        ffi.pipeline.first-value
+    ), covered_claims (
+        {impl_name main, rule ffi.abi}
+        {impl_name main, rule ffi.abi.handles}
+        {impl_name main, rule ffi.abi.strings}
+        {impl_name main, rule ffi.bundle}
+        {impl_name main, rule ffi.bundle.commands}
+        {impl_name main, rule ffi.bundle.metadata}
+        {impl_name main, rule ffi.errors}
+        {impl_name main, rule ffi.memory}
+        {impl_name main, rule ffi.memory.drop}
+        {impl_name main, rule ffi.pipeline}
+        {impl_name main, rule ffi.pipeline.cancel}
+        {impl_name main, rule ffi.pipeline.first-value}
     )}
     {id modules.cg3, covered_rules (
         cg3.mwesplit
@@ -543,6 +610,54 @@ impl_evidence (
         {impl_name main, rule pipeline.definition.legacy}
         {impl_name main, rule pipeline.definition.lookup}
     )}
+    {id pipeline.run, covered_rules (
+        pipeline.config
+        pipeline.config.tap
+        pipeline.handle
+        pipeline.handle.cancel
+        pipeline.handle.drop
+        pipeline.handle.drop-stream
+        pipeline.handle.envelope
+        pipeline.handle.failure
+        pipeline.handle.forward
+        pipeline.handle.in-flight
+        pipeline.handle.stage
+        pipeline.handle.wiring
+    ), covered_claims (
+        {impl_name main, rule pipeline.config}
+        {impl_name main, rule pipeline.config.tap}
+        {impl_name main, rule pipeline.handle}
+        {impl_name main, rule pipeline.handle.cancel}
+        {impl_name main, rule pipeline.handle.drop}
+        {impl_name main, rule pipeline.handle.drop-stream}
+        {impl_name main, rule pipeline.handle.envelope}
+        {impl_name main, rule pipeline.handle.failure}
+        {impl_name main, rule pipeline.handle.forward}
+        {impl_name main, rule pipeline.handle.in-flight}
+        {impl_name main, rule pipeline.handle.stage}
+        {impl_name main, rule pipeline.handle.wiring}
+    )}
+    {id ts-api, covered_rules (
+        ts-api
+        ts-api.command-fn
+        ts-api.core
+        ts-api.core.ref
+        ts-api.core.registry
+        ts-api.core.to-json
+        ts-api.generate
+        ts-api.jsdoc
+        ts-api.package
+    ), covered_claims (
+        {impl_name main, rule ts-api}
+        {impl_name main, rule ts-api.command-fn}
+        {impl_name main, rule ts-api.generate}
+        {impl_name main, rule ts-api.jsdoc}
+        {impl_name main, rule ts-api.package}
+        {impl_name ts, rule ts-api.core}
+        {impl_name ts, rule ts-api.core.ref}
+        {impl_name ts, rule ts-api.core.registry}
+        {impl_name ts, rule ts-api.core.to-json}
+    )}
     {id wasm, covered_rules (
         wasm
         wasm.errors
@@ -578,120 +693,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id pipeline.run, covered_rules (
-        pipeline.config
-        pipeline.config.tap
-        pipeline.handle
-        pipeline.handle.cancel
-        pipeline.handle.drop
-        pipeline.handle.drop-stream
-        pipeline.handle.envelope
-        pipeline.handle.failure
-        pipeline.handle.forward
-        pipeline.handle.in-flight
-        pipeline.handle.stage
-        pipeline.handle.wiring
+    {id fixes.asset-error-location, covered_rules (
+        module.error.asset-location
     ), covered_claims (
-        {impl_name main, rule pipeline.config}
-        {impl_name main, rule pipeline.config.tap}
-        {impl_name main, rule pipeline.handle}
-        {impl_name main, rule pipeline.handle.cancel}
-        {impl_name main, rule pipeline.handle.drop}
-        {impl_name main, rule pipeline.handle.drop-stream}
-        {impl_name main, rule pipeline.handle.envelope}
-        {impl_name main, rule pipeline.handle.failure}
-        {impl_name main, rule pipeline.handle.forward}
-        {impl_name main, rule pipeline.handle.in-flight}
-        {impl_name main, rule pipeline.handle.stage}
-        {impl_name main, rule pipeline.handle.wiring}
-    )}
-    {id ffi, covered_rules (
-        ffi.abi
-        ffi.abi.handles
-        ffi.abi.strings
-        ffi.bundle
-        ffi.bundle.commands
-        ffi.bundle.metadata
-        ffi.errors
-        ffi.memory
-        ffi.memory.drop
-        ffi.pipeline
-        ffi.pipeline.cancel
-        ffi.pipeline.first-value
-    ), covered_claims (
-        {impl_name main, rule ffi.abi}
-        {impl_name main, rule ffi.abi.handles}
-        {impl_name main, rule ffi.abi.strings}
-        {impl_name main, rule ffi.bundle}
-        {impl_name main, rule ffi.bundle.commands}
-        {impl_name main, rule ffi.bundle.metadata}
-        {impl_name main, rule ffi.errors}
-        {impl_name main, rule ffi.memory}
-        {impl_name main, rule ffi.memory.drop}
-        {impl_name main, rule ffi.pipeline}
-        {impl_name main, rule ffi.pipeline.cancel}
-        {impl_name main, rule ffi.pipeline.first-value}
-    )}
-    {id bindings.java, covered_rules (
-        java
-        java.bundle
-        java.bundle.null-arguments
-        java.close
-        java.concurrency
-        java.errors
-        java.library
-        java.memory
-        java.pipeline
-    ), covered_claims (
-        {impl_name java, rule java}
-        {impl_name java, rule java.bundle}
-        {impl_name java, rule java.bundle.null-arguments}
-        {impl_name java, rule java.close}
-        {impl_name java, rule java.concurrency}
-        {impl_name java, rule java.errors}
-        {impl_name java, rule java.library}
-        {impl_name java, rule java.memory}
-        {impl_name java, rule java.pipeline}
-    )}
-    {id bindings.swift, covered_rules (
-        swift
-        swift.bundle
-        swift.c-module
-        swift.concurrency
-        swift.errors
-        swift.lifetime
-        swift.memory
-        swift.pipeline
-    ), covered_claims (
-        {impl_name swift, rule swift}
-        {impl_name swift, rule swift.bundle}
-        {impl_name swift, rule swift.c-module}
-        {impl_name swift, rule swift.concurrency}
-        {impl_name swift, rule swift.errors}
-        {impl_name swift, rule swift.lifetime}
-        {impl_name swift, rule swift.memory}
-        {impl_name swift, rule swift.pipeline}
-    )}
-    {id ts-api, covered_rules (
-        ts-api
-        ts-api.command-fn
-        ts-api.core
-        ts-api.core.ref
-        ts-api.core.registry
-        ts-api.core.to-json
-        ts-api.generate
-        ts-api.jsdoc
-        ts-api.package
-    ), covered_claims (
-        {impl_name main, rule ts-api}
-        {impl_name main, rule ts-api.command-fn}
-        {impl_name main, rule ts-api.generate}
-        {impl_name main, rule ts-api.jsdoc}
-        {impl_name main, rule ts-api.package}
-        {impl_name ts, rule ts-api.core}
-        {impl_name ts, rule ts-api.core.ref}
-        {impl_name ts, rule ts-api.core.registry}
-        {impl_name ts, rule ts-api.core.to-json}
+        {impl_name main, rule module.error.asset-location}
     )}
 )
 

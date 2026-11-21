@@ -563,6 +563,14 @@ children (
                     main ([spec:drt:req:module.error.asset-location])
                 }
                 deps (modules.registry)
+                log (
+                    {
+                        at 2026-11-21T11:02:43.308654Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
         )
     }
