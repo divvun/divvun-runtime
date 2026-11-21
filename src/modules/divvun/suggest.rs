@@ -164,8 +164,8 @@ impl Id {
 pub struct SuggestConfig {
     /// Locales to take the error messages from, most preferred first, as named
     /// by the bundle's `errors-<locale>.ftl` files. A message none of them has
-    /// comes from `en`, then from any locale that has it, and failing that is
-    /// the error's id.
+    /// comes from `en`, then from the first, in sorted order, of the locales
+    /// that have it, and failing that is the error's id.
     #[serde(default)]
     pub locales: Option<Vec<String>>,
     /// `"utf-16"` to give error positions in UTF-16 code units; anything else,
@@ -292,7 +292,8 @@ impl Suggest {
 
         for key in self.error_mappings.keys() {
             // Message lookup falls back across `language_tags`, then the default
-            // locale, then any loaded bundle, before finally using the raw key.
+            // locale, then every loaded locale in sorted order, before finally
+            // using the raw key.
             let title = localized_message(&self.fluent_loader, language_tags, key, None)
                 .map(|(title, _)| title)
                 .unwrap_or_else(|| key.clone());
@@ -319,7 +320,8 @@ impl CommandRunner for Suggest {
         let config: SuggestConfig = serde_json::from_value((*config).clone()).unwrap_or_default();
 
         // Requested locales in priority order; message lookup falls back across
-        // these, then the default locale, then any loaded bundle.
+        // these, then the default locale, then every loaded locale in sorted
+        // order.
         let locales = config.locales.clone().unwrap_or_default();
 
         let fluent_loader = self.fluent_loader.clone();

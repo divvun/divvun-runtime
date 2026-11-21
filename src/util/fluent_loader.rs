@@ -108,12 +108,14 @@ impl FluentLoader {
     }
 
     // [spec:drt:req:divvun.suggest.locale-fallback]
+    // [spec:drt:req:divvun.suggest-fallback-order]
     /// Look up a localized message, falling back across locales at the *message*
     /// level rather than the bundle level: each candidate locale in `locales`
-    /// (priority order), then the default locale, then any loaded bundle. Returns
-    /// the first locale whose bundle actually contains `message_id`, formatting
-    /// its value (title) and `.desc` attribute (description). Returns `None` if
-    /// no loaded bundle contains the message — callers fall back to the raw id.
+    /// (priority order), then the default locale, then every loaded locale in
+    /// sorted order. Returns the first locale whose bundle actually contains
+    /// `message_id`, formatting its value (title) and `.desc` attribute
+    /// (description). Returns `None` if no loaded bundle contains the message —
+    /// callers fall back to the raw id.
     pub fn get_message_localized(
         &self,
         locales: &[&str],
@@ -128,12 +130,14 @@ impl FluentLoader {
             return None;
         }
 
+        let mut loaded: Vec<&str> = self.bundles.keys().map(String::as_str).collect();
+        loaded.sort_unstable();
         let mut seen = HashSet::new();
         let candidates = locales
             .iter()
             .copied()
             .chain(std::iter::once(self.default_locale.as_str()))
-            .chain(self.bundles.keys().map(String::as_str));
+            .chain(loaded);
 
         for locale in candidates {
             if !seen.insert(locale) {
@@ -412,6 +416,33 @@ mod tests {
             default_locale: "en".to_string(),
         };
         assert!(empty.locales().is_empty());
+    }
+
+    // [spec:drt:req:divvun.suggest-fallback-order/test]
+    #[test]
+    fn last_resort_message_comes_from_first_sorted_locale() {
+        let locales = ["sma", "se", "nb", "smj", "fi", "fo", "kl", "nn"];
+        // A HashMap of these iterates in a different order each time it is
+        // built, so one arbitrary pick among them would show in a few loaders.
+        for _ in 0..16 {
+            let bundles = locales
+                .iter()
+                .map(|code| {
+                    let lang_id: LanguageIdentifier = code.parse().unwrap();
+                    let mut bundle = FluentBundle::new_concurrent(vec![lang_id]);
+                    let resource = FluentResource::try_new(format!("typo = {code}\n")).unwrap();
+                    bundle.add_resource(resource).unwrap();
+                    (code.to_string(), Arc::new(bundle))
+                })
+                .collect();
+            let loader = FluentLoader {
+                bundles,
+                default_locale: "en".to_string(),
+            };
+
+            let (title, _) = loader.get_message_localized(&["de"], "typo", None).unwrap();
+            assert_eq!(title, "fi");
+        }
     }
 
     fn report(src: &str) -> String {
