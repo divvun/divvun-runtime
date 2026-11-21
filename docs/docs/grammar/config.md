@@ -146,10 +146,11 @@ Useful for:
 Configuration passed via `-c` flag or per-execution config:
 
 ```typescript
-interface SuggestRuntimeConfig {
+interface SuggestConfig {
   locales?: string[];     // Message locale priority
-  encoding?: string;      // Position encoding: "bytes" | "utf-16"
-  ignore?: string[];      // Error types to suppress
+  encoding?: string;      // "utf-16" for UTF-16 positions, else UTF-8 bytes
+  ignore?: string[];      // Keys of errors.json whose errors to leave out
+  format?: string;        // "cg" for the CG-3 stream instead of the report
 }
 ```
 
@@ -163,7 +164,7 @@ divvun-runtime run -c 'suggest={"locales":["fo","en"]}' -p bundle.drb "text"
 divvun-runtime run -c 'suggest={"encoding":"utf-16"}' -p bundle.drb "text"
 
 # Ignore errors
-divvun-runtime run -c 'suggest={"ignore":["typo","lex-*"]}' -p bundle.drb "text"
+divvun-runtime run -c 'suggest={"ignore":["typo","lex"]}' -p bundle.drb "text"
 ```
 
 ### locales
@@ -180,33 +181,54 @@ Priority list for error messages:
 
 ### encoding
 
-Position encoding for error locations:
+The unit of each error's `start` and `end`:
 
-- `"bytes"` (default): Byte offsets
 - `"utf-16"`: UTF-16 code units
+- anything else, or nothing (the default): byte offsets into the UTF-8 text
 
-Use UTF-16 for JavaScript/TypeScript clients:
+The report's `encoding` names the unit its positions are in, `utf-16` or
+`utf-8`, so a configured `"bytes"` or `"utf-32"` reports `utf-8`.
+
+Use UTF-16 for JavaScript/TypeScript clients, whose strings index by UTF-16
+code unit. In `Čállá dás`, `dás` starts at byte 9 but at UTF-16 position 6:
 ```typescript
-const text = "Hello world";
+const text = "Čállá dás";
 const errPos = 6; // UTF-16 position
+text.slice(errPos); // "dás"
 ```
 
 ### ignore
 
-Suppress specific error types:
+Leave errors out of the report. `ignore` lists keys of the bundle's
+[errors.json](./error-system.md), and an error is left out when its tag, the
+`name` of the `&name` the grammar gave it, is one of the `id` tags or matches
+one of the `re` patterns listed under any of those keys. The tag decides, not
+the error id it maps to. A key `errors.json` lacks leaves nothing out, and a
+key is not a pattern: `*` in it is just a character.
 
-```bash
-# Ignore spelling errors
--c 'suggest={"ignore":["typo"]}'
+With this `errors.json`:
 
-# Ignore lexical errors
--c 'suggest={"ignore":["lex-*"]}'
-
-# Ignore multiple types
--c 'suggest={"ignore":["typo","msyn-*","lex-ta-tad"]}'
+```json
+{
+  "typo": [{ "id": "typo" }],
+  "lex": [{ "re": "^lex-" }],
+  "msyn": [{ "re": "^msyn-" }, { "id": "lex-ta-tad" }]
+}
 ```
 
-Patterns support wildcards (*).
+```bash
+# Ignore spelling errors, tagged &typo
+-c 'suggest={"ignore":["typo"]}'
+
+# Ignore every error whose tag starts with lex-
+-c 'suggest={"ignore":["lex"]}'
+
+# Ignore several keys
+-c 'suggest={"ignore":["typo","msyn"]}'
+```
+
+An error tagged `&lex-ta-tad` maps to `lex`, the first key that matches it,
+yet `"ignore":["msyn"]` leaves it out too, as `msyn` lists its tag.
 
 ## Complete Example
 

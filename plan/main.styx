@@ -321,6 +321,22 @@ children (
                 id docs.grammar-config
                 title "The grammar configuration guide misstates suggest's encoding and ignore"
                 deps (fixes.suggest-ignore fixes.suggest-encoding)
+                sealed true
+                log (
+                    {
+                        at 2026-11-21T13:12:38.172302Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-11-21T13:13:06.893872Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }
