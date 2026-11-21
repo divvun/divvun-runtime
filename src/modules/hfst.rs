@@ -940,3 +940,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+pub(crate) mod att_tests;

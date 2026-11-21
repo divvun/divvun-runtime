@@ -1120,6 +1120,22 @@ children (
                                 title "Run libdivvun's suggest fixtures as golden tests, starting with those that agree today"
                                 kind @test
                                 deps (modules.divvun fixes.suggest-encoding)
+                                sealed true
+                                log (
+                                    {
+                                        at 2026-11-21T19:57:42.589926Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+
+                                    {
+                                        at 2026-11-21T20:01:48.317733Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Doing → Done (nplan complete)"
+                                    }
+                                )
                             }
 
                             {

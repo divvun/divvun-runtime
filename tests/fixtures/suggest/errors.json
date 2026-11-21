@@ -1,0 +1,19 @@
+{
+  "real-override": [{ "id": "real-override" }],
+  "msyn-compound": [{ "id": "msyn-compound" }],
+  "punct-rihkku": [{ "id": "punct-rihkku" }],
+  "msyn-valency-ill": [{ "id": "msyn-valency-ill" }],
+  "msyn-sme_interference_neg": [{ "id": "msyn-sme_interference_neg" }],
+  "msyn-valency-acc": [{ "id": "msyn-valency-acc" }],
+  "msyn-valency-loc-com": [{ "id": "msyn-valency-loc-com" }],
+  "lex-bokte-not-badjel": [{ "id": "lex-bokte-not-badjel" }],
+  "syn-dego-nom": [{ "id": "syn-dego-nom" }],
+  "syn-not-dego": [{ "id": "syn-not-dego" }],
+  "syn-pred-not-attr-msg": [{ "id": "syn-pred-not-attr-msg" }],
+  "msyn-valency-go-inf": [{ "id": "msyn-valency-go-inf" }],
+  "typo": [{ "id": "typo" }],
+  "space-before-punct-mark": [{ "id": "space-before-punct-mark" }],
+  "syn-phrasal-verb": [{ "id": "syn-phrasal-verb" }],
+  "real-word-error": [{ "id": "unreal-girjji" }, { "re": "^(?:real-.*)$" }],
+  "grammar-error": [{ "id": "default" }]
+}

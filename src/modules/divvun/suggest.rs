@@ -1850,6 +1850,9 @@ mod dedup_tests {
 #[cfg(test)]
 mod encoding_tests;
 
+#[cfg(all(test, feature = "fs"))]
+mod fixture_tests;
+
 #[cfg(test)]
 mod ignore_tests;
 

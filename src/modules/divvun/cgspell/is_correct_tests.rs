@@ -1,32 +1,12 @@
 use std::path::Path;
 
-use hfst::{
-    hfst_data_types::ImplementationType, hfst_output_stream::HfstOutputStream,
-    hfst_transducer::HfstTransducer, transducer::Transducer,
-};
-
 use super::Cgspell;
 use crate::bundle::Bundle;
+use crate::modules::hfst::att_tests::write_hfstol;
 
 /// An acceptor of the one word `viessu`, in AT&T format.
 const VIESSU: &str = "0\t1\tv\tv\t0\n1\t2\ti\ti\t0\n2\t3\te\te\t0\n3\t4\ts\ts\t0\n\
                       4\t5\ts\ts\t0\n5\t6\tu\tu\t0\n6\t0\n";
-
-/// Writes `att`, a transducer in AT&T format, to `path` as an HFST
-/// optimized-lookup file, the format cgspell reads its models in.
-fn write_hfstol(path: &Path, att: &str) {
-    let transducer =
-        HfstTransducer::<Transducer>::read_in_att_format_file(&mut att.as_bytes(), "@0@", false)
-            .unwrap();
-    let mut out = HfstOutputStream::new_filename(
-        path.to_str().unwrap(),
-        ImplementationType::HFST_OLW_TYPE,
-        true,
-    )
-    .unwrap();
-    out.write(&transducer).unwrap();
-    out.close();
-}
 
 /// Writes into `dir` a bundle whose one command is cgspell, with `VIESSU` as
 /// both its acceptor and its error model.

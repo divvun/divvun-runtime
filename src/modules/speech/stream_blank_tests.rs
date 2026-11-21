@@ -1,6 +1,5 @@
-use hfst::{hfst_transducer::HfstTransducer, transducer::Transducer};
-
 use super::*;
+use crate::modules::hfst::att_tests::from_att;
 
 const STREAM: &str = concat!(
     "\"<viessu>\"\n",
@@ -12,19 +11,12 @@ const STREAM: &str = concat!(
     "<STREAMCMD:FLUSH>\n",
 );
 
-fn lookup(att: &str) -> Arc<AnyTransducer> {
-    let transducer =
-        HfstTransducer::<Transducer>::read_in_att_format_file(&mut att.as_bytes(), "@0@", false)
-            .unwrap();
-    Arc::new(AnyTransducer::OlW(transducer))
-}
-
 /// From `viessu` to `vieʃʃu`, and nothing else.
 fn viessu() -> Arc<AnyTransducer> {
-    lookup(
+    Arc::new(AnyTransducer::OlW(from_att(
         "0\t1\tv\tv\t0\n1\t2\ti\ti\t0\n2\t3\te\te\t0\n3\t4\ts\tʃ\t0\n\
          4\t5\ts\tʃ\t0\n5\t6\tu\tu\t0\n6\t0\n",
-    )
+    )))
 }
 
 // [spec:drt:req:speech.stream-blanks/test]
