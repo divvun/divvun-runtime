@@ -196,8 +196,9 @@ pub struct SuggestConfig {
 /// cohort's word form, widened by `LEFT`, `RIGHT` and `DELETE` relations to
 /// the cohorts they point at. Its corrections come from readings tagged
 /// `SUGGEST`, generated from their analysis with the generator, and from
-/// readings tagged `SUGGESTWF`, taken from their `"form"S` tag; those with a
-/// `<W:...>` weight go cheapest first. The error's id is the key the bundle's
+/// readings tagged `SUGGESTWF`, taken from their `"form"S` tag; those the
+/// speller gave a weight, the `<W:...>` of a reading `cgspell` tagged
+/// `<spelled>`, go cheapest first. The error's id is the key the bundle's
 /// `errors.json` maps its tag to, or else the tag. Its title is that id's
 /// message in the bundle's `errors-<locale>.ftl` Fluent files and its
 /// description the message's `.desc` attribute, with `{$1}` filled in as the
@@ -402,10 +403,9 @@ struct Reading {
     fixedcase: bool,      // don't change casing on suggestions if we have this tag
     drop_pre_blank: bool, // whether to drop the pre-blank of this cohort
     line: String,         // The (unchanged) input lines which created this Reading
-    // <W:...>, the speller's total weight for this suggestion, written by
-    // cgspell. None for readings that carry no weight -- &SUGGEST forms come
-    // from the generator and &SUGGESTWF ones are literal word-forms, and
-    // neither is on the speller's scale.
+    // <W:...>, the speller's total weight for this suggestion, on a reading
+    // cgspell tagged <spelled>. None for any other reading: an analyser puts
+    // a <W:> on every reading, on a scale that is not the speller's.
     weight: Option<f64>,
 }
 
@@ -438,6 +438,7 @@ enum AddedStatus {
 
 // [spec:drt:def:divvun.suggest.error-tags+1]
 // [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.weights]
 fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Reading {
     let mut r = Reading::default();
     tracing::debug!("Subreading: {:?}", reading);
@@ -562,6 +563,8 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
     if delete_self {
         r.rels.push(("DELETE".to_string(), r.id));
     }
+    let spelled = reading.tags.contains(&"<spelled>");
+    r.weight = r.weight.filter(|_| spelled);
 
     let tagsplus = gentags.join("+");
     r.ana = format!("{}+{}", reading.base_form, tagsplus);
@@ -577,6 +580,7 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
 // [spec:drt:req:divvun.suggest.suggestions+1]
 // [spec:drt:req:divvun.suggest.per-reading]
 // [spec:drt:req:divvun.suggest.relations-multi]
+// [spec:drt:req:divvun.suggest.weights]
 /// One analysis of a cohort, the readings `group` indexes (a depth-1 reading
 /// and its compound parts, `subs` holding what each says), as one `Reading`
 /// with the tags and forms of the parts that are kept, deepest first, and the
@@ -619,6 +623,7 @@ fn proc_reading(
         }
         r.fixedcase |= sub.fixedcase;
         r.drop_pre_blank |= sub.drop_pre_blank;
+        r.weight = r.weight.or(sub.weight);
     }
     let first = *parts.last()?;
     r.line = cohort.readings[first].to_string();
@@ -941,6 +946,7 @@ fn dedup_keep_first(items: &mut Vec<String>) {
     items.retain(|item| seen.insert(item.clone()));
 }
 
+// [spec:drt:req:divvun.suggest.weights]
 /// Put suggestions in ascending weight order, cheapest first.
 ///
 /// cgspell writes each speller suggestion's total weight as `<W:...>`, and a CG
@@ -950,10 +956,10 @@ fn dedup_keep_first(items: &mut Vec<String>) {
 /// drop it.
 ///
 /// Entries with no weight are left exactly where they are. `&SUGGEST` forms
-/// come from the generator and `&SUGGESTWF` ones are literal word-forms; they
-/// are not on the speller's scale, so sorting them against it would be
-/// comparing nothing to nothing. Only weighted entries move, and only among
-/// themselves.
+/// come from the generator, and `&SUGGESTWF` ones the speller did not give
+/// are literal word-forms; they are not on the speller's scale, so sorting
+/// them against it would be comparing nothing to nothing. Only weighted
+/// entries move, and only among themselves.
 fn order_by_weight<T: Clone>(items: &mut [(Option<f64>, T)]) {
     let slots: Vec<usize> = (0..items.len()).filter(|&i| items[i].0.is_some()).collect();
     if slots.len() < 2 {
@@ -1849,3 +1855,9 @@ mod relations_tests;
 
 #[cfg(test)]
 mod span_tests;
+
+#[cfg(test)]
+mod test_support;
+
+#[cfg(test)]
+mod weights_tests;

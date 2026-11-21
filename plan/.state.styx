@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T20:24:20.921631Z
+last_sync_at 2026-11-21T20:28:36.696459Z
 
 rule_versions (
     {id bundle, version 0}
@@ -772,6 +772,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id divvun.suggest.relations-multi, version 0}
     )}
+    {id hardening.modules.suggest.suggestwf-span, covered_rules (
+        divvun.suggest.suggestwf-span
+    ), covered_claims (
+        {impl_name main, rule divvun.suggest.suggestwf-span}
+    ), rule_versions_seen (
+        {id divvun.suggest.suggestwf-span, version 1}
+    )}
     {id hardening.modules.trickle-args, covered_rules (
         debug.trickle.args
     ), covered_claims (
@@ -1116,10 +1123,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.modules.suggest.suggestwf-span, covered_rules (
-        divvun.suggest.suggestwf-span
+    {id hardening.modules.suggest.weights, covered_rules (
+        divvun.suggest.weights
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.suggestwf-span}
+        {impl_name main, rule divvun.suggest.weights}
     )}
 )
 
