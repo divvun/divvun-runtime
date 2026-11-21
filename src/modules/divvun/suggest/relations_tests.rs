@@ -27,10 +27,9 @@ async fn every_target_of_a_relation_counts() {
         _context: context,
     });
     let text = concat!(
-        "\"<dá>\"\n\t\"dát\" Pron ID:1\n: \n",
-        "\"<guokta>\"\n\t\"guokta\" Num ID:2\n: \n",
+        "\"<dá>\"\n\t\"dát\" Pron co&agr SUGGESTWF \"dán\"S ID:1\n: \n",
+        "\"<guokta>\"\n\t\"guokta\" Num co&agr SUGGESTWF \"guovtti\"S ID:2\n: \n",
         "\"<ássjijda>\"\n\t\"ássje\" N &agr ID:3 R:$2:1 R:$2:2 R:LEFT:1 R:LEFT:2\n",
-        "\t\"ássje\" N SUGGESTWF \"ássjái\"S ID:3\n",
     );
 
     let output = suggest
@@ -49,5 +48,5 @@ async fn every_target_of_a_relation_counts() {
     };
     assert_eq!(error.form, "dá guokta ássjijda");
     assert_eq!(error.title, "ássjijda after dá, guokta");
-    assert_eq!(error.suggestions, ["dá guokta ássjái"]);
+    assert_eq!(error.suggestions, ["dán guovtti ássjijda"]);
 }

@@ -258,7 +258,7 @@ builds with `mod-divvun`.
 > and a reading tagged `<fixedcase>` or `SUGGESTWF` leaves its own forms as
 > they are.
 
-> [spec:drt:req:divvun.suggest.span+1]
+> [spec:drt:req:divvun.suggest.span+2]
 > An error MUST cover its cohort's word form, widened, for each of the
 > cohort's readings (`divvun.suggest.error-tags`) with the error's tag, to
 > the leftmost and the rightmost of the cohorts that reading's `LEFT`,
@@ -274,10 +274,11 @@ builds with `mod-divvun`.
 > its place (`divvun.suggest-span-cohorts`). After the first cohort each
 > alternative is put behind the cohort's unescaped blank, except for a
 > cohort added before the blank or tagged `DROP-PRE-BLANK`, whose blank
-> goes after it instead; an alternative that starts with the suggestion
-> built so far replaces it. An added cohort covers no text, and one added
-> before the blank sits at the end of the cohort before it. Each suggestion
-> MUST have its runs of whitespace made one space and its ends trimmed, and
+> goes after it instead. An added cohort covers no text, and one added
+> before the blank sits at the end of the cohort before it. Each
+> combination MUST have its runs of whitespace made one space and its ends
+> trimmed. A reading's suggestions are these combinations unless
+> `divvun.suggest.suggestwf-span` makes them its `SUGGESTWF` forms, and
 > suggestions equal to the covered text, and repeats, MUST be dropped.
 
 > [spec:drt:req:divvun.suggest.overlap]
@@ -360,10 +361,15 @@ builds with `mod-divvun`.
 > A cohort's relations MUST keep every target of a relation name: two
 > `R:LEFT:n` tags on one reading both widen the error and both supply forms.
 
-> [spec:drt:req:divvun.suggest.suggestwf-span]
-> A `SUGGESTWF` form on a cohort an error spans MUST stand in for that
-> cohort's word form in the spanning suggestion, as libdivvun's
-> `reps_suggestwf` does, without repeating it.
+> [spec:drt:req:divvun.suggest.suggestwf-span+1]
+> A `SUGGESTWF` form of the error's own cohort is a correction of the whole
+> span, as libdivvun's `reps_suggestwf` has it: when the alternatives the
+> error's cohort gives for a reading with the error's tag
+> (`divvun.suggest.span`) include forms of readings tagged `SUGGESTWF`, those
+> forms, in the order they come and as they are written, MUST be that
+> reading's suggestions instead of the combinations over its span, so that
+> no word of the span is repeated after them. A `SUGGESTWF` form of another
+> cohort of the span MUST be an alternative of that cohort like any other.
 
 > [spec:drt:req:divvun.suggest.weights]
 > Suggestions MUST be ordered by the weights the speller gave them (the

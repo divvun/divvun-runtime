@@ -1179,6 +1179,14 @@ children (
                                     main ([spec:drt:req:divvun.suggest.suggestwf-span])
                                 }
                                 deps (hardening.modules.suggest.per-reading)
+                                log (
+                                    {
+                                        at 2026-11-21T20:21:34.183425Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
                             }
 
                             {

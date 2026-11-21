@@ -763,7 +763,7 @@ where
     }
 }
 
-// [spec:drt:req:divvun.suggest.span+1]
+// [spec:drt:req:divvun.suggest.span+2]
 /**
  * Calculate the left/right bounds of the error underline, as indices into sentence.
  */
@@ -801,7 +801,7 @@ fn squiggle_bounds(
     (left, right)
 }
 
-// [spec:drt:req:divvun.suggest.span+1]
+// [spec:drt:req:divvun.suggest.span+2]
 /**
  * Return the readings of Cohort trg that have ErrId err_id and apply
  * some change; fallback to all the readings if no match.
@@ -835,7 +835,7 @@ fn readings_with_errtype(trg: &Cohort, err_id: &str, applies_deletion: bool) -> 
     }
 }
 
-// [spec:drt:req:divvun.suggest.span+1]
+// [spec:drt:req:divvun.suggest.span+2]
 /**
  * CG relations unfortunately go from Cohort to Cohort. But we may
  * have several readings on one cohort with different error tags, only
@@ -927,7 +927,7 @@ fn get_casing(input: &str) -> Casing {
 }
 
 // [spec:drt:req:divvun.suggest.suggestions+1]
-// [spec:drt:req:divvun.suggest.span+1]
+// [spec:drt:req:divvun.suggest.span+2]
 /// Drop repeated suggestions, keeping the first occurrence in place.
 ///
 /// `Vec::dedup` collapses only *consecutive* repeats, which is not what these
@@ -954,12 +954,12 @@ fn dedup_keep_first(items: &mut Vec<String>) {
 /// are not on the speller's scale, so sorting them against it would be
 /// comparing nothing to nothing. Only weighted entries move, and only among
 /// themselves.
-fn order_by_weight(items: &mut [(Option<f64>, String)]) {
+fn order_by_weight<T: Clone>(items: &mut [(Option<f64>, T)]) {
     let slots: Vec<usize> = (0..items.len()).filter(|&i| items[i].0.is_some()).collect();
     if slots.len() < 2 {
         return;
     }
-    let mut picked: Vec<(Option<f64>, String)> = slots.iter().map(|&i| items[i].clone()).collect();
+    let mut picked: Vec<(Option<f64>, T)> = slots.iter().map(|&i| items[i].clone()).collect();
     // Stable, so equal weights keep the order cgspell emitted them in.
     picked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     for (slot, val) in slots.into_iter().zip(picked) {
@@ -988,8 +988,9 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     }
 }
 
-// [spec:drt:req:divvun.suggest.span+1]
+// [spec:drt:req:divvun.suggest.span+2]
 // [spec:drt:req:divvun.suggest-span-cohorts]
+// [spec:drt:req:divvun.suggest.suggestwf-span+1]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1021,6 +1022,9 @@ fn build_squiggle_replacement(
     tracing::trace!("right=\t{}", i_right);
 
     let mut reps = vec![String::new()];
+    // The SUGGESTWF forms of the error's own cohort, each a correction of the
+    // whole span: when there are any, they are the suggestions, not `reps`.
+    let mut reps_suggestwf = vec![];
     let mut prev_added_before_blank = String::new();
     for i in i_left..=i_right {
         let trg = &sentence.cohorts[i];
@@ -1043,8 +1047,8 @@ fn build_squiggle_replacement(
         let mut trg_beg = trg.pos;
         let mut trg_end = trg.pos + trg.form.len();
         // Collected with their reading's <W:> so the list can be put in weight
-        // order below; see order_by_weight.
-        let mut weighted: Vec<(Option<f64>, String)> = vec![];
+        // order below (see order_by_weight), and whether it is SUGGESTWF's.
+        let mut weighted: Vec<(Option<f64>, (String, bool))> = vec![];
         for tr in readings_with_errtype(trg, err_id, applies_deletion) {
             tracing::trace!("tr.line=\t{}", tr.line);
 
@@ -1083,14 +1087,21 @@ fn build_squiggle_replacement(
                     let form_with_casing =
                         with_casing(tr.fixedcase || tr.suggestwf, casing.clone(), sf);
                     tracing::debug!("After casing: '{}'", form_with_casing);
-                    weighted.push((tr.weight, form_with_casing));
+                    weighted.push((tr.weight, (form_with_casing, tr.suggestwf)));
 
                     tracing::trace!("\t\tsform=\t'{}'", sf);
                 }
             }
         }
         order_by_weight(&mut weighted);
-        rep_this_trg.extend(weighted.into_iter().map(|(_, form)| form));
+        for (_, (form, suggestwf)) in weighted {
+            if suggestwf && i == i_c {
+                reps_suggestwf.push(form.clone());
+            } else if suggestwf {
+                tracing::warn!("Saw SUGGESTWF on non-central (co-)cohort, ignoring");
+            }
+            rep_this_trg.push(form);
+        }
         beg = std::cmp::min(beg, trg_beg);
         end = std::cmp::max(end, trg_end);
         let mut reps_next = vec![];
@@ -1110,16 +1121,7 @@ fn build_squiggle_replacement(
                 ));
             } else {
                 for form in &rep_this_trg {
-                    // Check if the suggestion already starts with the accumulated text
-                    // This happens when SUGGESTWF provides a complete correction
-                    let rep_normalized = rep.trim();
-                    if !rep_normalized.is_empty() && form.starts_with(rep_normalized) {
-                        // The suggestion already contains the accumulated text, use it as-is
-                        reps_next.push(form.clone());
-                    } else {
-                        // Normal case: concatenate accumulated text with the suggestion
-                        reps_next.push(format!("{}{}{}", rep, pre_blank, form));
-                    }
+                    reps_next.push(format!("{}{}{}", rep, pre_blank, form));
                 }
             }
         }
@@ -1142,11 +1144,15 @@ fn build_squiggle_replacement(
     for sf in &reps {
         tracing::debug!("reps sf=\t'{}'\t{},{}", sf, beg, end);
     }
-    Some(((beg, end), reps))
+    if reps_suggestwf.is_empty() {
+        Some(((beg, end), reps))
+    } else {
+        Some(((beg, end), reps_suggestwf))
+    }
 }
 
 // [spec:drt:sem:divvun.suggest]
-// [spec:drt:req:divvun.suggest.span+1]
+// [spec:drt:req:divvun.suggest.span+2]
 fn clean_blank(raw: &str) -> String {
     let mut escaped = false;
     let mut bol = true; // at beginning of line
@@ -1400,7 +1406,7 @@ impl<'a> Suggester<'a> {
     }
 
     // [spec:drt:req:divvun.suggest.messages+1]
-    // [spec:drt:req:divvun.suggest.span+1]
+    // [spec:drt:req:divvun.suggest.span+2]
     // [spec:drt:req:divvun.suggest-ignore]
     fn cohort_errs(
         &self,
