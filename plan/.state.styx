@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T17:34:39.741765Z
+last_sync_at 2026-11-21T17:59:44.529235Z
 
 rule_versions (
     {id bundle, version 0}
@@ -176,18 +176,18 @@ rule_versions (
     {id pipeline.definition.lookup, version 0}
     {id pipeline.definition.version-check, version 0}
     {id pipeline.entry-type, version 0}
-    {id pipeline.handle, version 0}
+    {id pipeline.handle, version 1}
     {id pipeline.handle.cancel, version 0}
     {id pipeline.handle.drop, version 0}
     {id pipeline.handle.drop-stream, version 0}
     {id pipeline.handle.envelope, version 0}
     {id pipeline.handle.failure, version 0}
-    {id pipeline.handle.forward, version 1}
-    {id pipeline.handle.in-flight, version 0}
+    {id pipeline.handle.forward, version 2}
+    {id pipeline.handle.in-flight, version 1}
     {id pipeline.handle.lossless, version 0}
     {id pipeline.handle.routing, version 0}
-    {id pipeline.handle.stage, version 0}
-    {id pipeline.handle.wiring, version 0}
+    {id pipeline.handle.stage, version 1}
+    {id pipeline.handle.wiring, version 1}
     {id pipeline.merge, version 0}
     {id pipeline.multiple-inputs, version 0}
     {id pipeline.output-entry, version 1}
@@ -664,6 +664,16 @@ impl_evidence (
     ), rule_versions_seen (
         {id wasm.package.outputs-done, version 0}
     )}
+    {id hardening.modules.runtime-forward, covered_rules (
+        runtime.forward.output
+        runtime.forward.reuse
+    ), covered_claims (
+        {impl_name main, rule runtime.forward.output}
+        {impl_name main, rule runtime.forward.reuse}
+    ), rule_versions_seen (
+        {id runtime.forward.output, version 0}
+        {id runtime.forward.reuse, version 0}
+    )}
     {id hardening.modules.trickle-args, covered_rules (
         debug.trickle.args
     ), covered_claims (
@@ -977,12 +987,12 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.modules.runtime-forward, covered_rules (
-        runtime.forward.output
-        runtime.forward.reuse
+    {id hardening.pipeline.backpressure, covered_rules (
+        pipeline.handle.lossless
+        pipeline.handle.routing
     ), covered_claims (
-        {impl_name main, rule runtime.forward.output}
-        {impl_name main, rule runtime.forward.reuse}
+        {impl_name main, rule pipeline.handle.lossless}
+        {impl_name main, rule pipeline.handle.routing}
     )}
 )
 

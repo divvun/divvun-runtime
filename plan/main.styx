@@ -886,6 +886,14 @@ children (
                             main ([spec:drt:req:pipeline.handle.lossless] [spec:drt:req:pipeline.handle.routing])
                         }
                         deps (pipeline.run fixes.output-entry fixes.multiple-inputs)
+                        log (
+                            {
+                                at 2026-11-21T17:58:29.567998Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

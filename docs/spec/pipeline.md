@@ -78,11 +78,12 @@ and that inputs are forwarded through.
 
 ## Running a pipeline
 
-> [spec:drt:def:pipeline.handle]
+> [spec:drt:def:pipeline.handle+1]
 > A pipeline handle (`ast::PipelineHandle`) is a running pipeline, which
 > `Bundle::create` starts: a stage for each command it wires, joined by
-> broadcast channels from the entry to the output command, which `forward` runs
-> inputs through. Each `create` starts a new handle with stages of its own,
+> bounded channels from the entry to the output command, one into each stage,
+> which `forward` runs inputs through; and a router, which gives each event
+> out of the output command to the stream of the input it belongs to. Each `create` starts a new handle with stages of its own,
 > sharing the commands the `Bundle` initialized. A handle keeps the commands it
 > runs alive, so it goes on working after its `Bundle` is dropped.
 
@@ -94,36 +95,40 @@ and that inputs are forwarded through.
 > which tears the pipeline down and belongs to no input. A handle numbers its
 > inputs from 1, in the order it takes them; a `Close` carries 0.
 
-> [spec:drt:def:pipeline.handle.stage]
+> [spec:drt:def:pipeline.handle.stage+1]
 > A stage is the task `CommandRunner::forward_stream` spawns for one command of
-> a running pipeline. It reads envelopes from the channel out of the stage
-> before it, or out of the entry, through an inbox (`modules::Inbox`), and sends
-> its own on a channel of its own. The default stage takes the values one at a
-> time, in the order they come, runs the command's `forward` on each, and sends
-> what it gives with the input's id; every other event goes on as it came,
-> after the values before it. An inbox hands back, in order, the events read
-> ahead while the stage worked: `Inbox::watch` runs the work for an input while
-> reading the channel, and stops it at a `Cancel` for that input or at a
-> `Close`, and `Inbox::cancelled` says whether a `Cancel` for an input was read
-> ahead.
+> a running pipeline. It reads envelopes from a channel of its own, which the
+> stage before it, or the entry, fills, through an inbox (`modules::Inbox`),
+> and sends its own through a `modules::PipelineValueTx` into the channel of
+> each stage that takes its output, and of the handle's router when its command
+> is the output, waiting for room in each. The default stage takes the values
+> one at a time, in the order they come, runs the command's `forward` on each,
+> and sends what it gives with the input's id; every other event goes on as it
+> came, after the values before it. An inbox hands back, in order, the events
+> read ahead while the stage worked, reading at most `CHANNEL_CAPACITY` ahead
+> and then none until the work is done: `Inbox::watch` runs the work for an
+> input while reading the channel, and stops it at a `Cancel` for that input or
+> at a `Close`, and `Inbox::cancelled` says whether a `Cancel` for an input was
+> read ahead.
 
-> [spec:drt:req:pipeline.handle.wiring]
+> [spec:drt:req:pipeline.handle.wiring+1]
 > `Pipe::create_stream` MUST wire the commands from the entry outward. In
 > passes over `commands`, in order, it wires each command whose input is
-> already wired, subscribing it to that input's channel and giving it a channel
-> of its own, until the command the output names is wired; the rest of that
-> pass is not wired. A pass that wires nothing MUST fail the start with an
+> already wired, giving it a channel of its own that the command or entry it
+> takes fills, until the command the output names is wired; the rest of that
+> pass is not wired. Every channel MUST be made before any stage starts. A pass that wires nothing MUST fail the start with an
 > error naming the commands left unwired (`Pipeline stuck: …`), as for an input
 > that refers to an id the pipeline has no command for, or a cycle.
 
-> [spec:drt:req:pipeline.handle.forward+1]
+> [spec:drt:req:pipeline.handle.forward+2]
 > `PipelineHandle::forward(input)` MUST give a stream of the values the output
 > command gives for `input`, and for no other input, however many inputs
 > overlap. An input that is not of the type the entry takes is not run: the
 > stream yields an error naming both types and ends. Otherwise it takes the
-> next input id, subscribes to the output before it sends
-> anything so that no value of the input is missed, and sends the input's
-> `Value` and then its `Finish` into the entry. The stream yields each `Value`
+> next input id, has the router give the input's events to the stream before
+> it sends anything, so that no value of the input is missed, and sends the
+> input's `Value` and then its `Finish` into the entry, waiting for room in
+> each channel out of it. The stream yields each `Value`
 > of its input, and ends at its input's `Finish` or `Cancel`, or at a `Close`;
 > at its input's `Error` it yields the error and ends. If the input cannot be
 > sent, the stream yields that error and ends; if the output closes first, it
@@ -147,15 +152,14 @@ and that inputs are forwarded through.
 > the next event; the stages after it pass the `Error` on; the input's stream
 > yields the error and ends; and the inputs after it run as before.
 
-> [spec:drt:req:pipeline.handle.in-flight]
+> [spec:drt:req:pipeline.handle.in-flight+1]
 > A handle MUST have at most `MAX_INPUTS_IN_FLIGHT` (16) inputs in flight. A
 > `forward` beyond that MUST wait until the stream of one of them ends or is
 > dropped, and waiting calls MUST go in in the order they called. Each channel
-> between stages holds `CHANNEL_CAPACITY` (256) events, and a receiver that
-> falls further behind loses events: a stage that loses events stops, and a
-> stream that loses events yields the error and reads on. With 16 inputs in
-> flight, no channel overflows while every stage gives fewer than 16 values for
-> an input.
+> between stages holds `CHANNEL_CAPACITY` (256) events, and a stage reads at
+> most as many ahead of its work. The limit bounds what the streams hold that
+> their callers have not read yet; the channels lose nothing, however many
+> inputs are in flight and however many values a stage gives for one.
 
 > [spec:drt:sem:pipeline.handle.drop]
 > Dropping a handle sends a `Close` into its entry and aborts the task of every

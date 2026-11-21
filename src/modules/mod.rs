@@ -33,10 +33,7 @@ use divvun_fst::vfs::{File as _, Filesystem as _};
 use mmap_io::{MappedSlice, MemoryMappedFile, segment::Segment};
 #[cfg(feature = "fs")]
 use tokio::io::AsyncReadExt;
-use tokio::{
-    sync::broadcast::{Receiver, Sender},
-    task::JoinHandle,
-};
+use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::ast::{self, Command, PipelineBundle};
 
@@ -157,13 +154,41 @@ impl Envelope {
     }
 }
 
-/// The sending end of the broadcast channel out of a stage, or into the
-/// pipeline. Each stage that takes the stage's output subscribes to it.
-pub type PipelineValueTx = Sender<Envelope>;
-/// The receiving end of the broadcast channel into a stage. A receiver that
-/// falls more than the channel's capacity behind loses events, and its next
-/// read fails.
-pub type PipelineValueRx = Receiver<Envelope>;
+// [spec:drt:req:pipeline.handle.lossless]
+/// Where a stage, or the pipeline's entry, sends its events: the channel
+/// into each stage that takes its output, and into the handle's router when
+/// its command is the pipeline's output. Every consumer gets every event,
+/// and while a consumer's channel is full, sending waits for it.
+#[derive(Clone)]
+pub struct PipelineValueTx {
+    pub(crate) consumers: Vec<mpsc::Sender<Envelope>>,
+}
+
+/// The receiving end of the channel into a stage, which nothing else reads.
+/// It holds [`CHANNEL_CAPACITY`](crate::ast::CHANNEL_CAPACITY) events.
+pub type PipelineValueRx = mpsc::Receiver<Envelope>;
+
+impl PipelineValueTx {
+    // [spec:drt:req:pipeline.handle.lossless]
+    /// Sends `envelope` to every consumer, waiting in turn for room in each.
+    /// A consumer that has stopped is passed over. Fails if every consumer
+    /// has stopped; with none to begin with, it sends nothing and succeeds.
+    pub async fn send(&self, envelope: Envelope) -> Result<(), Error> {
+        let Some((last, rest)) = self.consumers.split_last() else {
+            return Ok(());
+        };
+        let mut delivered = false;
+        for consumer in rest {
+            delivered |= consumer.send(envelope.clone()).await.is_ok();
+        }
+        delivered |= last.send(envelope).await.is_ok();
+        if delivered {
+            Ok(())
+        } else {
+            Err(Error::msg("every stage this one feeds has stopped"))
+        }
+    }
+}
 
 /// Why a stage stopped working on an input before the work was done.
 pub enum Interrupt {
@@ -174,9 +199,13 @@ pub enum Interrupt {
     Closed,
 }
 
-// [spec:drt:def:pipeline.handle.stage]
+// [spec:drt:def:pipeline.handle.stage+1]
+// [spec:drt:req:pipeline.handle.lossless]
 /// The events a stage reads: its channel, and the events it read ahead while
-/// it worked on an input, in the order they came.
+/// it worked on an input, in the order they came. It reads at most
+/// [`CHANNEL_CAPACITY`](crate::ast::CHANNEL_CAPACITY) events ahead, then
+/// leaves the rest in the channel until the work is done, so that the
+/// stages before it wait for room rather than fill it without end.
 pub struct Inbox {
     rx: PipelineValueRx,
     ahead: std::collections::VecDeque<Envelope>,
@@ -192,10 +221,12 @@ impl Inbox {
     }
 
     /// The next event: the first read ahead, or else the channel's next.
+    /// Fails once the channel has closed: the stage before has ended.
     pub async fn next(&mut self) -> Result<Envelope, Error> {
         match self.ahead.pop_front() {
             Some(envelope) => Ok(envelope),
-            None => self.rx.recv().await.map_err(Error::wrap),
+            None => (self.rx.recv().await)
+                .ok_or_else(|| Error::msg("the stage before this one stopped")),
         }
     }
 
@@ -209,8 +240,10 @@ impl Inbox {
     }
 
     // [spec:drt:req:pipeline.handle.cancel]
-    /// Runs `work` for `input`, reading the channel meanwhile. Stops `work`,
-    /// dropping it, at a Cancel for `input` or at a Close.
+    // [spec:drt:req:pipeline.handle.lossless]
+    /// Runs `work` for `input`, reading the channel meanwhile, until as many
+    /// events as the channel holds are read ahead. Stops `work`, dropping it,
+    /// at a Cancel for `input` or at a Close. Fails if the channel closes.
     pub async fn watch<F: Future>(
         &mut self,
         input: InputId,
@@ -218,10 +251,12 @@ impl Inbox {
     ) -> Result<Result<F::Output, Interrupt>, Error> {
         tokio::pin!(work);
         loop {
+            let room = self.ahead.len() < crate::ast::CHANNEL_CAPACITY;
             tokio::select! {
                 output = &mut work => return Ok(Ok(output)),
-                next = self.rx.recv() => {
-                    let next = next.map_err(Error::wrap)?;
+                next = self.rx.recv(), if room => {
+                    let next =
+                        next.ok_or_else(|| Error::msg("the stage before this one stopped"))?;
                     let interrupt = match next.event {
                         PipelineEvent::Close => Some(Interrupt::Closed),
                         PipelineEvent::Cancel if next.input == input => Some(Interrupt::Cancelled),
@@ -1461,20 +1496,21 @@ where
         Ok(input.into())
     }
 
-    // [spec:drt:def:pipeline.handle.stage]
+    // [spec:drt:def:pipeline.handle.stage+1]
     // [spec:drt:sem:pipeline.handle.failure]
     // [spec:drt:req:pipeline.handle.cancel]
+    // [spec:drt:req:pipeline.handle.lossless]
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
     /// Spawns the task that runs the command as a stage. It reads events from
     /// `input_rx`, runs [`forward`](Self::forward) on each value with
     /// `config`, and sends what it gives to `output`, each value past `tap`
-    /// first. Every other event goes on as it came. A Cancel for an input
-    /// stops the work in flight for it and drops its values still to come; a
-    /// Close is passed on and ends the task.
+    /// first, waiting for room. Every other event goes on as it came. A
+    /// Cancel for an input stops the work in flight for it and drops its
+    /// values still to come; a Close is passed on and ends the task.
     ///
-    /// The task fails if `input_rx` falls behind or closes, or if `output`
-    /// has no receivers left.
+    /// The task fails if `input_rx` closes, or if every stage `output` feeds
+    /// has stopped.
     fn forward_stream(
         self: Arc<Self>,
         input_rx: PipelineValueRx,
@@ -1515,7 +1551,7 @@ where
                                         input,
                                         event: PipelineEvent::Error(e),
                                     })
-                                    .map_err(Error::wrap)?;
+                                    .await?;
                                 continue;
                             }
                             Err(Interrupt::Cancelled) => {
@@ -1523,7 +1559,7 @@ where
                                 continue;
                             }
                             Err(Interrupt::Closed) => {
-                                output.send(Envelope::close()).map_err(Error::wrap)?;
+                                output.send(Envelope::close()).await?;
                                 break;
                             }
                         };
@@ -1536,23 +1572,19 @@ where
                                     break;
                                 }
                             }
-                            output
-                                .send(Envelope { input, event })
-                                .map_err(Error::wrap)?;
+                            output.send(Envelope { input, event }).await?;
                         }
                     }
                     PipelineEvent::Close => {
                         tracing::debug!("{name}: received Close");
-                        output.send(Envelope::close()).map_err(Error::wrap)?;
+                        output.send(Envelope::close()).await?;
                         break;
                     }
                     // Finish, Cancel and an upstream Error end this input
                     // downstream too.
                     event => {
                         tracing::trace!("{name}: passing on {event} for input {input}");
-                        output
-                            .send(Envelope { input, event })
-                            .map_err(Error::wrap)?;
+                        output.send(Envelope { input, event }).await?;
                     }
                 }
             }

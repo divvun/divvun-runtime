@@ -6,6 +6,7 @@ use std::any::Any;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::HashMap, fmt::Display, sync::Arc};
 
@@ -15,7 +16,7 @@ use crate::modules::{
 use futures_util::Stream;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
-use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -577,36 +578,42 @@ pub enum Error {
     Command(#[from] crate::modules::Error),
 }
 
-// [spec:drt:req:pipeline.handle.in-flight]
+// [spec:drt:req:pipeline.handle.in-flight+1]
 /// The most inputs a [`PipelineHandle`] has in flight. A further
 /// [`forward`](PipelineHandle::forward) waits until the stream of one of them
 /// ends or is dropped.
 ///
-/// The channels between stages hold 256 events each, and a stage that falls
-/// further behind loses events and stops. An input puts its
-/// values and one more event (its end) on each channel, so with this many
-/// inputs in flight no channel overflows while every stage gives fewer than
-/// 16 values for an input.
+/// Nothing between the stages is lost, however many inputs are in flight:
+/// this bounds what the streams of the inputs hold for callers that have not
+/// read them yet.
 pub const MAX_INPUTS_IN_FLIGHT: usize = 16;
 
-// [spec:drt:req:pipeline.handle.in-flight]
-/// The events each channel between stages holds.
-const CHANNEL_CAPACITY: usize = 256;
+// [spec:drt:req:pipeline.handle.in-flight+1]
+/// The events each channel between stages holds, and the most a stage reads
+/// ahead of its work.
+pub const CHANNEL_CAPACITY: usize = 256;
 
-// [spec:drt:def:pipeline.handle]
+/// The stream of each input in flight, by its id, which the handle's router
+/// sends the input's events to.
+type Routes = Arc<std::sync::Mutex<HashMap<InputId, mpsc::UnboundedSender<PipelineEvent>>>>;
+
+// [spec:drt:def:pipeline.handle+1]
 /// A running pipeline, from
 /// [`Bundle::create`](crate::bundle::Bundle::create): a task per command,
-/// joined by channels, that [`forward`](Self::forward) runs inputs through.
-/// Dropping it stops the tasks.
+/// joined by channels, that [`forward`](Self::forward) runs inputs through,
+/// and a router that gives each input's events to its stream. Dropping it
+/// stops the tasks.
 pub struct PipelineHandle {
     handles: Vec<JoinHandle<Result<(), crate::modules::Error>>>,
     /// What the pipeline's entry takes.
     entry: ValueType,
     input: PipelineValueTx,
-    output: PipelineValueRx,
+    /// The inputs whose streams have not ended, for the router and `cancel`.
+    routes: Routes,
+    /// The inputs given up by dropping their streams, for a task to send
+    /// their Cancels into the entry: a drop cannot wait for room.
+    cancels: mpsc::UnboundedSender<InputId>,
     next_input: AtomicU64,
-    /// The inputs whose streams have not ended, for `cancel`.
-    in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
     /// One permit per input in flight, given out in the order `forward` asks.
     slots: Arc<tokio::sync::Semaphore>,
 }
@@ -614,11 +621,17 @@ pub struct PipelineHandle {
 // [spec:drt:sem:pipeline.handle.drop]
 impl Drop for PipelineHandle {
     fn drop(&mut self) {
-        let _ = self.input.send(Envelope::close());
+        for consumer in &self.input.consumers {
+            let _ = consumer.try_send(Envelope::close());
+        }
         for handle in self.handles.iter() {
             handle.abort();
         }
         self.handles.clear();
+        self.routes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
     }
 }
 
@@ -626,12 +639,14 @@ type PipelineStream =
     Pin<Box<dyn Stream<Item = Result<PipelineValue, crate::modules::Error>> + Send + 'static>>;
 
 // [spec:drt:req:pipeline.handle.drop-stream]
+// [spec:drt:req:pipeline.handle.routing]
 /// An input whose stream has not ended. Dropped before it ends, which is
 /// how a caller that stops reading gives the input up, it cancels the input.
+/// Dropped at all, it takes the input's stream off the routes.
 struct InFlight {
     id: InputId,
-    input: PipelineValueTx,
-    in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
+    routes: Routes,
+    cancels: mpsc::UnboundedSender<InputId>,
     ended: bool,
     _slot: tokio::sync::OwnedSemaphorePermit,
 }
@@ -639,32 +654,71 @@ struct InFlight {
 // [spec:drt:req:pipeline.handle.drop-stream]
 impl Drop for InFlight {
     fn drop(&mut self) {
-        self.in_flight
+        self.routes
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .remove(&self.id);
         if !self.ended {
             tracing::debug!("pipeline: input {} given up, cancelling it", self.id);
-            let _ = self.input.send(Envelope {
-                input: self.id,
-                event: PipelineEvent::Cancel,
-            });
+            let _ = self.cancels.send(self.id);
         }
     }
 }
 
+// [spec:drt:req:pipeline.handle.routing]
+/// The handle's router: gives each event out of the pipeline's last stage
+/// to the stream of its input, never waiting, so that a stream nobody reads
+/// holds up no other. A Close goes to every stream. When the last stage
+/// ends, so does every stream.
+async fn route(mut output: PipelineValueRx, routes: Routes) -> Result<(), crate::modules::Error> {
+    while let Some(Envelope { input, event }) = output.recv().await {
+        let mut streams = routes.lock().unwrap_or_else(PoisonError::into_inner);
+        if let PipelineEvent::Close = event {
+            for (_, stream) in streams.drain() {
+                let _ = stream.send(PipelineEvent::Close);
+            }
+            return Ok(());
+        }
+        if let Some(stream) = streams.get(&input) {
+            let _ = stream.send(event);
+        }
+    }
+    routes
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+    Ok(())
+}
+
+// [spec:drt:req:pipeline.handle.drop-stream]
+/// Sends a Cancel into the entry for each input whose stream was dropped,
+/// waiting for room as `forward` does.
+async fn send_cancels(
+    mut cancels: mpsc::UnboundedReceiver<InputId>,
+    input: PipelineValueTx,
+) -> Result<(), crate::modules::Error> {
+    while let Some(id) = cancels.recv().await {
+        let event = PipelineEvent::Cancel;
+        input.send(Envelope { input: id, event }).await?;
+    }
+    Ok(())
+}
+
 impl PipelineHandle {
-    // [spec:drt:req:pipeline.handle.forward+1]
-    // [spec:drt:req:pipeline.handle.in-flight]
+    // [spec:drt:req:pipeline.handle.forward+2]
+    // [spec:drt:req:pipeline.handle.in-flight+1]
+    // [spec:drt:req:pipeline.handle.lossless]
+    // [spec:drt:req:pipeline.handle.routing]
     // [spec:drt:req:pipeline.entry-type]
     /// Runs `input` through the pipeline, and streams the values it gives.
     /// Inputs may overlap: each stream has its own input's values, and the
     /// stages take the inputs in the order they were given. Dropping the
     /// stream before it ends cancels its input. With
     /// [`MAX_INPUTS_IN_FLIGHT`] inputs in flight, this waits for one of them
-    /// to end first. An input that is not of the [`ValueType`] the
-    /// pipeline's entry takes is not run: its stream gives an error naming
-    /// both types, and ends.
+    /// to end first, and it waits for room in the channels into the
+    /// pipeline's first stages. An input that is not of the [`ValueType`]
+    /// the pipeline's entry takes is not run: its stream gives an error
+    /// naming both types, and ends.
     pub async fn forward(&self, input: PipelineValue) -> PipelineStream {
         let given = ValueType::name_of(&input);
         if given != self.entry.as_str() {
@@ -679,32 +733,37 @@ impl PipelineHandle {
             .await
             .expect("the handle never closes its semaphore");
         let id = self.next_input.fetch_add(1, Ordering::Relaxed);
-        // Subscribed before the input goes in, so no value of it is missed,
-        // and after the wait, so no other input's events pile up meanwhile.
-        let mut rx = self.output.resubscribe();
-        self.in_flight
+        // Routed before the input goes in, so no value of it is missed.
+        let (stream, mut events) = mpsc::unbounded_channel();
+        self.routes
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id);
-        let flight = InFlight {
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, stream);
+        let mut flight = InFlight {
             id,
-            input: self.input.clone(),
-            in_flight: Arc::clone(&self.in_flight),
+            routes: Arc::clone(&self.routes),
+            cancels: self.cancels.clone(),
             ended: false,
             _slot: slot,
         };
-        let sent = self
+        let value = PipelineEvent::Value(input);
+        let sent = match self
             .input
             .send(Envelope {
                 input: id,
-                event: PipelineEvent::Value(input),
+                event: value,
             })
-            .and_then(|_| {
-                self.input.send(Envelope {
-                    input: id,
-                    event: PipelineEvent::Finish,
-                })
-            });
+            .await
+        {
+            Ok(()) => {
+                let event = PipelineEvent::Finish;
+                self.input.send(Envelope { input: id, event }).await
+            }
+            Err(e) => Err(e),
+        };
+        if sent.is_err() {
+            flight.ended = true;
+        }
 
         Box::pin(async_stream::stream! {
             // The whole guard moves in, so it lives as long as the stream;
@@ -712,43 +771,32 @@ impl PipelineHandle {
             let mut flight = flight;
             if let Err(e) = sent {
                 tracing::error!("pipeline: failed to send input {id}: {e}");
-                flight.ended = true;
-                yield Err(crate::modules::Error::msg(e.to_string()));
+                yield Err(e);
                 return;
             }
             tracing::debug!("pipeline: waiting for the output of input {id}");
             loop {
-                match rx.recv().await {
-                    Ok(Envelope { event: PipelineEvent::Close, .. }) => {
-                        tracing::debug!("pipeline: received Close");
-                        flight.ended = true;
-                        break;
-                    }
-                    Ok(envelope) if envelope.input != id => continue,
-                    Ok(Envelope { event: PipelineEvent::Value(value), .. }) => {
+                match events.recv().await {
+                    Some(PipelineEvent::Value(value)) => {
                         tracing::debug!("pipeline: received output of input {id}");
                         yield Ok(value)
                     }
-                    Ok(Envelope { event: PipelineEvent::Error(e), .. }) => {
+                    Some(PipelineEvent::Error(e)) => {
                         tracing::error!("pipeline: input {id} failed: {e:?}");
                         flight.ended = true;
                         yield Err(e);
                         break;
                     }
-                    Ok(Envelope { event: PipelineEvent::Finish | PipelineEvent::Cancel, .. }) => {
+                    Some(PipelineEvent::Finish | PipelineEvent::Cancel | PipelineEvent::Close) => {
                         tracing::debug!("pipeline: input {id} ended");
                         flight.ended = true;
                         break;
                     }
-                    Err(RecvError::Closed) => {
+                    None => {
                         tracing::error!("pipeline: the output closed before input {id} ended");
                         flight.ended = true;
                         yield Err(crate::modules::Error::msg("the pipeline stopped"));
                         break;
-                    }
-                    Err(e @ RecvError::Lagged(_)) => {
-                        tracing::error!("pipeline: recv error: {e}");
-                        yield Err(crate::modules::Error::msg(e.to_string()));
                     }
                 }
             }
@@ -761,16 +809,16 @@ impl PipelineHandle {
     /// alive for the next input; drop the handle to end it. Infallible: a
     /// send error means the pipeline is already dead, which is fine.
     pub async fn cancel(&self) {
-        let in_flight = self
-            .in_flight
+        let in_flight: Vec<InputId> = self
+            .routes
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .copied()
+            .collect();
         for id in in_flight {
-            let _ = self.input.send(Envelope {
-                input: id,
-                event: PipelineEvent::Cancel,
-            });
+            let event = PipelineEvent::Cancel;
+            let _ = self.input.send(Envelope { input: id, event }).await;
         }
     }
 }
@@ -846,13 +894,16 @@ impl Pipe {
             .find_map(|(id, x)| x.downcast_ref::<T>().map(|y| (id.as_str(), y)))
     }
 
-    // [spec:drt:req:pipeline.handle.wiring]
+    // [spec:drt:req:pipeline.handle.wiring+1]
+    // [spec:drt:req:pipeline.handle.lossless]
+    // [spec:drt:req:pipeline.handle.routing]
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
     // [spec:drt:req:pipeline.multiple-inputs]
     // [spec:drt:req:pipeline.output-entry+1]
-    /// Starts the pipeline: spawns a Tokio task per command, joined by
-    /// broadcast channels from the entry to the output command, and gives the
+    /// Starts the pipeline: spawns a Tokio task per command from the entry
+    /// to the output command, each reading a bounded channel of its own, and
+    /// a router that gives each input's events to its stream; and gives the
     /// handle that feeds them. The commands are shared with every other
     /// handle started from this `Pipe`. A pipeline whose output is its entry
     /// starts no command, and gives each input of its entry's type back
@@ -874,14 +925,72 @@ impl Pipe {
         config: Arc<serde_json::Value>,
         tap: Option<Arc<TapFn>>,
     ) -> Result<PipelineHandle, Error> {
-        let (main_input_tx, _main_input_rx) = broadcast::channel(CHANNEL_CAPACITY);
-        let mut cache: IndexMap<&str, PipelineValueTx> = IndexMap::new();
-        let mut outputs: HashMap<&str, PipelineValueRx> = HashMap::new();
-        let mut handles: HashMap<&str, JoinHandle<Result<(), crate::modules::Error>>> =
-            HashMap::new();
-
-        cache.insert("#/entry", main_input_tx.clone());
         let output_ref = &*self.defn.output.r#ref;
+        let wired = self.wire()?;
+
+        // Every channel is made before any task starts, so nothing is sent
+        // before the stage that is to read it has a channel. Each command
+        // reads a channel of its own, and the router one more, fed by the
+        // command or entry they take.
+        let mut feeds: HashMap<&str, Vec<mpsc::Sender<Envelope>>> = HashMap::new();
+        let mut inboxes: HashMap<&str, PipelineValueRx> = HashMap::new();
+        for &(key, input) in &wired {
+            let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
+            feeds.entry(input).or_default().push(tx);
+            inboxes.insert(key, rx);
+        }
+        let (tx, output) = mpsc::channel(CHANNEL_CAPACITY);
+        feeds.entry(output_ref).or_default().push(tx);
+
+        let mut handles = Vec::new();
+        for &(key, _) in &wired {
+            let command = &self.defn.commands[key];
+            let cmd = Arc::clone(&self.modules[key]);
+            let tap = tap.clone().map(|x| Tap {
+                key: key.to_string().into(),
+                command: Arc::new(command.clone()),
+                tap: x,
+            });
+            let cmd_config = config
+                .as_object()
+                .and_then(|obj| obj.get(key))
+                .map(|v| Arc::new(v.clone()))
+                .unwrap_or_else(|| Arc::new(serde_json::Value::Null));
+            let consumers = feeds.remove(key).unwrap_or_default();
+            let inbox = inboxes
+                .remove(key)
+                .expect("each wired command has a channel");
+            handles.push(cmd.forward_stream(inbox, PipelineValueTx { consumers }, tap, cmd_config));
+        }
+
+        let input = PipelineValueTx {
+            consumers: feeds.remove("#/entry").unwrap_or_default(),
+        };
+        let routes = Routes::default();
+        handles.push(tokio::spawn(route(output, Arc::clone(&routes))));
+        let (cancels, cancelled) = mpsc::unbounded_channel();
+        handles.push(tokio::spawn(send_cancels(cancelled, input.clone())));
+
+        Ok(PipelineHandle {
+            handles,
+            entry: self.defn.entry.value_type,
+            input,
+            routes,
+            cancels,
+            next_input: AtomicU64::new(1),
+            slots: Arc::new(tokio::sync::Semaphore::new(MAX_INPUTS_IN_FLIGHT)),
+        })
+    }
+
+    // [spec:drt:req:pipeline.handle.wiring+1]
+    // [spec:drt:req:pipeline.multiple-inputs]
+    /// The commands to start, in the order they are wired, each with the id
+    /// of the command it takes, or `#/entry`. In passes over the commands it
+    /// wires each whose input is wired, until the output is.
+    fn wire(&self) -> Result<Vec<(&str, &str)>, Error> {
+        let output_ref = &*self.defn.output.r#ref;
+        let mut wired: Vec<(&str, &str)> = Vec::new();
+        let mut available: HashSet<&str> = HashSet::from(["#/entry"]);
 
         tracing::debug!(
             "create_stream: output_ref={output_ref}, commands={:?}",
@@ -889,60 +998,20 @@ impl Pipe {
         );
 
         let mut iteration = 0u32;
-        while !cache.contains_key(output_ref) {
-            let prev_len = cache.len();
+        while !available.contains(output_ref) {
+            let prev_len = available.len();
 
             for (key, command) in self.defn.commands.iter() {
-                if cache.contains_key(&**key) {
+                if available.contains(&**key) {
                     continue;
                 }
-
-                match &command.input {
-                    InputValue::Single(x) => {
-                        if !cache.contains_key(&*x.r#ref) {
-                            continue;
-                        }
-                    }
+                let input = match &command.input {
+                    InputValue::Single(x) if available.contains(&*x.r#ref) => &*x.r#ref,
+                    InputValue::Single(_) => continue,
                     InputValue::Multiple(x) => {
-                        if !x.iter().all(|x| cache.contains_key(&*x.r#ref)) {
+                        if !x.iter().all(|x| available.contains(&*x.r#ref)) {
                             continue;
                         }
-                    }
-                }
-
-                tracing::debug!("create_stream: wiring command {key}");
-                let cmd = Arc::clone(self.modules.get(&**key).unwrap());
-
-                match &command.input {
-                    InputValue::Single(x) => {
-                        let parent_input = cache.get(&*x.r#ref).unwrap().clone();
-                        let parent_output = parent_input.subscribe();
-                        let (child_input, child_output) =
-                            broadcast::channel::<Envelope>(CHANNEL_CAPACITY);
-
-                        let tap = tap.clone().map(|x| Tap {
-                            key: key.to_string().into(),
-                            command: Arc::new(command.clone()),
-                            tap: x,
-                        });
-                        // Extract command-specific config or use empty object
-                        let cmd_config = config
-                            .as_object()
-                            .and_then(|obj| obj.get(key))
-                            .map(|v| Arc::new(v.clone()))
-                            .unwrap_or_else(|| Arc::new(serde_json::Value::Null));
-
-                        let handle =
-                            cmd.forward_stream(parent_output, child_input.clone(), tap, cmd_config);
-                        handles.insert(key, handle);
-                        cache.insert(key, child_input);
-                        outputs.insert(key, child_output);
-
-                        if output_ref == *key {
-                            break;
-                        }
-                    }
-                    InputValue::Multiple(_) => {
                         return Err(Error::Command(
                             crate::modules::Error::msg(format!(
                                 "command {key} takes several inputs, which the runtime cannot join yet"
@@ -951,19 +1020,24 @@ impl Pipe {
                             .in_command(key),
                         ));
                     }
+                };
+                tracing::debug!("create_stream: wiring command {key}");
+                wired.push((key, input));
+                available.insert(key);
+                if output_ref == *key {
+                    break;
                 }
             }
 
-            if cache.len() == prev_len {
+            if available.len() == prev_len {
                 let missing: Vec<_> = self
                     .defn
                     .commands
                     .keys()
-                    .filter(|k| !cache.contains_key(&***k))
+                    .filter(|k| !available.contains(&***k))
                     .collect();
                 tracing::error!(
-                    "create_stream: no progress, stuck commands: {missing:?}, have: {:?}",
-                    cache.keys().collect::<Vec<_>>()
+                    "create_stream: no progress, stuck commands: {missing:?}, have: {available:?}"
                 );
                 return Err(Error::Command(crate::modules::Error::msg(format!(
                     "Pipeline stuck: cannot resolve dependencies for {missing:?}"
@@ -974,20 +1048,6 @@ impl Pipe {
         }
 
         tracing::debug!("create_stream: DAG complete after {iteration} iterations");
-
-        // Only the entry is in `cache` without a channel in `outputs`.
-        let main_output_rx = outputs
-            .remove(output_ref)
-            .unwrap_or_else(|| main_input_tx.subscribe());
-
-        Ok(PipelineHandle {
-            handles: handles.into_values().collect(),
-            entry: self.defn.entry.value_type,
-            input: main_input_tx,
-            output: main_output_rx,
-            next_input: AtomicU64::new(1),
-            in_flight: Default::default(),
-            slots: Arc::new(tokio::sync::Semaphore::new(MAX_INPUTS_IN_FLIGHT)),
-        })
+        Ok(wired)
     }
 }

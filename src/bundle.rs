@@ -294,7 +294,7 @@ impl Bundle {
         Self::_from_path_named(contents_path, Some(pipeline_name)).await
     }
 
-    // [spec:drt:def:pipeline.handle]
+    // [spec:drt:def:pipeline.handle+1]
     // [spec:drt:req:pipeline.config]
     /// Starts the pipeline, and gives the handle to run inputs through. Each
     /// call starts a new run, with its own tasks, sharing the initialized

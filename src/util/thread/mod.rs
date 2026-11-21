@@ -168,16 +168,19 @@ mod tests {
     // [spec:drt:req:module.blocking-errors/test]
     #[tokio::test]
     async fn a_blocking_panic_fails_only_its_input() {
-        let (input_tx, input_rx) = tokio::sync::broadcast::channel(16);
-        let (output_tx, mut output_rx) = tokio::sync::broadcast::channel(16);
+        let (input_tx, input_rx) = tokio::sync::mpsc::channel(16);
+        let (output_tx, mut output_rx) = tokio::sync::mpsc::channel(16);
+        let output = crate::modules::PipelineValueTx {
+            consumers: vec![output_tx],
+        };
         let stage = Arc::new(Fragile).forward_stream(
             input_rx,
-            output_tx,
+            output,
             None,
             Arc::new(serde_json::Value::Null),
         );
 
-        input_tx.send(value(1, "panic")).unwrap();
+        input_tx.send(value(1, "panic")).await.unwrap();
         let failed = output_rx.recv().await.unwrap();
         assert_eq!(failed.input, 1);
         match failed.event {
@@ -187,7 +190,7 @@ mod tests {
             other => panic!("the panicking input fails, not {other}"),
         }
 
-        input_tx.send(value(2, "fine")).unwrap();
+        input_tx.send(value(2, "fine")).await.unwrap();
         let fine = output_rx.recv().await.unwrap();
         assert_eq!(fine.input, 2);
         match fine.event {
@@ -195,7 +198,7 @@ mod tests {
             other => panic!("the next input gets its value, not {other}"),
         }
 
-        input_tx.send(Envelope::close()).unwrap();
+        input_tx.send(Envelope::close()).await.unwrap();
         assert!(matches!(
             output_rx.recv().await.unwrap().event,
             PipelineEvent::Close
