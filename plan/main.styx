@@ -374,6 +374,14 @@ children (
                     main ([spec:drt:req:pipeline.assets-map])
                 }
                 deps (pipeline.definition)
+                log (
+                    {
+                        at 2026-11-21T11:07:40.323648Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

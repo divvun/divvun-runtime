@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T11:07:06.79926Z
+last_sync_at 2026-11-21T11:10:28.743383Z
 
 rule_versions (
     {id bundle, version 0}
@@ -554,6 +554,28 @@ impl_evidence (
         {impl_name main, rule module.worker.in-place}
         {impl_name main, rule module.worker.reply}
         {impl_name main, rule module.worker.serial}
+    ), rule_versions_seen (
+        {id module, version 0}
+        {id module.arg, version 0}
+        {id module.asset-cache, version 0}
+        {id module.asset-cache.retry, version 0}
+        {id module.asset-cache.single-flight, version 0}
+        {id module.asset-cache.weak, version 0}
+        {id module.command, version 0}
+        {id module.error, version 0}
+        {id module.error.location, version 1}
+        {id module.features, version 0}
+        {id module.forward, version 0}
+        {id module.init, version 0}
+        {id module.register, version 0}
+        {id module.struct, version 0}
+        {id module.ty, version 0}
+        {id module.ty.tag, version 0}
+        {id module.worker, version 0}
+        {id module.worker.gone, version 0}
+        {id module.worker.in-place, version 0}
+        {id module.worker.reply, version 0}
+        {id module.worker.serial, version 0}
     )}
     {id modules.speech, covered_rules (
         speech.normalize
@@ -699,6 +721,11 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
+    )}
+    {id fixes.assets-map, covered_rules (
+        pipeline.assets-map
+    ), covered_claims (
+        {impl_name main, rule pipeline.assets-map}
     )}
 )
 

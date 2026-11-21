@@ -133,10 +133,12 @@ impl PipelineBundle {
 
 impl PipelineDefinition {
     // [spec:drt:req:pipeline.definition.assets]
+    // [spec:drt:req:pipeline.assets-map]
     /// Lists the paths the commands take as arguments: the values of every
     /// argument whose type mentions `path` (`path`, `[path]`, `{path}`), as
-    /// written, unresolved. A path named twice is listed twice. Panics if a
-    /// `{path}` argument holds a value that is not a string.
+    /// written, unresolved. A path named twice is listed twice. An argument
+    /// whose value is not a string, or a list or map of nothing but strings,
+    /// gives none.
     pub fn assets(&self) -> Vec<PathBuf> {
         self.commands
             .values()
@@ -435,28 +437,28 @@ impl Value {
         }
     }
 
-    /// Reads the value as paths by key, if it is a [`Map`](Value::Map). The
-    /// paths are as written. Panics if any of its values is not a string.
+    // [spec:drt:req:pipeline.assets-map]
+    /// Reads the value as paths by key, if it is a [`Map`](Value::Map) of
+    /// nothing but strings. The paths are as written.
     pub fn try_as_map_path(&self) -> Option<IndexMap<String, PathBuf>> {
         match self {
-            Value::Map(x) => Some(
-                x.iter()
-                    .map(|(k, v)| (k.clone(), v.try_as_path().unwrap()))
-                    .collect(),
-            ),
+            Value::Map(x) => x
+                .iter()
+                .map(|(k, v)| Some((k.clone(), v.try_as_path()?)))
+                .collect(),
             _ => None,
         }
     }
 
-    /// Reads the value as strings by key, if it is a [`Map`](Value::Map).
-    /// Panics if any of its values is not a string.
+    // [spec:drt:req:pipeline.assets-map]
+    /// Reads the value as strings by key, if it is a [`Map`](Value::Map) of
+    /// nothing but strings.
     pub fn try_as_map_string(&self) -> Option<IndexMap<String, String>> {
         match self {
-            Value::Map(x) => Some(
-                x.iter()
-                    .map(|(k, v)| (k.clone(), v.try_as_string().unwrap()))
-                    .collect(),
-            ),
+            Value::Map(x) => x
+                .iter()
+                .map(|(k, v)| Some((k.clone(), v.try_as_string()?)))
+                .collect(),
             _ => None,
         }
     }
