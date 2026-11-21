@@ -46,9 +46,9 @@ pub async fn start_runtime(glue_url: String) -> Result<(), GlueError> {
         .await
         .map_err(|_| GlueError::new(Code::ThreadFailed, "the runtime's thread did not start"))?
         .map_err(|e| GlueError::new(Code::ThreadFailed, e))?;
-    RUNTIME
-        .set(handle)
-        .map_err(|_| GlueError::new(Code::Internal, "the runtime is started already"))
+    // `start_host` lets only the first call through, so nothing has set it.
+    let _ = RUNTIME.set(handle);
+    Ok(())
 }
 
 // [spec:drt:req:wasm.runtime-thread]

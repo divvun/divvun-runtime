@@ -351,7 +351,6 @@ impl CommandRunner for Suggest {
                 &fluent_loader,
                 error_mappings,
                 ignores.map(IdSet),
-                None,
             );
 
             if cg_output {
@@ -1281,7 +1280,6 @@ struct Suggester<'a> {
     generator: Arc<AnyTransducer>,
     error_mappings: Arc<IndexMap<String, Vec<Id>>>,
     ignores: IdSet,
-    includes: IdSet,
     delimiters: HashSet<String>, // run_sentence(NulAndDelimiters) will return after seeing a cohort with one of these forms
     hard_limit: usize, // run_sentence(NulAndDelimiters) will always flush after seeing this many cohorts
     generate_all_readings: bool,
@@ -1319,7 +1317,6 @@ impl<'a> Suggester<'a> {
         fluent_loader: &'a FluentLoader,
         error_mappings: Arc<IndexMap<String, Vec<Id>>>,
         ignores: Option<IdSet>,
-        includes: Option<IdSet>,
     ) -> Self {
         Suggester {
             locales,
@@ -1329,7 +1326,6 @@ impl<'a> Suggester<'a> {
             generate_all_readings,
             hard_limit: 1000,
             ignores: ignores.unwrap_or_default(),
-            includes: includes.unwrap_or_default(),
             fluent_loader,
         }
     }
@@ -1445,8 +1441,6 @@ impl<'a> Suggester<'a> {
         {
             return None;
         } else if self.ignores.matches(cg3_tag) {
-            return None;
-        } else if !self.includes.is_empty() && !self.includes.matches(err_id) {
             return None;
         }
 

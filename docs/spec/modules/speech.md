@@ -94,10 +94,10 @@ module is in builds with `mod-speech`.
 > one command share its synthesiser and take turns with it. An input that is
 > not a string fails the run.
 
-> [spec:drt:def:speech.tts.args]
+> [spec:drt:def:speech.tts.args+1]
 > `speech.tts` takes `voice_model` and `vocoder_model`, the bundle assets
 > holding the two models, which are memory-mapped; `speaker` and
-> `language`, whole-number ids; and `config`, a `TtsConfig` of the model's
+> `language`, whole-number ids; and `config`, any JSON, such as the model's
 > voices, which nothing reads. The configuration a run is given under the command's
 > id may set `speaker` and `language` (whole numbers, overriding the
 > arguments), `pace` (the speaking rate, 1 by default, higher being faster),

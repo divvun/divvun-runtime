@@ -223,33 +223,3 @@ export function merge(...inputs: InputSingle[]): never {
     `merge of ${inputs.length} inputs: a command cannot yet take several inputs`,
   );
 }
-
-// [spec:drt:sem:ts-api.core.to-json]
-/**
- * A pipeline as the JSON the runtime reads: its entry, the reference to
- * the command whose output is the pipeline's, and every command by id.
- *
- * @param entry The pipeline's entry.
- * @param output The reference to the pipeline's last command.
- * @param commands Every command of the pipeline, by id.
- * @returns The pipeline's JSON, indented.
- */
-export function toJson(
-  entry: Entry,
-  output: Ref,
-  commands: { [key: string]: Command },
-): string {
-  return JSON.stringify(
-    {
-      commands,
-      entry,
-      output,
-    },
-    null,
-    2,
-  );
-}
-
-// Global function to convert pipeline to JSON - this will be called by Deno
-// [spec:drt:sem:ts-api.core.to-json]
-(globalThis as any).__divvun_runtime_to_json = toJson;

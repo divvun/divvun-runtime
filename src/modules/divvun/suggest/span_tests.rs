@@ -22,7 +22,6 @@ async fn unchanged_cohorts_keep_their_place_in_suggestions() {
         &fluent_loader,
         Arc::new(IndexMap::new()),
         None,
-        None,
     );
 
     // The error on the first cohort spans to the third, which alone changes;

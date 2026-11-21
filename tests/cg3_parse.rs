@@ -44,19 +44,47 @@ fn lone_quotes_and_wide_spaces_do_not_panic() {
 }
 
 // [spec:drt:req:cg3.parse-advances/test]
-#[test]
-fn sentences_reach_the_end_past_bad_lines() {
+#[cfg(feature = "fs")]
+#[tokio::test]
+async fn sentences_reach_the_end_past_bad_lines() {
+    use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
+    use futures_util::StreamExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let pipeline = serde_json::json!({
+        "entry": { "value_type": "string" },
+        "output": { "ref": "sentences" },
+        "commands": {
+            "sentences": {
+                "module": "cg3",
+                "command": "sentences",
+                "input": { "ref": "#/entry" },
+                "returns": "[string]"
+            }
+        }
+    });
+    std::fs::write(
+        dir.path().join("pipeline.json"),
+        serde_json::to_vec(&pipeline).unwrap(),
+    )
+    .unwrap();
+    let pipe = Bundle::from_path(dir.path())
+        .await
+        .unwrap()
+        .create(serde_json::json!({}))
+        .await
+        .unwrap();
+
     let stream =
         "\"broken\n\"<Dat>\"\n\t\"dat\" Pron\n\"<.>\"\n\t\".\" CLB\n\"<Ja>\"\n\t\"ja\" CC\n";
-    let sentences: Vec<_> = Output::new(stream)
-        .sentences()
+    let sentences: Vec<_> = pipe
+        .forward(PipelineValue::String(stream.into()))
+        .await
         .take(8)
-        .map(|s| s.map_err(|_| ()))
-        .collect();
-    assert_eq!(
-        sentences,
-        [Err(()), Ok("dat.".to_string()), Ok("ja".to_string())]
-    );
+        .map(|value| value.unwrap().try_into_string().unwrap())
+        .collect()
+        .await;
+    assert_eq!(sentences, ["Dat .", "Ja"]);
 }
 
 // [spec:drt:req:cg3.reading-depth/test]

@@ -138,7 +138,6 @@ children (
                         [spec:drt:syn:cg3.stream.reading]
                         [spec:drt:req:cg3.stream.iter]
                         [spec:drt:req:cg3.stream.display]
-                        [spec:drt:req:cg3.stream.text]
                         [spec:drt:req:cg3.vislcg3.model]
                         [spec:drt:req:cg3.vislcg3.trace]
                         [spec:drt:req:cg3.streamcmd.vars]
@@ -831,12 +830,7 @@ children (
                 [spec:drt:req:ts-api.jsdoc]
                 [spec:drt:req:ts-api.package]
             )
-            ts (
-                [spec:drt:def:ts-api.core]
-                [spec:drt:req:ts-api.core.registry]
-                [spec:drt:def:ts-api.core.ref]
-                [spec:drt:sem:ts-api.core.to-json]
-            )
+            ts ([spec:drt:def:ts-api.core] [spec:drt:req:ts-api.core.registry] [spec:drt:def:ts-api.core.ref])
         }
         deps (modules.registry)
     }
@@ -1475,6 +1469,22 @@ children (
                         id hardening.cleanup.commands
                         title "Remove dead code in bundles and commands: bundle::Error::Io, cg3's InvalidInput and Output::sentences and its unreachable config branch, suggest's includes, toJson, wasm's unreachable start branch, and the unused tts config"
                         deps (hardening.cleanup.registry fixes.tts-config)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T19:45:18.673458Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T19:49:55.734843Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {

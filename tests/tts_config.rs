@@ -27,7 +27,7 @@ fn tts_config_is_optional_and_documented_unused() {
         .and_then(|rest| rest.split('}').next())
         .expect("speech.ts declares TtsOptions");
     let (doc, declaration) = options
-        .split_once("    config?: TtsConfig;")
+        .split_once("    config?: any;")
         .expect("TtsOptions declares config optional");
     let doc = doc.lines().last().unwrap_or_default();
     assert!(doc.contains("unused"), "config's JSDoc is {doc:?}");

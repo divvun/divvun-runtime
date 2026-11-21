@@ -89,11 +89,6 @@ every generated module file imports as `mod.ts`.
 > making one from a command `_current` does not hold throws. Made from a `Ref`,
 > it is that ref's `ref`; made from an `Entry`, it is `#/entry`.
 
-> [spec:drt:sem:ts-api.core.to-json]
-> `toJson(entry, output, commands)` gives the JSON of one pipeline,
-> `{ commands, entry, output }`, indented by two spaces, and `mod.ts` makes it
-> `globalThis.__divvun_runtime_to_json` when it loads.
-
 ## More defects to fix
 
 > [spec:drt:req:ts-api.command-fn.optional-options]

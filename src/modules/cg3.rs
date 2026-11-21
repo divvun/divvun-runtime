@@ -565,59 +565,6 @@ impl<'a> Output<'a> {
         })
     }
 
-    // [spec:drt:req:cg3.stream.text]
-    /// Iterates the stream's sentences as text, trimmed: the base form of each
-    /// cohort's first kept reading (its word form if it has none) and the text
-    /// of the blanks, with `\n` made a newline. A sentence ends after a cohort
-    /// whose first kept reading is tagged `CLB` and has a base form other than
-    /// `,`. A line that does not parse gives its error in place of a sentence.
-    pub fn sentences(&'a self) -> impl Iterator<Item = Result<String, ParseError>> {
-        let mut iter = self.iter();
-
-        std::iter::from_fn(move || {
-            let mut sentence = String::new();
-
-            for block in iter.by_ref() {
-                let block = match block {
-                    Ok(v) => v,
-                    Err(e) => return Some(Err(e)),
-                };
-
-                match block {
-                    Block::Cohort(cohort) => {
-                        sentence.push_str(
-                            cohort
-                                .kept()
-                                .next()
-                                .map(|r| r.base_form)
-                                .unwrap_or(cohort.word_form),
-                        );
-                        if cohort
-                            .kept()
-                            .next()
-                            // Rudimentary check for sentence end. We want to include '.', '?', '!', but not commas.
-                            .map(|x| x.base_form != "," && x.tags.contains(&"CLB"))
-                            .unwrap_or(false)
-                        {
-                            return Some(Ok(sentence.trim().to_string()));
-                        }
-                    }
-                    Block::Escaped(text) => {
-                        let text = text.replace("\\n", "\n");
-                        sentence.push_str(&text);
-                    }
-                    Block::StreamCmd(_) | Block::Text(_) => {}
-                }
-            }
-
-            if !sentence.is_empty() {
-                return Some(Ok(sentence.trim().to_string()));
-            }
-
-            None
-        })
-    }
-
     // [spec:drt:req:cg3.stream.iter+1]
     // [spec:drt:syn:cg3.stream.reading]
     // [spec:drt:req:cg3.parse-advances]
@@ -1386,23 +1333,13 @@ impl Vislcg3 {
                 Error::msg("model_path missing").at("pipeline.json", "/args/model_path")
             })?;
 
-        let config = match kwargs
-            .remove("config")
-            .and_then(|x| x.value)
-            .map(|x| x.try_as_json())
-        {
-            Some(Ok(c)) => {
-                let config: Vislcg3Config = serde_json::from_value(c)
-                    .map_err(|e| Error::wrap(e).at("pipeline.json", "/args/config"))?;
-                Some(config)
-            }
-            Some(Err(e)) => {
-                return Err(Error::msg(format!("config arg is not valid JSON: {}", e))
-                    .at("pipeline.json", "/args/config"));
-            }
-            None => None,
+        let config: Vislcg3Config = match kwargs.remove("config").and_then(|x| x.value) {
+            Some(value) => value
+                .try_as_json()
+                .and_then(serde_json::from_value)
+                .map_err(|e| Error::wrap(e).at("pipeline.json", "/args/config"))?,
+            None => Vislcg3Config::default(),
         };
-        let config = config.unwrap_or_default();
 
         let identity = context.file_identity(&model_path)?;
         let core = match cache_peek(&GRAMMAR_CACHE, &identity) {
@@ -1847,7 +1784,7 @@ mod sentences_tests {
         assert_eq!(Output::new(cg3).to_string(), cg3);
     }
 
-    // [spec:drt:req:cg3.stream.text/test]
+    // [spec:drt:sem:cg3.sentences/test]
     /// A CLB the grammar removed must not still break the sentence — that is
     /// exactly the disambiguation the rule just rejected.
     #[test]
@@ -1864,11 +1801,8 @@ mod sentences_tests {
             "\t\"bar\" N Sg Nom\n",
         );
 
-        let output = Output::new(cg3);
-        let sentences = output
-            .sentences()
-            .collect::<Result<Vec<_>, _>>()
-            .expect("parse");
+        let breakers = crate::modules::cg3_util::default_sentence_breakers();
+        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
 
         // Treating the removed CLB as live would split this into two.
         assert_eq!(sentences, vec!["foo . bar"]);

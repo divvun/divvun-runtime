@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T19:42:11.97949Z
+last_sync_at 2026-11-21T19:49:51.342121Z
 
 rule_versions (
     {id bundle, version 0}
@@ -32,7 +32,6 @@ rule_versions (
     {id cg3.stream.display-total, version 0}
     {id cg3.stream.iter, version 1}
     {id cg3.stream.reading, version 0}
-    {id cg3.stream.text, version 0}
     {id cg3.streamcmd, version 0}
     {id cg3.streamcmd.vars, version 0}
     {id cg3.to-json, version 0}
@@ -203,7 +202,7 @@ rule_versions (
     {id speech.tts, version 0}
     {id speech.tts-config, version 0}
     {id speech.tts-pace, version 0}
-    {id speech.tts.args, version 0}
+    {id speech.tts.args, version 1}
     {id speech.tts.args-errors, version 0}
     {id speech.tts.recover, version 0}
     {id speech.tts.ssml, version 0}
@@ -226,7 +225,6 @@ rule_versions (
     {id ts-api.core, version 1}
     {id ts-api.core.ref, version 0}
     {id ts-api.core.registry, version 0}
-    {id ts-api.core.to-json, version 0}
     {id ts-api.generate, version 0}
     {id ts-api.generate.no-annotations, version 0}
     {id ts-api.jsdoc, version 0}
@@ -341,6 +339,7 @@ assertions (
     {id hardening.cleanup.registry, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:02:00.199698Z}
     {id hardening.cleanup.lol-test, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:21:11.094791Z}
     {id hardening.pipeline.parse-once, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:26:17.222164Z}
+    {id hardening.cleanup.commands, kind @complete, author "brendan@necessary.nu", at 2026-11-21T19:49:55.734843Z}
 )
 
 impl_evidence (
@@ -810,6 +809,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id ts-api.generate.no-annotations, version 0}
     )}
+    {id hardening.ts-api.optional-options, covered_rules (
+        ts-api.command-fn.optional-options
+    ), covered_claims (
+        {impl_name main, rule ts-api.command-fn.optional-options}
+    ), rule_versions_seen (
+        {id ts-api.command-fn.optional-options, version 0}
+    )}
     {id modules.cg3, covered_rules (
         cg3.mwesplit
         cg3.sentences
@@ -1094,11 +1100,6 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
-    )}
-    {id hardening.ts-api.optional-options, covered_rules (
-        ts-api.command-fn.optional-options
-    ), covered_claims (
-        {impl_name main, rule ts-api.command-fn.optional-options}
     )}
 )
 

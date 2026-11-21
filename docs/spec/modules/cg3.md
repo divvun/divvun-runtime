@@ -69,15 +69,6 @@ in builds with `mod-cg3`.
 > MUST be written as it came, where `iter` gives its error
 > (`cg3.stream.display-total`).
 
-> [spec:drt:req:cg3.stream.text]
-> `Output::sentences` MUST give the stream's text a sentence at a time, each
-> trimmed: for each cohort the base form of its first kept reading, or its
-> word form when it has none, and for each blank its text with `\n` made a
-> newline, run together. A sentence MUST end after a cohort whose first kept
-> reading is tagged `CLB` and has a base form other than `,`; what follows
-> the last such cohort is a sentence too when it holds a cohort or a blank.
-> A block that does not parse gives its error in place of a sentence.
-
 ## vislcg3
 
 > [spec:drt:sem:cg3.vislcg3]

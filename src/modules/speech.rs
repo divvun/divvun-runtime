@@ -4,11 +4,10 @@ use std::{
 };
 
 use async_trait::async_trait;
-use divvun_runtime_macros::{rt_command, rt_struct};
+use divvun_runtime_macros::rt_command;
 use divvun_speech::{Options, SAMPLE_RATE, Synthesizer};
 use hfst::hfst_transducer::AnyTransducer;
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
 
 use crate::{ast, modules::Error};
 
@@ -952,28 +951,6 @@ impl CommandRunner for Normalize {
     }
 }
 
-/// Voice configuration for a single language. Nothing reads it yet.
-#[rt_struct(module = "speech")]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TtsVoiceConfig {
-    /// The voice's name.
-    pub name: String,
-    /// The id of the language.
-    pub language: usize,
-    /// Names of the voice's speakers, by speaker id.
-    pub speakers: HashMap<u32, String>,
-}
-
-// [spec:drt:def:speech.tts.args]
-/// TTS configuration containing all available voices, as `speech.tts` takes it
-/// in `config`. Nothing reads it yet.
-#[rt_struct(module = "speech")]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TtsConfig {
-    /// The voices, each under its own key.
-    pub voices: HashMap<String, TtsVoiceConfig>,
-}
-
 /// Synthesises speech from text and outputs it as a WAV file of mono 32-bit
 /// float samples.
 ///
@@ -1004,9 +981,10 @@ struct Tts {
     language: i64,
     #[facet(opaque)]
     speech: RebuildOnPanic<Synthesizer>,
-    /// The model's voices. Optional, and unused: nothing reads it.
+    /// Any JSON, such as the model's voices. Optional, and unused: nothing
+    /// reads it.
     #[facet(opaque)]
-    config: Option<TtsConfig>,
+    config: Option<serde_json::Value>,
 }
 
 // [spec:drt:req:speech.tts-config]
@@ -1015,11 +993,11 @@ struct Tts {
     name = "tts",
     output = "Bytes",
     kind = "audio",
-    args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config? = "TtsConfig"]
+    args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config? = "Json"]
 )]
 impl Tts {
     // [spec:drt:req:speech.tts.args-errors]
-    // [spec:drt:def:speech.tts.args]
+    // [spec:drt:def:speech.tts.args+1]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -1050,20 +1028,6 @@ impl Tts {
             .and_then(|x| x.try_as_int())
             .map(|x| x as i64)
             .ok_or_else(|| Error::msg("Missing language").at("pipeline.json", "/args/language"))?;
-        // let config = kwargs
-        //     .get("config")
-        //     .and_then(|x| x.value.as_ref())
-        //     .map(|x| x.try_as_json())
-        //     .ok_or_else(|| Error::msg("Missing config").at("pipeline.json", "/args/config"))?
-        //     .map_err(|e| {
-        //         Error::msg(format!("config is not valid JSON: {}", e))
-        //             .at("pipeline.json", "/args/config")
-        //     })?;
-        // let config: TtsConfig = serde_json::from_value(config).map_err(|e| {
-        //     Error::msg(format!("config is not valid TtsConfig: {}", e))
-        //         .at("pipeline.json", "/args/config")
-        // })?;
-
         let voice_model = mapped(context.memory_map_file(&voice_model).await?, &voice_model)?;
         let vocoder_model = mapped(
             context.memory_map_file(&vocoder_model).await?,
@@ -1206,7 +1170,7 @@ async fn speak_sentence(
 }
 
 // [spec:drt:sem:speech.tts]
-// [spec:drt:def:speech.tts.args]
+// [spec:drt:def:speech.tts.args+1]
 // [spec:drt:req:speech.tts.ssml]
 #[async_trait]
 impl CommandRunner for Tts {

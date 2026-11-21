@@ -22,7 +22,6 @@ async fn encoding_names_the_unit_positions_are_in() {
         &fluent_loader,
         Arc::new(IndexMap::new()),
         None,
-        None,
     );
     let text = "\"<viessu>\"\n\t\"viessu\" N\n";
 

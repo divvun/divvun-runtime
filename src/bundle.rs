@@ -19,9 +19,6 @@ use crate::{
 pub enum Error {
     // See `ast::Error`: `transparent` keeps the message from being repeated
     // once per wrapper layer.
-    /// An I/O error.
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
     /// The pipeline's commands could not be initialized or started.
     #[error(transparent)]
     #[diagnostic(transparent)]
