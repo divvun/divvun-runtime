@@ -16,7 +16,6 @@ pub struct Reverse;
 #[rt_command(
     module = "example",
     name = "reverse", 
-    input = [String],
     output = "String",
     args = []
 )]
@@ -56,7 +55,6 @@ pub struct Upper;
 #[rt_command(
     module = "example",
     name = "upper",
-    input = [String],
     output = "String",
     args = []
 )]

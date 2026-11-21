@@ -92,7 +92,6 @@ children (
                         [spec:drt:req:module.register]
                         [spec:drt:def:module.arg]
                         [spec:drt:def:module.ty]
-                        [spec:drt:syn:module.ty.tag]
                         [spec:drt:def:module.struct]
                         [spec:drt:req:module.init]
                         [spec:drt:sem:module.forward]
@@ -1278,6 +1277,22 @@ children (
                         id hardening.cleanup.registry
                         title "Remove the module registry's dead code: PipelineValueFut, CommandDef::assets and AssetDep, CommandDef::input, Ty::Union, Ty's FromStr, the exposed ErrorKind, and the macro's wrong example"
                         deps (modules.registry)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T16:58:19.109673Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T17:02:00.199698Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {

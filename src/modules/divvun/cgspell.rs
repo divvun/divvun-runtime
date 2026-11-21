@@ -253,7 +253,6 @@ impl TryFrom<divvun_fst::speller::SpellerConfig> for SpellerConfig {
 #[rt_command(
     module = "divvun",
     name = "cgspell",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = [err_model_path = "Path", acc_model_path = "Path", config? = "SpellerConfig"]

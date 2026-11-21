@@ -17,7 +17,6 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     pin::Pin,
-    str::FromStr,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -107,9 +106,6 @@ pub mod speech;
 /// The `ssml` module: `strip`, which removes SSML tags from text.
 #[cfg(feature = "mod-ssml")]
 pub mod ssml;
-
-/// A boxed future of one [`PipelineValue`].
-pub type PipelineValueFut = Pin<Box<dyn Future<Output = Result<PipelineValue, Error>> + Send>>;
 
 // [spec:drt:def:pipeline.handle.envelope]
 /// An event on a channel between a pipeline's stages. Every event but
@@ -437,7 +433,7 @@ impl std::fmt::Display for ErrorLocation {
 // [spec:drt:def:module.error]
 /// What an [`Error`] says: a message of its own, or another error's.
 #[derive(Clone, Debug)]
-pub enum ErrorKind {
+enum ErrorKind {
     /// A message, from [`Error::msg`].
     Msg(String),
     /// Another error, from [`Error::wrap`], shared so the error can be cloned.
@@ -1289,7 +1285,7 @@ pub type InitFn = fn(
     Box<dyn Future<Output = Result<Arc<dyn CommandRunner + Send + Sync>, Error>> + Send>,
 >;
 
-// [spec:drt:def:module.command]
+// [spec:drt:def:module.command+1]
 /// A command as its module registers it: what it takes and gives, and how
 /// to build it. `#[rt_command]` makes one for each command type, and
 /// [`get_modules`] gathers them; [`ts`](crate::ts) writes the TypeScript API
@@ -1300,12 +1296,8 @@ pub struct CommandDef {
     pub name: &'static str,
     /// The name of the module the command belongs to.
     pub module: &'static str,
-    /// The types of value the command takes as input.
-    pub input: &'static [Ty],
     /// The arguments the command takes in its pipeline definition.
     pub args: &'static [Arg],
-    /// The assets the command declares it needs from its bundle.
-    pub assets: &'static [AssetDep],
     /// Builds the command.
     pub init: InitFn,
     /// The type of value the command gives.
@@ -1329,7 +1321,7 @@ pub struct CommandDef {
     pub config_shape: Option<&'static facet::Shape>,
 }
 
-// [spec:drt:def:module.arg]
+// [spec:drt:def:module.arg+1]
 /// An argument a command takes in its pipeline definition.
 #[derive(Debug, Clone)]
 pub struct Arg {
@@ -1369,26 +1361,9 @@ pub struct StructField {
     pub optional: bool,
 }
 
-/// An asset a command declares it needs, in the `assets` of its
-/// `#[rt_command]`.
-#[derive(Debug, Clone)]
-pub enum AssetDep {
-    /// A file the command needs, by path: `required("file.json")`.
-    Required(&'static str),
-    /// Files the command needs, by a pattern their paths match:
-    /// `required(r"pattern")`.
-    RequiredRegex(&'static str),
-    /// A file the command uses if it is there, by path:
-    /// `optional("file.json")`.
-    Optional(&'static str),
-    /// Files the command uses if they are there, by a pattern their paths
-    /// match: `optional(r"pattern")`.
-    OptionalRegex(&'static str),
-}
-
-// [spec:drt:def:module.ty]
-/// The type of a command's input, output or argument. A pipeline's JSON
-/// and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
+// [spec:drt:def:module.ty+1]
+/// The type of a command's output or of one of its arguments. A pipeline's
+/// JSON and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
 #[derive(Debug, Clone)]
 pub enum Ty {
     /// The path of an asset of the bundle, as a string: `path`.
@@ -1413,55 +1388,12 @@ pub enum Ty {
     MapBytes,
     /// A type registered with `#[rt_struct]`, by its name.
     Struct(&'static str),
-    /// Any of several types, named by their names joined with ` | `.
-    Union(Vec<Ty>),
-}
-
-// [spec:drt:syn:module.ty.tag]
-impl FromStr for Ty {
-    type Err = ();
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.starts_with('[') && s.ends_with(']') {
-            let inner = Ty::from_str(&s[1..s.len() - 1])?;
-            return if matches!(inner, Ty::String) {
-                Ok(Ty::ArrayString)
-            } else if matches!(inner, Ty::Bytes) {
-                Ok(Ty::ArrayBytes)
-            } else {
-                Err(())
-            };
-        }
-
-        if s.starts_with("{") && s.ends_with("}") {
-            let inner = Ty::from_str(&s[1..s.len() - 1])?;
-            return if matches!(inner, Ty::Path) {
-                Ok(Ty::MapPath)
-            } else if matches!(inner, Ty::String) {
-                Ok(Ty::MapString)
-            } else if matches!(inner, Ty::Bytes) {
-                Ok(Ty::MapBytes)
-            } else {
-                Err(())
-            };
-        }
-
-        match s {
-            "path" => Ok(Ty::Path),
-            "string" => Ok(Ty::String),
-            "json" => Ok(Ty::Json),
-            "bytes" => Ok(Ty::Bytes),
-            "int" => Ok(Ty::Int),
-            _ => Err(()),
-        }
-    }
 }
 
 impl Ty {
-    // [spec:drt:def:module.ty]
+    // [spec:drt:def:module.ty+1]
     /// The type's name in a pipeline's JSON, such as `string`, `[string]` or
-    /// `{path}`. [`FromStr`] reads every one of these names back but those
-    /// of structs and unions.
+    /// `{path}`.
     pub fn as_dr_type(&self) -> Cow<'static, str> {
         match self {
             Ty::Path => "path".into(),
@@ -1475,15 +1407,11 @@ impl Ty {
             Ty::MapString => "{string}".into(),
             Ty::MapBytes => "{bytes}".into(),
             Ty::Struct(name) => Cow::Owned(name.to_string()),
-            Ty::Union(types) => {
-                let type_strs: Vec<_> = types.iter().map(|t| t.as_dr_type()).collect();
-                Cow::Owned(type_strs.join(" | "))
-            }
         }
     }
 }
 
-// [spec:drt:req:module.register]
+// [spec:drt:req:module.register+1]
 inventory::collect!(&'static CommandDef);
 inventory::collect!(&'static StructDef);
 

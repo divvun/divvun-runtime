@@ -40,7 +40,6 @@ struct Suggest {
 #[rt_command(
     module = "spell",
     name = "suggest",
-    input = [String],
     output = "Json",
     args = [lexicon_path = "Path", mutator_path = "Path"]
 )]

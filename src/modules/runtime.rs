@@ -24,7 +24,6 @@ pub struct Forward {
 #[rt_command(
     module = "runtime",
     name = "forward",
-    input = [String],
     output = "String",
     args = [pipeline_path = "Path"]
 )]

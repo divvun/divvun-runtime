@@ -839,7 +839,6 @@ pub struct StreamCmd {
 #[rt_command(
     module = "cg3",
     name = "streamcmd",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = [key = "String"]
@@ -950,7 +949,6 @@ pub struct Mwesplit {
 #[rt_command(
     module = "cg3",
     name = "mwesplit",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = []
@@ -1030,7 +1028,6 @@ struct Sentences {
 #[rt_command(
     module = "cg3",
     name = "sentences",
-    input = [String],
     output = "ArrayString",
     args = [mode? = "String"]
 )]
@@ -1355,7 +1352,6 @@ struct Vislcg3Config {
 #[rt_command(
     module = "cg3",
     name = "vislcg3",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = [
@@ -1487,12 +1483,7 @@ pub struct ToJson {
     _context: Arc<Context>,
 }
 
-#[rt_command(
-    module = "cg3",
-    name = "to_json",
-    input = [String],
-    output = "Json"
-)]
+#[rt_command(module = "cg3", name = "to_json", output = "Json")]
 impl ToJson {
     /// Builds the command, which takes no arguments.
     pub async fn new(

@@ -16,7 +16,6 @@ pub struct Strip;
 #[rt_command(
     module = "ssml",
     name = "strip",
-    input = [String],
     output = "String",
     args = []
 )]

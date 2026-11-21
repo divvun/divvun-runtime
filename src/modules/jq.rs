@@ -25,7 +25,6 @@ pub struct Jq {
 #[rt_command(
     module = "jq",
     name = "jq",
-    input = [Json],
     output = "Json",
     args = [filter = "String"]
 )]

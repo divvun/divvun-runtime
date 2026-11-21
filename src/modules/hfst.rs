@@ -214,7 +214,6 @@ pub struct Tokenize {
 #[rt_command(
     module = "hfst",
     name = "tokenize",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = [model_path = "Path"]

@@ -34,7 +34,6 @@ pub struct Trickle {
 #[rt_command(
     module = "debug",
     name = "trickle",
-    input = [String],
     output = "String",
     args = [count = "Int", delay_ms = "Int"]
 )]

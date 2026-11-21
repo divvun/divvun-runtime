@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T16:56:21.040825Z
+last_sync_at 2026-11-21T17:04:09.521224Z
 
 rule_versions (
     {id bundle, version 0}
@@ -142,23 +142,22 @@ rule_versions (
     {id jq.filter, version 0}
     {id jq.filter.results, version 0}
     {id module, version 0}
-    {id module.arg, version 0}
+    {id module.arg, version 1}
     {id module.asset-cache, version 0}
     {id module.asset-cache.retry, version 0}
     {id module.asset-cache.single-flight, version 0}
     {id module.asset-cache.weak, version 0}
     {id module.blocking-errors, version 0}
-    {id module.command, version 0}
+    {id module.command, version 1}
     {id module.error, version 0}
     {id module.error.asset-location, version 0}
     {id module.error.location, version 1}
     {id module.features, version 0}
     {id module.forward, version 0}
     {id module.init, version 0}
-    {id module.register, version 0}
+    {id module.register, version 1}
     {id module.struct, version 0}
-    {id module.ty, version 0}
-    {id module.ty.tag, version 0}
+    {id module.ty, version 1}
     {id module.worker, version 0}
     {id module.worker.gone, version 0}
     {id module.worker.in-place, version 0}
@@ -339,6 +338,7 @@ derived_priorities (
 assertions (
     {id docs.fieldbook, kind @complete, author "brendan@necessary.nu", at 2026-11-21T10:54:55.89339Z}
     {id docs.grammar-config, kind @complete, author "brendan@necessary.nu", at 2026-11-21T13:13:06.893872Z}
+    {id hardening.cleanup.registry, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:02:00.199698Z}
 )
 
 impl_evidence (
@@ -662,6 +662,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id wasm.package.outputs-done, version 0}
     )}
+    {id hardening.pipeline.version, covered_rules (
+        pipeline.definition.version-check
+    ), covered_claims (
+        {impl_name main, rule pipeline.definition.version-check}
+    ), rule_versions_seen (
+        {id pipeline.definition.version-check, version 0}
+    )}
     {id modules.cg3, covered_rules (
         cg3.mwesplit
         cg3.sentences
@@ -819,7 +826,6 @@ impl_evidence (
         {id module.register, version 0}
         {id module.struct, version 0}
         {id module.ty, version 0}
-        {id module.ty.tag, version 0}
         {id module.worker, version 0}
         {id module.worker.gone, version 0}
         {id module.worker.in-place, version 0}
@@ -970,11 +976,6 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
-    )}
-    {id hardening.pipeline.version, covered_rules (
-        pipeline.definition.version-check
-    ), covered_claims (
-        {impl_name main, rule pipeline.definition.version-check}
     )}
 )
 

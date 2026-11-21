@@ -50,7 +50,6 @@ struct Phon {
 #[rt_command(
     module = "speech",
     name = "phon",
-    input = [String],
     output = "String",
     args = [model = "Path", tag_models = "MapPath"]
 )]
@@ -279,7 +278,6 @@ impl NormalizedCohort {
 #[rt_command(
     module = "speech",
     name = "normalize",
-    input = [String],
     output = "String",
     args = [normalizers = "MapPath", generator = "Path", analyzer = "Path"]
 )]
@@ -1012,7 +1010,6 @@ struct Tts {
 #[rt_command(
     module = "speech",
     name = "tts",
-    input = [String],
     output = "Bytes",
     kind = "audio",
     args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config? = "TtsConfig"]

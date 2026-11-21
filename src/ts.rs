@@ -460,10 +460,6 @@ impl AsTypeScriptType for crate::modules::Ty {
             Ty::MapString => "Record<string, string>".to_string(),
             Ty::MapBytes => "Record<string, Uint8Array>".to_string(),
             Ty::Struct(name) => name.to_string(),
-            Ty::Union(types) => {
-                let type_strs: Vec<String> = types.iter().map(|t| t.as_ts_type()).collect();
-                type_strs.join(" | ")
-            }
         }
     }
 }

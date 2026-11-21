@@ -29,45 +29,41 @@ configuration, and the errors commands fail with.
 
 ## Commands
 
-> [spec:drt:def:module.command]
+> [spec:drt:def:module.command+1]
 > A *command* is one kind of pipeline step, named by its module and its own
 > name, such as `hfst` and `tokenize`. Its `CommandDef` records: its `name`
-> and `module`; `input`, the types of value it takes; `args`, the arguments
-> a pipeline definition gives it; `assets`, files it declares it needs, each
-> required or optional, by path or by pattern, which nothing in the runtime
-> reads and no command declares; `init`, which builds it; `returns`, the type
-> of value it gives; `kind`, the format of its output for tools that show
-> it, such as `cg3` for a CG-3 stream, `audio` or `suggest`, which loading a
-> pipeline copies onto each command whose definition gives none; `schema`,
-> the name of the `#[rt_struct]` type its JSON output has; `config`, the name
-> of the `#[rt_struct]` type of the configuration it reads; and `shape` and
+> and `module`; `args`, the arguments a pipeline definition gives it; `init`,
+> which builds it; `returns`, the type of value it gives; `kind`, the
+> format of its output for tools that show it, such as `cg3` for a CG-3
+> stream, `audio` or `suggest`, which loading a pipeline copies onto each
+> command whose definition gives none; `schema`, the name of the
+> `#[rt_struct]` type its JSON output has; `config`, the name of the
+> `#[rt_struct]` type of the configuration it reads; and `shape` and
 > `config_shape`, the `facet` shapes of the command's type and of its
 > configuration's type, whose doc comments document them in the TypeScript
 > API and the playground.
 
-> [spec:drt:req:module.register]
+> [spec:drt:req:module.register+1]
 > A command MUST be registered by putting `#[rt_command(...)]` on an
 > inherent `impl` block of its type, in this crate: the attribute keeps the
 > block, adds a static `CommandDef` for the type, and submits it to the
 > `inventory` that `get_modules` reads. The attribute's items are
 > `key = value`, separated by commas. `module`, `name`, `output`, `kind`,
-> `schema` and `config` take a string literal; `input` a bracketed list of
-> type names, such as `[String]`; `args` a bracketed list of
-> `name = "Type"`, or `name? = "Type"` for an optional argument; and
-> `assets` a bracketed list of `required("path")` and `optional("path")`.
-> `module`, `name`, `input` and `output` MUST be given. A missing one, an
-> unknown key, or an `input` or `output` type other than `String`, `Bytes`,
-> `Json`, `Path`, `Int`, `ArrayString`, `ArrayBytes`, `MapPath`, `MapString`
-> and `MapBytes` MUST fail the build with a compile error. The type MUST
+> `schema` and `config` take a string literal, and `args` a bracketed list
+> of `name = "Type"`, or `name? = "Type"` for an optional argument.
+> `module`, `name` and `output` MUST be given. A missing one, an unknown
+> key, or an `output` type other than `String`, `Bytes`, `Json`, `Path`,
+> `Int`, `ArrayString`, `ArrayBytes`, `MapPath`, `MapString` and `MapBytes`
+> MUST fail the build with a compile error. The type MUST
 > implement `facet::Facet` and have an `async fn new(Arc<Context>,
 > HashMap<String, ast::Arg>)` giving
 > `Result<Arc<dyn CommandRunner + Send + Sync>, Error>`, which becomes the
 > command's `init`; a `config` type MUST implement `facet::Facet` too.
 
-> [spec:drt:def:module.arg]
+> [spec:drt:def:module.arg+1]
 > An *argument* of a command is declared by an `Arg`: its `name`, its type
 > `ty`, and whether it is `optional`, a pipeline being free to leave it out.
-> In `#[rt_command]` an argument's type is one of the ten names `input`
+> In `#[rt_command]` an argument's type is one of the ten names `output`
 > takes, read as the `Ty` of that name, or any other name, read as
 > `Ty::Struct` of it, which names an `#[rt_struct]` type. A pipeline's
 > definition gives each argument under its name as
@@ -79,25 +75,16 @@ configuration, and the errors commands fail with.
 
 ## Types
 
-> [spec:drt:def:module.ty]
-> A `Ty` is the type of a command's input, output or argument: `Path`, the
-> path of an asset of the bundle, given as a string; `String`, text; `Json`,
-> a JSON value; `Bytes`, raw bytes; `Int`, a whole number; `ArrayString` and
-> `ArrayBytes`, lists of strings and of byte strings; `MapPath`, `MapString`
-> and `MapBytes`, maps from strings to asset paths, strings and byte
-> strings; `Struct(name)`, the `#[rt_struct]` type `name`; and `Union`, any
-> of several types. Each type has a name, its *tag*, which `as_dr_type`
-> gives: `path`, `string`, `json`, `bytes`, `int`, `[string]`, `[bytes]`,
-> `{path}`, `{string}` and `{bytes}`, a struct's own name, and for a union
-> its members' tags joined with ` | `.
-
-> [spec:drt:syn:module.ty.tag]
-> `Ty::from_str` reads a tag back. `path`, `string`, `json`, `bytes` and
-> `int` read as those types. `[t]` reads as `ArrayString` when `t` reads as
-> `String`, and as `ArrayBytes` when it reads as `Bytes`. `{t}` reads as
-> `MapPath`, `MapString` or `MapBytes` when `t` reads as `Path`, `String` or
-> `Bytes`. Nothing else reads, so a struct's name, a union's tags, `[path]`
-> and `[[string]]` do not.
+> [spec:drt:def:module.ty+1]
+> A `Ty` is the type of a command's output or of one of its arguments:
+> `Path`, the path of an asset of the bundle, given as a string; `String`,
+> text; `Json`, a JSON value; `Bytes`, raw bytes; `Int`, a whole number;
+> `ArrayString` and `ArrayBytes`, lists of strings and of byte strings;
+> `MapPath`, `MapString` and `MapBytes`, maps from strings to asset paths,
+> strings and byte strings; and `Struct(name)`, the `#[rt_struct]` type
+> `name`. Each type has a name, its *tag*, which `as_dr_type` gives: `path`,
+> `string`, `json`, `bytes`, `int`, `[string]`, `[bytes]`, `{path}`,
+> `{string}` and `{bytes}`, and a struct's own name.
 
 > [spec:drt:def:module.struct]
 > `#[rt_struct(module = "m")]` on a struct with named fields derives

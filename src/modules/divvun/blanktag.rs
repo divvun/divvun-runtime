@@ -35,7 +35,6 @@ pub struct Blanktag {
 #[rt_command(
     module = "divvun",
     name = "blanktag",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = [model_path = "Path"]

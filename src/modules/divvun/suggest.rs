@@ -223,7 +223,6 @@ pub struct Suggest {
 #[rt_command(
     module = "divvun",
     name = "suggest",
-    input = [String],
     output = "Json",
     args = [model_path = "Path"],
     kind = "suggest",

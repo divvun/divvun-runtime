@@ -4,17 +4,17 @@ use quote::quote;
 use syn::{Field, Fields, ItemImpl, ItemStruct, Type, parse_macro_input};
 use unsynn::*;
 
-// [spec:drt:req:module.register]
-/// Proc macro for registering command implementations
+// [spec:drt:req:module.register+1]
+/// Proc macro for registering command implementations. Its expansion names
+/// `crate::modules`, so it works only inside divvun-runtime.
 ///
 /// Usage:
-/// ```rust
+/// ```rust,ignore
 /// #[rt_command(
 ///     module = "divvun",
 ///     name = "blanktag",
-///     input = [String],
 ///     output = "String",
-///     args(model_path = "Path")
+///     args = [model_path = "Path"]
 /// )]
 /// impl Blanktag {
 ///     // implementation...
@@ -33,8 +33,8 @@ pub fn rt_command(args: TokenStream, input: TokenStream) -> TokenStream {
     }
 }
 
-// [spec:drt:req:module.register]
-// [spec:drt:def:module.arg]
+// [spec:drt:req:module.register+1]
+// [spec:drt:def:module.arg+1]
 fn expand_divvun_command(
     args: TokenStream,
     input_impl: ItemImpl,
@@ -61,25 +61,6 @@ fn expand_divvun_command(
     );
     let command_def_ident =
         proc_macro2::Ident::new(&command_def_name, proc_macro2::Span::call_site());
-
-    // Convert input types to Ty enum variants
-    let mut input_ty_tokens = Vec::new();
-    for ty in &attrs.input {
-        let token = match ty.as_str() {
-            "String" => quote! { crate::modules::Ty::String },
-            "Bytes" => quote! { crate::modules::Ty::Bytes },
-            "Json" => quote! { crate::modules::Ty::Json },
-            "Path" => quote! { crate::modules::Ty::Path },
-            "Int" => quote! { crate::modules::Ty::Int },
-            "ArrayString" => quote! { crate::modules::Ty::ArrayString },
-            "ArrayBytes" => quote! { crate::modules::Ty::ArrayBytes },
-            "MapPath" => quote! { crate::modules::Ty::MapPath },
-            "MapString" => quote! { crate::modules::Ty::MapString },
-            "MapBytes" => quote! { crate::modules::Ty::MapBytes },
-            _ => return Err(format!("Unknown input type: {}", ty).into()),
-        };
-        input_ty_tokens.push(token);
-    }
 
     // Convert output type
     let output_ty_token = match attrs.output.as_str() {
@@ -125,26 +106,6 @@ fn expand_divvun_command(
         });
     }
 
-    // Convert asset dependencies
-    let assets_tokens: Vec<TokenStream2> = attrs
-        .assets
-        .iter()
-        .map(|asset| match asset {
-            AssetDepDef::Required(path) => quote! {
-                crate::modules::AssetDep::Required(#path)
-            },
-            AssetDepDef::RequiredRegex(pattern) => quote! {
-                crate::modules::AssetDep::RequiredRegex(#pattern)
-            },
-            AssetDepDef::Optional(path) => quote! {
-                crate::modules::AssetDep::Optional(#path)
-            },
-            AssetDepDef::OptionalRegex(pattern) => quote! {
-                crate::modules::AssetDep::OptionalRegex(#pattern)
-            },
-        })
-        .collect();
-
     // Generate kind token
     let kind_token = if let Some(ref kind_str) = attrs.kind {
         quote! { Some(#kind_str) }
@@ -182,9 +143,7 @@ fn expand_divvun_command(
         static #command_def_ident: crate::modules::CommandDef = crate::modules::CommandDef {
             name: #name,
             module: #module,
-            input: &[#(#input_ty_tokens),*],
             args: &[#(#args_tokens),*],
-            assets: &[#(#assets_tokens),*],
             init: |ctx, kwargs| ::std::boxed::Box::pin(#impl_type::new(ctx, kwargs)),
             returns: #output_ty_token,
             kind: #kind_token,
@@ -208,31 +167,19 @@ fn expand_divvun_command(
 struct CommandAttrs {
     module: String,
     name: String,
-    input: Vec<String>,
     output: String,
     args: Vec<(String, String, bool)>, // name, type, optional
-    assets: Vec<AssetDepDef>,
     kind: Option<String>,
     schema: Option<String>,
     config: Option<String>,
 }
 
-#[derive(Debug)]
-enum AssetDepDef {
-    Required(String),
-    RequiredRegex(String),
-    Optional(String),
-    OptionalRegex(String),
-}
-
-// [spec:drt:req:module.register]
+// [spec:drt:req:module.register+1]
 fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<CommandAttrs> {
     let mut module = None;
     let mut name = None;
-    let mut input = None;
     let mut output = None;
     let mut args = Vec::new();
-    let mut assets = Vec::new();
     let mut kind = None;
     let mut schema = None;
     let mut config = None;
@@ -255,15 +202,6 @@ fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<Comman
             "name" => {
                 let lit: LiteralString = token_iter.parse()?;
                 name = Some(lit.as_str().to_string());
-            }
-            "input" => {
-                let group: BracketGroupContaining<CommaDelimitedVec<Ident>> = token_iter.parse()?;
-                let types: Vec<String> = group
-                    .content
-                    .iter()
-                    .map(|delimited_item| delimited_item.value.to_string())
-                    .collect();
-                input = Some(types);
             }
             "output" => {
                 let lit: LiteralString = token_iter.parse()?;
@@ -295,46 +233,6 @@ fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<Comman
                     ));
                 }
             }
-            "assets" => {
-                // For assets, we expect brackets containing comma-delimited function calls
-                let group: BracketGroupContaining<CommaDelimitedVec<AssetFuncCall>> =
-                    token_iter.parse()?;
-                for delimited_item in group.content.iter() {
-                    let asset_call = &delimited_item.value;
-                    let func_name = asset_call.func_name.to_string();
-                    let arg_str = asset_call.arg.as_str();
-
-                    match func_name.as_str() {
-                        "required" => {
-                            // Check if this has an 'r' prefix (r"...")
-                            if asset_call.r_prefix.is_some() {
-                                // It's a regex pattern
-                                assets.push(AssetDepDef::RequiredRegex(arg_str.to_string()));
-                            } else {
-                                // It's a literal path
-                                assets.push(AssetDepDef::Required(arg_str.to_string()));
-                            }
-                        }
-                        "optional" => {
-                            // Check if this has an 'r' prefix (r"...")
-                            if asset_call.r_prefix.is_some() {
-                                // It's a regex pattern
-                                assets.push(AssetDepDef::OptionalRegex(arg_str.to_string()));
-                            } else {
-                                // It's a literal path
-                                assets.push(AssetDepDef::Optional(arg_str.to_string()));
-                            }
-                        }
-                        _ => {
-                            return Error::other(
-                                None,
-                                token_iter,
-                                format!("Unknown asset function: {}", func_name),
-                            );
-                        }
-                    }
-                }
-            }
             _ => return Error::other(None, token_iter, "Unknown attribute".to_string()),
         }
 
@@ -354,10 +252,6 @@ fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<Comman
         Some(n) => n,
         None => return Error::other(None, token_iter, "name attribute required".to_string()),
     };
-    let input = match input {
-        Some(i) => i,
-        None => return Error::other(None, token_iter, "input attribute required".to_string()),
-    };
     let output = match output {
         Some(o) => o,
         None => return Error::other(None, token_iter, "output attribute required".to_string()),
@@ -366,10 +260,8 @@ fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<Comman
     Ok(CommandAttrs {
         module,
         name,
-        input,
         output,
         args,
-        assets,
         kind,
         schema,
         config,
@@ -386,22 +278,13 @@ unsynn! {
     }
 }
 
-// Define custom parser for asset function calls like required("file") or optional(r"pattern")
-unsynn! {
-    struct AssetFuncCall {
-        func_name: Ident,
-        open_paren: Operator<'('>,
-        r_prefix: Option<Operator<'r'>>,
-        arg: LiteralString,
-        close_paren: Operator<')'>,
-    }
-}
-
 // [spec:drt:def:module.struct]
-/// Proc macro for registering struct definitions for TypeScript generation
+/// Proc macro for registering struct definitions for TypeScript generation.
+/// Its expansion names `crate::modules`, so it works only inside
+/// divvun-runtime.
 ///
 /// Usage:
-/// ```rust
+/// ```rust,ignore
 /// #[rt_struct(module = "divvun")]
 /// #[derive(Clone, Debug, Serialize, Deserialize)]
 /// pub struct MyConfig {
