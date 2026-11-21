@@ -1251,6 +1251,14 @@ children (
                             main ([spec:drt:req:cli.bundle.missing-pipeline])
                         }
                         deps (cli)
+                        log (
+                            {
+                                at 2026-11-21T18:27:47.479189Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

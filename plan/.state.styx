@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T18:27:06.167506Z
+last_sync_at 2026-11-21T18:28:56.054216Z
 
 rule_versions (
     {id bundle, version 0}
@@ -685,6 +685,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id swift.names, version 0}
     )}
+    {id hardening.bindings.wasm-panics, covered_rules (
+        wasm.sink.panics
+    ), covered_claims (
+        {impl_name main, rule wasm.sink.panics}
+    ), rule_versions_seen (
+        {id wasm.sink.panics, version 0}
+    )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output
         runtime.forward.reuse
@@ -1018,10 +1025,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.bindings.wasm-panics, covered_rules (
-        wasm.sink.panics
+    {id hardening.cli.bundle-missing-pipeline, covered_rules (
+        cli.bundle.missing-pipeline
     ), covered_claims (
-        {impl_name main, rule wasm.sink.panics}
+        {impl_name main, rule cli.bundle.missing-pipeline}
     )}
 )
 

@@ -51,15 +51,21 @@ async fn insert_assets(box_file: &mut BoxFileWriter, assets_path: &Path) -> miet
 }
 
 // [spec:drt:req:cli.bundle]
+// [spec:drt:req:cli.bundle.missing-pipeline]
 pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
-    shell
-        .status("Initializing", "TypeScript runtime environment")
-        .into_diagnostic()?;
-
     let pipeline_path = args
         .pipeline_path
         .unwrap_or_else(|| PathBuf::from("./pipeline.ts"));
+    if !pipeline_path.exists() {
+        return Err(miette::miette!(
+            "Failed to read pipeline file at path {}: not found",
+            pipeline_path.display()
+        ));
+    }
 
+    shell
+        .status("Initializing", "TypeScript runtime environment")
+        .into_diagnostic()?;
     // Prepare TypeScript environment (sync + type check)
     utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
     let assets_path = args
@@ -67,13 +73,6 @@ pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
         .as_ref()
         .map(|p| p.clone())
         .unwrap_or_else(|| PathBuf::from("./assets"));
-
-    if !pipeline_path.exists() {
-        return Err(miette::miette!(
-            "Failed to read pipeline file at path {}: not found",
-            pipeline_path.display()
-        ));
-    }
 
     shell
         .status("Processing", &pipeline_path.display())
@@ -226,5 +225,33 @@ mod tests {
         let bytes = mapped.as_slice().unwrap();
         assert_eq!(&*bytes, b"mapped model bytes");
         assert_eq!((bytes.as_ptr() as usize) % BUNDLE_ALIGNMENT as usize, 0);
+    }
+
+    // [spec:drt:req:cli.bundle.missing-pipeline/test]
+    #[tokio::test]
+    async fn a_missing_pipeline_fails_before_anything_is_generated() {
+        let temp = tempfile::tempdir().unwrap();
+        let pipeline_path = temp.path().join("pipeline.ts");
+        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+        let args = BundleArgs {
+            assets_path: None,
+            pipeline_path: Some(pipeline_path.clone()),
+            skip_check: false,
+            r#type: None,
+            name: None,
+            vers: None,
+            locales: None,
+        };
+
+        let error = bundle(&mut shell, args).await.unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "Failed to read pipeline file at path {}: not found",
+                pipeline_path.display()
+            )
+        );
+        assert!(!temp.path().join(".divvun-rt").exists());
     }
 }
