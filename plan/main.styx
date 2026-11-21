@@ -544,6 +544,14 @@ children (
                     main ([spec:drt:req:cli.pipeline-json])
                 }
                 deps (cli)
+                log (
+                    {
+                        at 2026-11-21T12:16:59.268435Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

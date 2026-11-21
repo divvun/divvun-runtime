@@ -721,6 +721,7 @@ fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> 
 // [spec:drt:req:cli.run]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]
+// [spec:drt:req:cli.pipeline-json]
 pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     let path = args
         .path
@@ -737,18 +738,7 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
             Bundle::from_bundle(&path).await?
         }
     } else {
-        // For TypeScript files, prepare the environment (sync + type check)
-        let pipeline_path = if path.is_dir() {
-            path.join("pipeline.ts")
-        } else {
-            path.clone()
-        };
-
-        if pipeline_path.exists() {
-            utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
-        }
-
-        crate::deno_rt::save_ast(&path, "pipeline.json")?;
+        utils::write_pipeline_json(shell, &path, args.skip_check)?;
         if let Some(ref pipeline_name) = args.pipeline {
             Bundle::from_path_named(&path, pipeline_name).await?
         } else {
