@@ -84,11 +84,18 @@ pub struct PipelineBundle {
 
 impl PipelineBundle {
     // [spec:drt:req:pipeline.definition.legacy]
+    // [spec:drt:req:pipeline.definition.version-check]
     /// Reads the JSON of a `pipeline.json`. JSON with no `version` key is
     /// the older form, a single [`PipelineDefinition`], which becomes the
-    /// only pipeline, named `default`. Fails if the JSON has neither shape.
+    /// only pipeline, named `default`. Fails if the JSON has neither shape,
+    /// or if its `version` is anything but `1`, naming the version found.
     pub fn from_json(json: serde_json::Value) -> Result<Self, serde_json::Error> {
-        if json.get("version").is_some() {
+        if let Some(version) = json.get("version") {
+            if version.as_u64() != Some(1) {
+                return Err(serde::de::Error::custom(format!(
+                    "pipeline.json has version {version}, but only version 1 can be read"
+                )));
+            }
             serde_json::from_value(json)
         } else {
             let pipeline: PipelineDefinition = serde_json::from_value(json)?;

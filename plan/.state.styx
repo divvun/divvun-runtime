@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T13:51:46.272446Z
+last_sync_at 2026-11-21T16:56:21.040825Z
 
 rule_versions (
     {id bundle, version 0}
@@ -301,6 +301,7 @@ derived_priorities (
     {id hardening.cli.one-shot-flags, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.cli.repl-exit-history, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.cli.repl-help, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.cross-repo, priority 0, derived_at 2026-11-21T16:56:21.040825Z}
     {id hardening.modules.cg3-display, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.cg3-include, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.is-correct-input, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
@@ -969,6 +970,11 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
+    )}
+    {id hardening.pipeline.version, covered_rules (
+        pipeline.definition.version-check
+    ), covered_claims (
+        {impl_name main, rule pipeline.definition.version-check}
     )}
 )
 

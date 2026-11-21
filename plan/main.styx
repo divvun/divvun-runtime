@@ -896,6 +896,14 @@ children (
                             main ([spec:drt:req:pipeline.definition.version-check])
                         }
                         deps (pipeline.definition)
+                        log (
+                            {
+                                at 2026-11-21T16:55:13.564359Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {
@@ -967,7 +975,15 @@ children (
                         implements {
                             main ([spec:drt:req:cg3.vislcg3.include])
                         }
-                        deps (modules.cg3 fixes.bundle-paths)
+                        deps (modules.cg3 fixes.bundle-paths hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.119795Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "Needs an include-resolver hook in cg3-rs. Pushing cg3-rs changes waits on the operator saying how they should land (a branch to pin, a pull request, or main)."
+                            }
+                        )
                     }
 
                     {
@@ -1189,7 +1205,15 @@ children (
                         implements {
                             main ([spec:drt:req:ffi.abi.documented])
                         }
-                        deps (ffi)
+                        deps (ffi hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.179687Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+                        )
                     }
 
                     {
@@ -1199,6 +1223,14 @@ children (
                             main ([spec:drt:req:ffi.abi.unsafe])
                         }
                         deps (hardening.cffi.doc-attrs)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.224798Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+                        )
                     }
 
                     {
@@ -1207,7 +1239,15 @@ children (
                         implements {
                             main ([spec:drt:req:ffi.memory.exact])
                         }
-                        deps (ffi)
+                        deps (ffi hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.271332Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+                        )
                     }
 
                     {
@@ -1216,7 +1256,15 @@ children (
                         implements {
                             main ([spec:drt:req:ffi.errors.arguments])
                         }
-                        deps (ffi)
+                        deps (ffi hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.314916Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+                        )
                     }
                 )
             }
@@ -1245,6 +1293,12 @@ children (
                         deps (ts-api)
                     }
                 )
+            }
+
+            {
+                id hardening.cross-repo
+                title "Agree how changes to cffi-rs and cg3-rs land: a branch to pin, a pull request, or a direct push"
+                kind @chore
             }
         )
     }
