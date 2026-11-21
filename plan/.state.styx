@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T17:26:17.36542Z
+last_sync_at 2026-11-21T17:34:39.741765Z
 
 rule_versions (
     {id bundle, version 0}
@@ -142,7 +142,7 @@ rule_versions (
     {id jq.filter, version 0}
     {id jq.filter.results, version 0}
     {id module, version 0}
-    {id module.arg, version 1}
+    {id module.arg, version 2}
     {id module.asset-cache, version 0}
     {id module.asset-cache.retry, version 0}
     {id module.asset-cache.single-flight, version 0}
@@ -155,9 +155,9 @@ rule_versions (
     {id module.features, version 0}
     {id module.forward, version 0}
     {id module.init, version 0}
-    {id module.register, version 1}
+    {id module.register, version 2}
     {id module.struct, version 0}
-    {id module.ty, version 1}
+    {id module.ty, version 2}
     {id module.worker, version 0}
     {id module.worker.gone, version 0}
     {id module.worker.in-place, version 0}
@@ -221,7 +221,7 @@ rule_versions (
     {id swift.names, version 0}
     {id swift.pipeline, version 0}
     {id ts-api, version 1}
-    {id ts-api.command-fn, version 0}
+    {id ts-api.command-fn, version 1}
     {id ts-api.command-fn.optional-options, version 0}
     {id ts-api.core, version 1}
     {id ts-api.core.ref, version 0}
@@ -976,6 +976,13 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
+    )}
+    {id hardening.modules.runtime-forward, covered_rules (
+        runtime.forward.output
+        runtime.forward.reuse
+    ), covered_claims (
+        {impl_name main, rule runtime.forward.output}
+        {impl_name main, rule runtime.forward.reuse}
     )}
 )
 

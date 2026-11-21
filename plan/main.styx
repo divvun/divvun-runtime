@@ -976,6 +976,14 @@ children (
                             main ([spec:drt:req:runtime.forward.output] [spec:drt:req:runtime.forward.reuse])
                         }
                         deps (fixes.runtime-forward)
+                        log (
+                            {
+                                at 2026-11-21T17:30:31.502209Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

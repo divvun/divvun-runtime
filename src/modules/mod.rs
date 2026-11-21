@@ -1259,7 +1259,7 @@ pub struct CommandDef {
     pub config_shape: Option<&'static facet::Shape>,
 }
 
-// [spec:drt:def:module.arg+1]
+// [spec:drt:def:module.arg+2]
 /// An argument a command takes in its pipeline definition.
 #[derive(Debug, Clone)]
 pub struct Arg {
@@ -1299,7 +1299,7 @@ pub struct StructField {
     pub optional: bool,
 }
 
-// [spec:drt:def:module.ty+1]
+// [spec:drt:def:module.ty+2]
 /// The type of a command's output or of one of its arguments. A pipeline's
 /// JSON and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
 #[derive(Debug, Clone)]
@@ -1326,10 +1326,13 @@ pub enum Ty {
     MapBytes,
     /// A type registered with `#[rt_struct]`, by its name.
     Struct(&'static str),
+    /// A value of any of the types above, known only when the pipeline runs,
+    /// such as what another bundle's pipeline gives: `any`.
+    Any,
 }
 
 impl Ty {
-    // [spec:drt:def:module.ty+1]
+    // [spec:drt:def:module.ty+2]
     /// The type's name in a pipeline's JSON, such as `string`, `[string]` or
     /// `{path}`.
     pub fn as_dr_type(&self) -> Cow<'static, str> {
@@ -1345,11 +1348,12 @@ impl Ty {
             Ty::MapString => "{string}".into(),
             Ty::MapBytes => "{bytes}".into(),
             Ty::Struct(name) => Cow::Owned(name.to_string()),
+            Ty::Any => "any".into(),
         }
     }
 }
 
-// [spec:drt:req:module.register+1]
+// [spec:drt:req:module.register+2]
 inventory::collect!(&'static CommandDef);
 inventory::collect!(&'static StructDef);
 

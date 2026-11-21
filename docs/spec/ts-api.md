@@ -23,7 +23,7 @@ every generated module file imports as `mod.ts`.
 > it cannot. Every name a module file imports from `./mod.ts` MUST be one that
 > `init.ts` exports, or `deno check` fails on every synced pipeline.
 
-> [spec:drt:def:ts-api.command-fn]
+> [spec:drt:def:ts-api.command-fn+1]
 > Each command becomes an exported function of its name with two overloads,
 > `(id: string, input: PipelineValue, …)` and `(input: PipelineValue, …)`, told
 > apart by whether the first argument is a string. A command with arguments also
@@ -33,7 +33,7 @@ every generated module file imports as `mod.ts`.
 > path or a string, `any` for JSON, `Uint8Array` for bytes, `number` for an int,
 > `string[]` and `Uint8Array[]` for arrays, `Record<string, string>` for a map of
 > paths or strings, `Record<string, Uint8Array>` for a map of bytes, a struct's
-> own name, and a union's members joined by `|`. The function returns
+> own name, and `unknown` for `any`. The function returns
 > `new Command({ id, module, command, input, returns, … })`, with the command's
 > runtime return type, its `schema`, `config` and `kind` when it has them, and
 > each argument as `new Arg("<runtime type>", options.<name>)`. Each struct a

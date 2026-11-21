@@ -4,7 +4,7 @@ use quote::quote;
 use syn::{Field, Fields, ItemImpl, ItemStruct, Type, parse_macro_input};
 use unsynn::*;
 
-// [spec:drt:req:module.register+1]
+// [spec:drt:req:module.register+2]
 /// Proc macro for registering command implementations. Its expansion names
 /// `crate::modules`, so it works only inside divvun-runtime.
 ///
@@ -33,8 +33,8 @@ pub fn rt_command(args: TokenStream, input: TokenStream) -> TokenStream {
     }
 }
 
-// [spec:drt:req:module.register+1]
-// [spec:drt:def:module.arg+1]
+// [spec:drt:req:module.register+2]
+// [spec:drt:def:module.arg+2]
 fn expand_divvun_command(
     args: TokenStream,
     input_impl: ItemImpl,
@@ -74,6 +74,7 @@ fn expand_divvun_command(
         "MapPath" => quote! { crate::modules::Ty::MapPath },
         "MapString" => quote! { crate::modules::Ty::MapString },
         "MapBytes" => quote! { crate::modules::Ty::MapBytes },
+        "Any" => quote! { crate::modules::Ty::Any },
         _ => return Err(format!("Unknown output type: {}", attrs.output).into()),
     };
 
@@ -91,6 +92,7 @@ fn expand_divvun_command(
             "MapPath" => quote! { crate::modules::Ty::MapPath },
             "MapString" => quote! { crate::modules::Ty::MapString },
             "MapBytes" => quote! { crate::modules::Ty::MapBytes },
+            "Any" => quote! { crate::modules::Ty::Any },
             custom_type => {
                 // For custom struct types, use Struct variant with the type name
                 quote! { crate::modules::Ty::Struct(#custom_type) }
@@ -174,7 +176,7 @@ struct CommandAttrs {
     config: Option<String>,
 }
 
-// [spec:drt:req:module.register+1]
+// [spec:drt:req:module.register+2]
 fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<CommandAttrs> {
     let mut module = None;
     let mut name = None;

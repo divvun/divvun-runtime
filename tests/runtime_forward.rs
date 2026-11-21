@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
-use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
+use divvun_runtime::{
+    bundle::Bundle,
+    modules::{PipelineValue, get_modules},
+};
 use futures_util::StreamExt;
 use serde_json::json;
 
@@ -189,4 +192,21 @@ async fn an_inner_error_fails_the_input() {
             "Could not convert input to json".to_string()
         )]
     );
+}
+
+// [spec:drt:req:runtime.forward.output/test]
+#[test]
+fn forward_declares_what_the_other_pipeline_gives() {
+    let forward = get_modules()
+        .iter()
+        .filter(|module| module.name == "runtime")
+        .flat_map(|module| module.commands)
+        .find(|command| command.name == "forward")
+        .expect("runtime.forward is registered");
+    assert_eq!(forward.returns.as_dr_type(), "any");
+
+    let dir = tempfile::tempdir().unwrap();
+    divvun_runtime::ts::generate(dir.path()).unwrap();
+    let ts = std::fs::read_to_string(dir.path().join("runtime.ts")).unwrap();
+    assert!(ts.contains("        returns: \"any\",\n"), "{ts}");
 }

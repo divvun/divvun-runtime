@@ -172,7 +172,7 @@ fn generate_ts(module: &Module) -> Result<String, std::fmt::Error> {
     Ok(format!("{TS_HEADER}{}", generate_body(module)?))
 }
 
-// [spec:drt:def:ts-api.command-fn]
+// [spec:drt:def:ts-api.command-fn+1]
 // [spec:drt:req:ts-api.jsdoc]
 /// A module's interfaces and command functions, without the import of
 /// `mod.ts` they need.
@@ -449,7 +449,7 @@ trait AsTypeScriptType {
     fn as_ts_type_with_schema(&self, schema: Option<&str>) -> String;
 }
 
-// [spec:drt:def:ts-api.command-fn]
+// [spec:drt:def:ts-api.command-fn+1]
 impl AsTypeScriptType for crate::modules::Ty {
     fn as_ts_type(&self) -> String {
         self.as_ts_type_with_schema(None)
@@ -474,6 +474,7 @@ impl AsTypeScriptType for crate::modules::Ty {
             Ty::MapString => "Record<string, string>".to_string(),
             Ty::MapBytes => "Record<string, Uint8Array>".to_string(),
             Ty::Struct(name) => name.to_string(),
+            Ty::Any => "unknown".to_string(),
         }
     }
 }

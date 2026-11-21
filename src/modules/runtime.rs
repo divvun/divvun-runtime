@@ -4,27 +4,39 @@ use async_trait::async_trait;
 use divvun_runtime_macros::rt_command;
 use futures_util::StreamExt;
 
-use crate::{ast, bundle::Bundle};
+use crate::{
+    ast::{self, PipelineHandle},
+    bundle::Bundle,
+};
 
 use super::{CommandRunner, Context, DataRef, PipelineValue, PipelineValues};
 
 // [spec:drt:req:runtime.forward]
+// [spec:drt:req:runtime.forward.reuse]
 /// Runs its input through the default pipeline of another bundle: the
 /// `.drb` archive `pipeline_path` names among this bundle's assets, read as
 /// any command reads its models. The configuration the command runs with is
 /// that pipeline's configuration, and the values that pipeline gives for an
-/// input are the command's.
+/// input, of whatever type, are the command's. That pipeline is started once
+/// for each configuration the command runs with, and every input given that
+/// configuration goes through it.
 #[derive(facet::Facet)]
 pub struct Forward {
     #[facet(opaque)]
     bundle: Bundle,
+    /// The pipeline started for each configuration, compared as JSON
+    /// values, so the order of an object's keys does not matter. Kept for as
+    /// long as the command is.
+    #[facet(opaque)]
+    pipelines: tokio::sync::Mutex<Vec<(serde_json::Value, Arc<PipelineHandle>)>>,
 }
 
 // [spec:drt:req:runtime.forward]
+// [spec:drt:req:runtime.forward.output]
 #[rt_command(
     module = "runtime",
     name = "forward",
-    output = "String",
+    output = "Any",
     args = [pipeline_path = "Path"]
 )]
 impl Forward {
@@ -63,11 +75,15 @@ impl Forward {
                 .at("pipeline.json", "/args/pipeline_path")
         })?;
 
-        Ok(Arc::new(Self { bundle }) as _)
+        Ok(Arc::new(Self {
+            bundle,
+            pipelines: Default::default(),
+        }) as _)
     }
 }
 
 // [spec:drt:req:runtime.forward]
+// [spec:drt:req:runtime.forward.reuse]
 #[async_trait]
 impl CommandRunner for Forward {
     async fn forward(
@@ -76,11 +92,24 @@ impl CommandRunner for Forward {
         config: Arc<serde_json::Value>,
     ) -> Result<PipelineValues, crate::modules::Error> {
         let input = input.try_into_string()?;
-        let handle = self
-            .bundle
-            .create((*config).clone())
-            .await
-            .map_err(crate::modules::Error::wrap)?;
+        let handle = {
+            // Held while a pipeline starts, so inputs that arrive together
+            // with a new configuration start one between them.
+            let mut pipelines = self.pipelines.lock().await;
+            match pipelines.iter().find(|(seen, _)| *seen == *config) {
+                Some((_, handle)) => handle.clone(),
+                None => {
+                    let handle = Arc::new(
+                        self.bundle
+                            .create((*config).clone())
+                            .await
+                            .map_err(crate::modules::Error::wrap)?,
+                    );
+                    pipelines.push(((*config).clone(), handle.clone()));
+                    handle
+                }
+            }
+        };
         let mut stream = handle.forward(PipelineValue::String(input)).await;
         let mut values = Vec::new();
         while let Some(value) = stream.next().await {
@@ -93,6 +122,9 @@ impl CommandRunner for Forward {
         "runtime::forward"
     }
 }
+
+#[cfg(test)]
+mod reuse_tests;
 
 #[cfg(test)]
 mod tests {
