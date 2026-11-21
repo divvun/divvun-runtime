@@ -97,7 +97,7 @@ Deno.test("a pipeline that fails rejects with the glue's error, and frees the ou
   assert(fake.lastOutput?.freed === true, "the output is freed");
 });
 
-// [spec:drt:req:wasm.package.free/test]
+// [spec:drt:req:wasm.package.free+1/test]
 // [spec:drt:sem:wasm.package.forward/test]
 Deno.test("a freed pipeline throws freed, and an input JSON cannot hold is invalid-argument", async () => {
   const { pipeline } = await pipelineOver([]);
@@ -117,4 +117,44 @@ Deno.test("a freed pipeline throws freed, and an input JSON cannot hold is inval
     code = error instanceof DivvunRuntimeError ? error.code : "";
   }
   assertEqual(code, "freed", "a freed pipeline");
+});
+
+// [spec:drt:req:wasm.package.outputs-done/test]
+// [spec:drt:req:wasm.package.free+1/test]
+Deno.test("an output that has ended gives done again, and one freed first throws freed", async () => {
+  const { pipeline } = await pipelineOver([{ type: "string", value: "one" }]);
+  const done = { done: true, value: undefined };
+
+  const ran = pipeline.forward("x");
+  await collect(ran);
+  assertEqual(await ran.next(), done, "next after the values ran out");
+  assertEqual(await ran.next(), done, "next once more");
+
+  const left = pipeline.forward("x");
+  for await (const _ of left) break;
+  assertEqual(await left.next(), done, "next after a loop left early");
+
+  const freedFirst = pipeline.forward("x");
+  freedFirst.free();
+  let code = "";
+  try {
+    await freedFirst.next();
+  } catch (error) {
+    code = error instanceof DivvunRuntimeError ? error.code : "";
+  }
+  assertEqual(code, "freed", "next after free");
+});
+
+// [spec:drt:req:wasm.package.outputs-done/test]
+Deno.test("an output whose input failed gives done after the failure", async () => {
+  const { pipeline } = await pipelineOver([{ code: "run-failed", message: "no" }]);
+  const failed = pipeline.forward("x");
+  let code = "";
+  try {
+    await failed.next();
+  } catch (error) {
+    code = error instanceof DivvunRuntimeError ? error.code : "";
+  }
+  assertEqual(code, "run-failed", "the failure");
+  assertEqual(await failed.next(), { done: true, value: undefined }, "next after the failure");
 });

@@ -189,11 +189,13 @@ wraps them.
 > glue object is freed: each is kept for the life of the worker, so that
 > wasm-bindgen's finalizers never enter the module.
 
-> [spec:drt:req:wasm.package.free]
+> [spec:drt:req:wasm.package.free+1]
 > Every object that owns module memory (`Bundle`, `Pipeline`, `Outputs`) MUST
 > release it on `free()` or `[Symbol.dispose]()`, so that a `using` declaration
 > frees it. Freeing it again does nothing, and any other call on a freed object
-> MUST throw `freed`. An object dropped without `free()` MUST be freed once it
+> MUST throw `freed`, except an `Outputs`'s `return()`, which frees it and
+> resolves to `{ done: true }`, and its `next()` once it has freed itself, which
+> resolves to `{ done: true }` too (`wasm.package.outputs-done`). An object dropped without `free()` MUST be freed once it
 > has been garbage collected, by the package's own `FinalizationRegistry`, which
 > holds the glue object so that wasm-bindgen's registry never frees it first. A
 > finalizer never throws.

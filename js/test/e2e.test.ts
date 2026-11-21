@@ -23,7 +23,7 @@ type Report = { results: StepResult[] } | { error: string };
 // [spec:drt:req:wasm.package.init/test]
 // [spec:drt:def:wasm.package.errors/test]
 // [spec:drt:req:wasm.package.poison/test]
-// [spec:drt:req:wasm.package.free/test]
+// [spec:drt:req:wasm.package.free+1/test]
 // [spec:drt:sem:wasm.package.forward/test]
 // [spec:drt:req:wasm.package.logging/test]
 Deno.test({

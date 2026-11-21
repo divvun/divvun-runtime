@@ -47,7 +47,7 @@ export class Core<G extends Glue = Glue> {
    * entering the module, which a poisoned instance must never do.
    */
   readonly #kept: GlueObject[] = [];
-  // [spec:drt:req:wasm.package.free]
+  // [spec:drt:req:wasm.package.free+1]
   /**
    * Frees the glue object of a wrapper the caller dropped. Holding the glue
    * object as the held value keeps it reachable, so wasm-bindgen's registry
@@ -250,20 +250,20 @@ export class Core<G extends Glue = Glue> {
     }
   }
 
-  // [spec:drt:req:wasm.package.free]
+  // [spec:drt:req:wasm.package.free+1]
   /** Frees `glue` when `owner` becomes unreachable, unless `release` frees it first. */
   adopt(owner: object, glue: GlueObject): void {
     this.#registry.register(owner, glue, owner);
   }
 
-  // [spec:drt:req:wasm.package.free]
+  // [spec:drt:req:wasm.package.free+1]
   /** Frees `glue` at once, for `owner.free()`. Throws `poisoned` only if freeing traps. */
   release(owner: object, glue: GlueObject): void {
     this.#registry.unregister(owner);
     this.#free(glue, true);
   }
 
-  // [spec:drt:req:wasm.package.free]
+  // [spec:drt:req:wasm.package.free+1]
   // [spec:drt:req:wasm.package.poison]
   #free(glue: GlueObject, explicit: boolean): void {
     if (this.#poison !== null) {

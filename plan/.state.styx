@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T13:09:28.232116Z
+last_sync_at 2026-11-21T13:11:59.610773Z
 
 rule_versions (
     {id bundle, version 0}
@@ -207,7 +207,7 @@ rule_versions (
     {id wasm.package, version 0}
     {id wasm.package.errors, version 0}
     {id wasm.package.forward, version 0}
-    {id wasm.package.free, version 0}
+    {id wasm.package.free, version 1}
     {id wasm.package.glue, version 0}
     {id wasm.package.init, version 0}
     {id wasm.package.logging, version 0}
@@ -570,6 +570,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id speech.tts-config, version 0}
     )}
+    {id fixes.tts-pace, covered_rules (
+        speech.tts-pace
+    ), covered_claims (
+        {impl_name main, rule speech.tts-pace}
+    ), rule_versions_seen (
+        {id speech.tts-pace, version 0}
+    )}
     {id fixes.vislcg3-config, covered_rules (
         cg3.vislcg3-config
     ), covered_claims (
@@ -886,10 +893,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id fixes.tts-pace, covered_rules (
-        speech.tts-pace
+    {id fixes.wasm-outputs-done, covered_rules (
+        wasm.package.outputs-done
     ), covered_claims (
-        {impl_name main, rule speech.tts-pace}
+        {impl_name ts, rule wasm.package.outputs-done}
     )}
 )
 

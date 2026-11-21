@@ -52,20 +52,25 @@ export class Pipeline extends Handle<PipelineGlue> {
 }
 
 // [spec:drt:sem:wasm.package.forward]
-// [spec:drt:req:wasm.package.free]
+// [spec:drt:req:wasm.package.free+1]
 /**
  * The values a pipeline gives for one input, as an async iterator. It frees
  * itself when the values run out, when the input fails, and when a loop
- * leaves early, which cancels the input.
+ * leaves early, which cancels the input; `next()` then resolves to
+ * `{ done: true }` every time, but throws `freed` after a `free()` before then.
  */
 export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator<PipelineOutput> {
+  #ended = false;
+
   /** @internal Made by `Pipeline.forward`. */
   constructor(core: Core, glue: OutputGlue) {
     super(core, glue);
   }
 
   // [spec:drt:sem:wasm.package.forward]
+  // [spec:drt:req:wasm.package.outputs-done]
   async next(): Promise<IteratorResult<PipelineOutput, undefined>> {
+    if (this.#ended) return { done: true, value: undefined };
     let value: GlueValue | undefined;
     try {
       value = await this.useAsync((glue) => glue.next());
@@ -92,6 +97,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
 
   /** Frees the output, unless the module is poisoned, whose error the caller already has. */
   #end(): void {
+    this.#ended = true;
     try {
       this.free();
     } catch {

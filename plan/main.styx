@@ -627,6 +627,14 @@ children (
                     ts ([spec:drt:req:wasm.package.outputs-done])
                 }
                 deps (wasm)
+                log (
+                    {
+                        at 2026-11-21T13:10:01.957237Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
