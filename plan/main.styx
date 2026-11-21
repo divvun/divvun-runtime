@@ -1145,6 +1145,14 @@ children (
                             java ([spec:drt:req:java.response-pure])
                         }
                         deps (bindings.java fixes.java-close)
+                        log (
+                            {
+                                at 2026-11-21T18:08:00.120085Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

@@ -57,7 +57,7 @@ public final class PipelineResponse {
      */
     public <T> T json(Class<T> type) {
         try {
-            return Calls.JSON.readValue(bytes, type);
+            return Json.MAPPER.readValue(bytes, type);
         } catch (IOException e) {
             throw new DivvunRuntimeException("the output is not JSON that fits " + type.getName() + ": " + e.getMessage(), e);
         }

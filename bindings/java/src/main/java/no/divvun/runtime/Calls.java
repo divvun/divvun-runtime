@@ -2,7 +2,6 @@ package no.divvun.runtime;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.jna.Pointer;
 
 import java.io.IOException;
@@ -17,8 +16,6 @@ import no.divvun.runtime.internal.SizeT;
 final class Calls {
     // [spec:drt:req:java.library]
     static final DivvunRuntimeLibrary LIB = DivvunRuntimeLibrary.INSTANCE;
-
-    static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * The message the library gave the last call on this thread that
@@ -72,7 +69,7 @@ final class Calls {
             return RustSlice.none();
         }
         try {
-            return RustSlice.of(JSON.writeValueAsString(config));
+            return RustSlice.of(Json.MAPPER.writeValueAsString(config));
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("the configuration cannot be written as JSON: " + e.getOriginalMessage(), e);
         }
@@ -80,7 +77,7 @@ final class Calls {
 
     static RustSlice json(Object value) {
         try {
-            return RustSlice.of(JSON.writeValueAsString(value));
+            return RustSlice.of(Json.MAPPER.writeValueAsString(value));
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("the value cannot be written as JSON: " + e.getOriginalMessage(), e);
         }
@@ -90,7 +87,7 @@ final class Calls {
     /** The JSON the library returned, read as {@code type}. */
     static <T> T parse(byte[] json, TypeReference<T> type) {
         try {
-            return JSON.readValue(json, type);
+            return Json.MAPPER.readValue(json, type);
         } catch (IOException e) {
             throw new DivvunRuntimeException("the library returned JSON this binding cannot read: " + e.getMessage(), e);
         }

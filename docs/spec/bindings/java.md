@@ -5,13 +5,14 @@ under `bindings/java`, which calls the native library through JNA.
 
 ## The package
 
-> [spec:drt:def:java]
+> [spec:drt:def:java+1]
 > The Java binding is the package `no.divvun.runtime`. Its API is four public
 > types: `Bundle`, `PipelineHandle`, `PipelineResponse` and
 > `DivvunRuntimeException`. Behind them are the package-private
 > `DivvunRuntimeLibrary` (the C ABI as a JNA interface), `ErrorCallback` (the
-> ABI's `error_callback_t`), `Calls` (what every call shares) and `Handle` (a
-> native pointer and the lock that guards it). The JNA structure types
+> ABI's `error_callback_t`), `Calls` (what every call shares), `Json` (the one
+> Jackson `ObjectMapper`) and `Handle` (a native pointer and the lock that
+> guards it). The JNA structure types
 > `RustSlice` (the ABI's `rust_slice_t`, `{ data, len }`, passed by value) and
 > `SizeT` (`size_t`: unsigned and `Native.SIZE_T_SIZE` wide, so 32 bits on
 > 32-bit Android) live in `no.divvun.runtime.internal`. They are public only
