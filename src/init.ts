@@ -87,9 +87,9 @@ export type InputSingle = Command | Entry | Ref;
 
 // [spec:drt:def:ts-api.core]
 /**
- * What a command takes as its input: one {@link InputSingle}, or several,
- * which {@link merge} joins. The runtime does not run a command with
- * several inputs yet.
+ * What a command takes as its input: one {@link InputSingle}, or several.
+ * The runtime does not run a command with several inputs yet, and
+ * {@link merge}, which would join them, throws.
  */
 export type PipelineValue = InputSingle | InputSingle[];
 
@@ -213,20 +213,19 @@ export class Ref {
   }
 }
 
+// [spec:drt:req:pipeline.merge]
 /**
- * A command that joins the outputs of `inputs` into one input. The runtime
- * has no command for it yet, so a pipeline that uses one does not load.
+ * Would join the outputs of `inputs` into one input. The runtime cannot yet
+ * run a command with several inputs, so it throws, while the pipeline
+ * function runs, rather than make a pipeline that cannot start.
  *
  * @param inputs The outputs to join.
- * @returns The joining command.
+ * @throws Always.
  */
-export function merge(...inputs: InputSingle[]): Command {
-  return new Command({
-    input: inputs,
-    module: "std",
-    command: "merge",
-    returns: "unknown", // This should be inferred from context
-  });
+export function merge(...inputs: InputSingle[]): never {
+  throw new Error(
+    `merge of ${inputs.length} inputs: a command cannot yet take several inputs`,
+  );
 }
 
 // [spec:drt:sem:ts-api.core.to-json]

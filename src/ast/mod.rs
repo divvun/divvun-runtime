@@ -780,6 +780,7 @@ impl Pipe {
     // [spec:drt:req:pipeline.handle.wiring]
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
+    // [spec:drt:req:pipeline.multiple-inputs]
     /// Starts the pipeline: spawns a Tokio task per command, joined by
     /// broadcast channels from the entry to the output command, and gives the
     /// handle that feeds them. The commands are shared with every other
@@ -794,8 +795,8 @@ impl Pipe {
     /// their values themselves, such as `debug::trickle`, do not call it.
     ///
     /// Fails if a command's input never becomes available, such as one that
-    /// refers to an id the pipeline has no command for. Panics if it reaches
-    /// a command with several inputs, which it cannot join up yet.
+    /// refers to an id the pipeline has no command for, or if it reaches a
+    /// command with several inputs, which it cannot join up yet.
     pub async fn create_stream(
         &self,
         config: Arc<serde_json::Value>,
@@ -870,25 +871,13 @@ impl Pipe {
                         }
                     }
                     InputValue::Multiple(_) => {
-                        todo!("a command with multiple inputs cannot be streamed yet")
-                        // let inputs = x
-                        //     .iter()
-                        //     .map(|x| cache.get(&*x.r#ref).unwrap().clone())
-                        //     .collect::<Vec<_>>();
-                        // let fut = join_all(inputs.into_iter());
-                        // let input: PipelineValueFut = Box::pin(async move {
-                        //     Ok(PipelineValue::Multiple(
-                        //         fut.await
-                        //             .into_iter()
-                        //             .collect::<Result<Vec<_>, _>>()?
-                        //             .into_boxed_slice(),
-                        //     ))
-                        // });
-                        // cache.insert(
-                        //     key,
-                        //     cmd.forward(input.boxed_shared(), config.clone())
-                        //         .boxed_shared(),
-                        // );
+                        return Err(Error::Command(
+                            crate::modules::Error::msg(format!(
+                                "command {key} takes several inputs, which the runtime cannot join yet"
+                            ))
+                            .at_path("/input")
+                            .in_command(key),
+                        ));
                     }
                 }
             }

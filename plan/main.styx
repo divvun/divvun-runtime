@@ -365,6 +365,14 @@ children (
                     ts ([spec:drt:req:pipeline.merge])
                 }
                 deps (pipeline.run)
+                log (
+                    {
+                        at 2026-11-21T11:20:25.373487Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
