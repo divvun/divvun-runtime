@@ -288,14 +288,15 @@ impl Display for Command {
     }
 }
 
-// [spec:drt:def:pipeline.definition.arg]
-/// The value of a command's argument, as the pipeline's JSON gives it. A
-/// number in it must be whole.
+// [spec:drt:def:pipeline.definition.arg+1]
+/// The value of a command's argument, as the pipeline's JSON gives it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
-    /// A whole number.
+    /// A whole number that fits in an `isize`.
     Int(isize),
+    /// Any other number.
+    Float(f64),
     /// A boolean.
     Bool(bool),
     /// A string, which is also how a path is given.
@@ -315,6 +316,13 @@ impl Value {
     pub fn as_str(&self, colors: Option<&syntax_highlight::CommandColors>) -> String {
         match self {
             Value::Int(x) => {
+                if let Some(colors) = colors {
+                    format!("{}{}{}", colors.number, x, colors.foreground)
+                } else {
+                    format!("{}", x)
+                }
+            }
+            Value::Float(x) => {
                 if let Some(colors) = colors {
                     format!("{}{}{}", colors.number, x, colors.foreground)
                 } else {
@@ -469,6 +477,7 @@ impl Value {
         match self {
             Value::Bool(x) => Ok(serde_json::Value::Bool(*x)),
             Value::Int(x) => Ok(serde_json::Value::Number(serde_json::Number::from(*x))),
+            Value::Float(x) => serde_json::to_value(x),
             Value::String(x) => Ok(serde_json::Value::String(x.clone())),
             Value::Array(x) => Ok(serde_json::Value::Array(
                 x.iter()
@@ -485,7 +494,7 @@ impl Value {
     }
 }
 
-// [spec:drt:def:pipeline.definition.arg]
+// [spec:drt:def:pipeline.definition.arg+1]
 /// An argument of a command: the value, and the type the runtime reads it
 /// as.
 #[derive(Debug, Clone, Serialize, Deserialize)]

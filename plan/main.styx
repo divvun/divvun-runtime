@@ -458,6 +458,14 @@ children (
                     main ([spec:drt:req:divvun.cgspell-config])
                 }
                 deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:08:50.766524Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

@@ -48,14 +48,15 @@ and that inputs are forwarded through.
 > (`InputValue::Multiple`). A ref's id is the id of a command among the same
 > pipeline's `commands`, or `#/entry` for the pipeline's entry.
 
-> [spec:drt:def:pipeline.definition.arg]
+> [spec:drt:def:pipeline.definition.arg+1]
 > An argument (`ast::Arg`) is `{ "type", "value" }`. `type` is the type the
 > runtime reads the value as, such as `string`, `int`, `path` (a file among the
 > bundle's assets), `[path]` or `{path}`. `value` is a JSON value
-> (`ast::Value`): a whole number, a boolean, a string, which is also how a path
-> is written, an array, or an object. A number that is not whole, or does not
-> fit in an `isize`, makes the definition fail to parse. A `value` that is
-> `null` or absent is no value. An optional `value_type` is read and ignored.
+> (`ast::Value`): a number, a boolean, a string, which is also how a path is
+> written, an array, or an object. A whole number that fits in an `isize` is an
+> `Int`, and any other number, such as `0.5`, a `Float`, an `f64`. A `value`
+> that is `null` or absent is no value. An optional `value_type` is read and
+> ignored.
 
 > [spec:drt:def:pipeline.definition.dev]
 > A development pipeline is one whose `dev` is `true`. The CLI writes one for

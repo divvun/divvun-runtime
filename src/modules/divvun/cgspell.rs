@@ -157,13 +157,16 @@ impl TagSymbols {
 pub struct ReweightingConfig {
     /// weight added when a suggestion changes the first letter of the word;
     /// 10 by default
-    start_penalty: f32,
+    #[serde(default)]
+    start_penalty: Option<f32>,
     /// weight added when a suggestion changes the last letter of the word; 10
     /// by default
-    end_penalty: f32,
+    #[serde(default)]
+    end_penalty: Option<f32>,
     /// weight added for each change between the first and last letters; 5 by
     /// default
-    mid_penalty: f32,
+    #[serde(default)]
+    mid_penalty: Option<f32>,
     /// how sharply the start and end penalties fall away into the word
     #[serde(default)]
     curve: Option<f32>,
@@ -214,13 +217,11 @@ pub struct SpellerConfig {
     #[serde(default)]
     pub word_split_weight: Option<f64>,
     /// weight charged for an edit at a word boundary; unset, the default,
-    /// switches this off. The speller reads this only under its kebab-case
-    /// name, `boundary-edit-weight`.
+    /// switches this off
     #[serde(default)]
     pub boundary_edit_weight: Option<f64>,
     /// weight charged for starting a capitalised lexicon form from a
-    /// lower-case letter; unset, the default, switches this off. The speller
-    /// reads this only under its kebab-case name, `initial-case-weight`.
+    /// lower-case letter; unset, the default, switches this off
     #[serde(default)]
     pub initial_case_weight: Option<f64>,
     /// whether the suggestion search orders itself by the A* heuristic; off by
@@ -284,34 +285,13 @@ impl Cgspell {
             .ok_or_else(|| {
                 Error::msg("err_model_path missing").at("pipeline.json", "/args/err_model_path")
             })?;
-        let config = match kwargs
-            .remove("config")
-            .and_then(|x| x.value)
-            .map(|x| x.try_as_json())
-        {
-            Some(Ok(c)) => {
-                let config: divvun_fst::speller::SpellerConfig = serde_json::from_value(c)
-                    .map_err(|e| {
-                        Error::msg(format!("config arg is not valid SpellerConfig: {}", e))
-                            .at("pipeline.json", "/args/config")
-                    })?;
-                Some(config)
-            }
-            Some(Err(e)) => {
-                return Err(Error::msg(format!("config arg is not valid JSON: {}", e))
-                    .at("pipeline.json", "/args/config"));
-            }
-            None => None,
-        };
+        let mut config = speller_config(kwargs.remove("config").and_then(|x| x.value))?;
 
         // Enable verbose mode so each suggestion carries its weight breakdown
         // (lexicon/mutator/reweight). The lexicon component feeds the <WA:> tag
         // instead of a bogus re-analysis weight (#73).
-        let config = Some({
-            let mut config = config.unwrap_or_else(divvun_fst::speller::SpellerConfig::default);
-            config.verbose = true;
-            config
-        });
+        config.verbose = true;
+        let config = Some(config);
 
         let cache_key = format!(
             "{}|{}",
@@ -352,6 +332,36 @@ impl Cgspell {
             None => self.speller.clone().is_correct(word),
         }
     }
+}
+
+// [spec:drt:def:divvun.cgspell.config]
+// [spec:drt:req:divvun.cgspell.config-errors]
+// [spec:drt:req:divvun.cgspell-config]
+/// Reads `divvun.cgspell`'s `config` argument, giving the speller's defaults
+/// when there is none. Fails, at `/args/config`, when it does not read as a
+/// speller configuration.
+///
+/// A setting may be named in snake_case, as the generated TypeScript types
+/// name it, or in the speller's kebab-case: the speller knows some settings,
+/// such as `boundary-edit-weight`, by their kebab-case name alone, so every
+/// name is read with its `_`s as `-`s.
+fn speller_config(value: Option<ast::Value>) -> Result<divvun_fst::speller::SpellerConfig, Error> {
+    let Some(value) = value else {
+        return Ok(divvun_fst::speller::SpellerConfig::default());
+    };
+    let mut json = value.try_as_json().map_err(|e| {
+        Error::msg(format!("config arg is not valid JSON: {e}")).at("pipeline.json", "/args/config")
+    })?;
+    if let Some(settings) = json.as_object_mut() {
+        *settings = std::mem::take(settings)
+            .into_iter()
+            .map(|(name, value)| (name.replace('_', "-"), value))
+            .collect();
+    }
+    serde_json::from_value(json).map_err(|e| {
+        Error::msg(format!("config arg is not valid SpellerConfig: {e}"))
+            .at("pipeline.json", "/args/config")
+    })
 }
 
 // [spec:drt:req:divvun.cgspell.is-correct]
@@ -609,6 +619,84 @@ mod tests {
 
     fn sugg(value: &str, weight: f32) -> Suggestion {
         Suggestion::new(value.into(), Weight(weight), None)
+    }
+
+    fn read_config(config: serde_json::Value) -> divvun_fst::speller::SpellerConfig {
+        let arg: ast::Arg =
+            serde_json::from_value(serde_json::json!({ "type": "SpellerConfig", "value": config }))
+                .expect("the argument parses");
+        speller_config(arg.value).expect("the config reads")
+    }
+
+    // [spec:drt:req:divvun.cgspell-config/test]
+    #[test]
+    fn every_snake_case_setting_takes_effect() {
+        let config = read_config(serde_json::json!({
+            "n_best": 3,
+            "max_weight": 40.5,
+            "beam": 15.5,
+            "reweight": { "start_penalty": 2.5, "curve": 3.0 },
+            "completion_marker": "#",
+            "recase": false,
+            "search_budget": 1000,
+            "word_split_weight": 2.5,
+            "boundary_edit_weight": 1.5,
+            "initial_case_weight": 0.5,
+            "astar_lookahead": true,
+            "search_dedup": false,
+            "mutator_subsets": false,
+        }));
+        assert_eq!(config.n_best, Some(3));
+        assert_eq!(config.max_weight, Some(Weight(40.5)));
+        assert_eq!(config.beam, Some(Weight(15.5)));
+        let reweight = config.reweight.expect("a reweighting");
+        assert_eq!(
+            (
+                reweight.start_penalty,
+                reweight.end_penalty,
+                reweight.mid_penalty
+            ),
+            (2.5, 10.0, 5.0)
+        );
+        assert_eq!(reweight.curve, Some(3.0));
+        assert_eq!(config.completion_marker.as_deref(), Some("#"));
+        assert!(!config.recase);
+        assert_eq!(config.search_budget, Some(1000));
+        assert_eq!(config.word_split_weight, Some(Weight(2.5)));
+        assert_eq!(config.boundary_edit_weight, Some(Weight(1.5)));
+        assert_eq!(config.initial_case_weight, Some(Weight(0.5)));
+        assert!(config.astar_lookahead);
+        assert!(!config.search_dedup);
+        assert!(!config.mutator_subsets);
+
+        let config = read_config(serde_json::json!({
+            "boundary-edit-weight": 1.5,
+            "initial-case-weight": 0.5,
+        }));
+        assert_eq!(config.boundary_edit_weight, Some(Weight(1.5)));
+        assert_eq!(config.initial_case_weight, Some(Weight(0.5)));
+    }
+
+    // [spec:drt:req:divvun.cgspell-config/test]
+    #[test]
+    fn every_generated_config_field_is_optional() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::ts::generate(dir.path()).unwrap();
+        let ts = std::fs::read_to_string(dir.path().join("divvun.ts")).unwrap();
+        for name in ["SpellerConfig", "ReweightingConfig"] {
+            let fields = ts
+                .split(&format!("export interface {name} {{"))
+                .nth(1)
+                .and_then(|rest| rest.split("\n}").next())
+                .unwrap_or_else(|| panic!("divvun.ts declares {name}"));
+            let required: Vec<_> = fields
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with("/**"))
+                .filter(|line| !line.split(':').next().unwrap_or("").ends_with('?'))
+                .collect();
+            assert!(required.is_empty(), "{name} requires {required:?}");
+        }
     }
 
     // [spec:drt:sem:divvun.cgspell/test]
