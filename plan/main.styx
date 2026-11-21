@@ -664,6 +664,14 @@ children (
                     main ([spec:drt:req:cg3.phon-tag])
                 }
                 deps (modules.cg3 modules.speech)
+                log (
+                    {
+                        at 2026-11-21T12:46:26.729436Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

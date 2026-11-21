@@ -88,13 +88,19 @@ impl Phon {
     }
 
     // [spec:drt:sem:speech.phon]
+    // [spec:drt:req:cg3.phon-tag]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
         for reading in cohort.kept() {
             let mut phon = cohort.word_form;
             tracing::debug!("Reading tags: {:?}", reading.tags);
-            if let Some(cand) = reading.tags.iter().find(|tag| tag.ends_with("\"phon")) {
-                tracing::debug!("Found phon tag: {}", cand);
-                phon = &cand[1..cand.len() - 5];
+            if let Some(cand) = reading
+                .tags
+                .iter()
+                .copied()
+                .find_map(crate::modules::cg3_util::phon_text)
+            {
+                tracing::debug!("Found phon tag text: {}", cand);
+                phon = cand;
             } else if let Some(cand) = reading
                 .tags
                 .iter()
@@ -342,12 +348,13 @@ impl Normalize {
     }
 
     // [spec:drt:req:speech.normalize.expansion]
+    // [spec:drt:req:cg3.phon-tag]
     fn extract_surface_form<'a>(&self, cohort: &'a Cohort, reading: &'a Reading) -> &'a str {
         // Try to find existing "phon tag first
         for tag in &reading.tags {
-            if tag.ends_with("\"phon") {
-                tracing::debug!("Using Phon(?): {}", &tag[1..tag.len() - 5]);
-                return &tag[1..tag.len() - 5];
+            if let Some(phon) = crate::modules::cg3_util::phon_text(tag) {
+                tracing::debug!("Using Phon(?): {}", phon);
+                return phon;
             }
         }
 

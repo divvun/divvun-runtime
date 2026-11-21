@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T12:43:11.680847Z
+last_sync_at 2026-11-21T12:49:24.06953Z
 
 rule_versions (
     {id bundle, version 0}
@@ -24,7 +24,7 @@ rule_versions (
     {id cg3.sentences, version 0}
     {id cg3.sentences-mode-optional, version 0}
     {id cg3.sentences.drt, version 0}
-    {id cg3.sentences.mode, version 0}
+    {id cg3.sentences.mode, version 1}
     {id cg3.stream, version 0}
     {id cg3.stream.blocks, version 0}
     {id cg3.stream.display, version 0}
@@ -490,6 +490,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id divvun.suggest-fallback-order, version 0}
     )}
+    {id fixes.java-close, covered_rules (
+        java.close-cancels
+    ), covered_claims (
+        {impl_name java, rule java.close-cancels}
+    ), rule_versions_seen (
+        {id java.close-cancels, version 0}
+    )}
     {id fixes.multiple-inputs, covered_rules (
         pipeline.merge
         pipeline.multiple-inputs
@@ -844,10 +851,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id fixes.java-close, covered_rules (
-        java.close-cancels
+    {id fixes.phon-tag, covered_rules (
+        cg3.phon-tag
     ), covered_claims (
-        {impl_name java, rule java.close-cancels}
+        {impl_name main, rule cg3.phon-tag}
     )}
 )
 

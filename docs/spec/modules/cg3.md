@@ -161,12 +161,12 @@ in builds with `mod-cg3`.
 > parse is skipped. (What a word-form line that does not parse does to the
 > command is not settled here: see `cg3.parse-advances`.)
 
-> [spec:drt:req:cg3.sentences.mode]
+> [spec:drt:req:cg3.sentences.mode+1]
 > `cg3.sentences`'s `mode` argument MUST choose the text a cohort gives:
-> `"surface"` its word form, and `"phonological"` the text inside the first
-> tag of its first kept reading that ends in `"phon`, as `speech.phon` and
-> `speech.normalize` write it (`"text"phon`), falling back to its word form
-> when it has none. A `mode` that is missing, not a string, or neither of
+> `"surface"` its word form, and `"phonological"` the text of the first
+> `"…"phon` tag of its first kept reading (`cg3.phon-tag`), as `speech.phon`
+> and `speech.normalize` write it (`"text"phon`), falling back to its word
+> form when it has none. A `mode` that is missing, not a string, or neither of
 > these MUST mean `"surface"`.
 
 > [spec:drt:req:cg3.sentences.drt]

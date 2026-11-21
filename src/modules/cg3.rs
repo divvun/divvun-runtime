@@ -980,7 +980,7 @@ impl Mwesplit {
     }
 }
 
-// [spec:drt:req:cg3.sentences.mode]
+// [spec:drt:req:cg3.sentences.mode+1]
 #[derive(facet::Facet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 enum SentenceMode {
@@ -989,7 +989,7 @@ enum SentenceMode {
     PhonologicalForm,
 }
 
-// [spec:drt:req:cg3.sentences.mode]
+// [spec:drt:req:cg3.sentences.mode+1]
 impl FromStr for SentenceMode {
     type Err = ();
 
@@ -1025,7 +1025,7 @@ struct Sentences {
     mode: SentenceMode,
 }
 
-// [spec:drt:req:cg3.sentences.mode]
+// [spec:drt:req:cg3.sentences.mode+1]
 // [spec:drt:req:cg3.sentences-mode-optional]
 #[rt_command(
     module = "cg3",
@@ -1049,7 +1049,8 @@ impl Sentences {
     }
 }
 
-// [spec:drt:req:cg3.sentences.mode]
+// [spec:drt:req:cg3.sentences.mode+1]
+// [spec:drt:req:cg3.phon-tag]
 fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
     match mode {
         SentenceMode::SurfaceForm => cohort.word_form,
@@ -1059,8 +1060,8 @@ fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
             .and_then(|r| {
                 r.tags
                     .iter()
-                    .find(|tag| tag.ends_with("\"phon"))
-                    .map(|tag| &tag[1..tag.len() - 5])
+                    .copied()
+                    .find_map(crate::modules::cg3_util::phon_text)
             })
             .unwrap_or(cohort.word_form),
     }
@@ -1554,6 +1555,9 @@ pub static CG_LINE: Lazy<Regex> = Lazy::<Regex>::new(|| {
 });
 
 #[cfg(test)]
+mod phon_tag_tests;
+
+#[cfg(test)]
 mod sentences_tests {
     use super::*;
 
@@ -1586,7 +1590,7 @@ mod sentences_tests {
         );
     }
 
-    // [spec:drt:req:cg3.sentences.mode/test]
+    // [spec:drt:req:cg3.sentences.mode+1/test]
     #[test]
     fn south_sami_splits_into_two_sentences_phonological() {
         let breakers = crate::modules::cg3_util::default_sentence_breakers();

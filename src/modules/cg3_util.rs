@@ -15,9 +15,26 @@ pub fn is_sentence_boundary(cohort: &cg3::Cohort<'_>, breakers: &HashSet<String>
     cohort.kept().any(|r| r.tags.iter().any(|t| *t == "CLB"))
 }
 
+// [spec:drt:req:cg3.phon-tag]
+/// The text between the quotes of a `"text"phon` tag, or `None` for any other
+/// tag, among them one that ends in `"phon` with no opening quote before it.
+pub fn phon_text(tag: &str) -> Option<&str> {
+    tag.strip_suffix("\"phon")?.strip_prefix('"')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // [spec:drt:req:cg3.phon-tag/test]
+    #[test]
+    fn phon_text_reads_only_a_quoted_phon_tag() {
+        assert_eq!(phon_text("\"viessu\"phon"), Some("viessu"));
+        assert_eq!(phon_text("\"\"phon"), Some(""));
+        assert_eq!(phon_text("\"phon"), None);
+        assert_eq!(phon_text("á\"phon"), None);
+        assert_eq!(phon_text("\"viessu\"oldlemma"), None);
+    }
 
     fn with_first_cohort<F: FnOnce(&cg3::Cohort<'_>)>(cg: &str, f: F) {
         let output = cg3::Output::new(cg);
