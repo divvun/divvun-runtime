@@ -6,13 +6,10 @@ pipeline, and run text through it, on macOS 10.15 and iOS 13 or later.
 ```swift
 import DivvunRuntime
 
-let bundle = try DivvunRuntime.Bundle.fromBundle("/path/to/se.drb")
+let bundle = try PipelineBundle.fromBundle("/path/to/se.drb")
 let pipeline = try bundle.create()
 print(try pipeline.forward("Mun leat dás.").string)
 ```
-
-Foundation has a `Bundle` too, so where both are imported, name this one
-`DivvunRuntime.Bundle`.
 
 ## The native library
 
@@ -52,19 +49,20 @@ or link the static `libdivvun_runtime.a` instead.
 
 ## Use
 
-A `Bundle` is a loaded bundle: a `.drb` archive (`Bundle.fromBundle`) or an
-unpacked bundle directory (`Bundle.fromPath`). `create(config:)` starts its
-pipeline, a `PipelineHandle`, and `forward` runs an input through it. Both
-are freed when the last reference to them goes, and both may be used from
-any number of threads at once. Every failure the runtime reports is a
+A `PipelineBundle` is a loaded bundle: a `.drb` archive
+(`PipelineBundle.fromBundle`) or an unpacked bundle directory
+(`PipelineBundle.fromPath`). `create(config:)` starts its pipeline, a
+`PipelineHandle`, and `forward` runs an input through it. Both are freed
+when the last reference to them goes, and both may be used from any number
+of threads at once. Every failure the runtime reports is a
 `DivvunRuntimeError`, with the runtime's message.
 
 `create(config:)` takes each command's configuration by the command's name
-in the pipeline. `Bundle.run(_:config:)` starts the pipeline for one input.
-Bundles with a grammar checker or a speller have `errorPreferences`,
-`messageLocales` and `isCorrect`. `Bundle.metadata(ofBundleAt:key:)` and
-`Bundle.metadataKeys(ofBundleAt:)` read an archive's metadata without
-loading it.
+in the pipeline. `PipelineBundle.run(_:config:)` starts the pipeline for one
+input. Bundles with a grammar checker or a speller have `errorPreferences`,
+`messageLocales` and `isCorrect`. `PipelineBundle.metadata(ofBundleAt:key:)`
+and `PipelineBundle.metadataKeys(ofBundleAt:)` read an archive's metadata
+without loading it.
 
 ## Testing
 

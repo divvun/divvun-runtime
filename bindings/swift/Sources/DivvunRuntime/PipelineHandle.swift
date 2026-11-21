@@ -4,7 +4,7 @@ import Foundation
 
 // [spec:drt:def:swift.pipeline]
 // [spec:drt:sem:swift.concurrency]
-/// A running pipeline, which ``Bundle/create(config:)`` starts.
+/// A running pipeline, which ``PipelineBundle/create(config:)`` starts.
 ///
 /// Its stages run until it is released, ready for one input after another.
 /// Any number of threads may forward through one pipeline at once, and

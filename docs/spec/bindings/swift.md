@@ -5,18 +5,19 @@ for macOS and iOS.
 
 ## The package
 
-> [spec:drt:def:swift]
+> [spec:drt:def:swift+1]
 > The Swift binding is the package `DivvunRuntime`, for macOS 10.15 and iOS 13
 > and later. Its system-library target `CDivvunRuntime` is a module map over
 > `include/divvun_runtime.h` that links `divvun_runtime`, which pkg-config finds
 > as `divvun-runtime`. Its library target `DivvunRuntime` has four public types,
-> `Bundle`, `PipelineHandle`, `PipelineResponse` and `DivvunRuntimeError`, over
+> `PipelineBundle`, `PipelineHandle`, `PipelineResponse` and
+> `DivvunRuntimeError`, over
 > the internal helpers of `Calls.swift`: `call`, `withSlice`, `withConfig`,
 > `json`, `take` and `decode`.
 
-> [spec:drt:def:swift.bundle]
-> A `Bundle` is a final class, `@unchecked Sendable`, holding one native bundle.
-> `fromBundle(_:)` loads the default pipeline of a `.drb` archive, and
+> [spec:drt:def:swift.bundle+1]
+> A `PipelineBundle` is a final class, `@unchecked Sendable`, holding one
+> native bundle. `fromBundle(_:)` loads the default pipeline of a `.drb` archive, and
 > `fromPath(_:)` that of an unpacked bundle: a directory holding
 > `pipeline.json` and `assets/`, or a file in it. The static
 > `metadata(ofBundleAt:key:)` gives the archive's attribute `key`, nil when it
@@ -30,9 +31,8 @@ for macOS and iOS.
 > preferred first, which may be any strings, not being checked as BCP 47
 > tags; each title is found as `divvun.suggest.preferences` finds it, in the
 > first of `locales` that has one, else in `en`, else in any locale that has
-> one, else the error id itself. `messageLocales()` gives the locales its messages are in; and
-> `isCorrect(_:)` asks the speller directly. Foundation has a `Bundle`
-> too: where both modules are imported, this one is `DivvunRuntime.Bundle`.
+> one, else the error id itself. `messageLocales()` gives the locales its
+> messages are in; and `isCorrect(_:)` asks the speller directly.
 
 > [spec:drt:def:swift.pipeline]
 > A `PipelineHandle` is a final class, `@unchecked Sendable`, holding one

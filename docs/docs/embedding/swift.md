@@ -11,17 +11,14 @@ build it and make it findable.
 ```swift
 import DivvunRuntime
 
-let bundle = try DivvunRuntime.Bundle.fromBundle("/path/to/se.drb")
+let bundle = try PipelineBundle.fromBundle("/path/to/se.drb")
 let pipeline = try bundle.create(config: ["suggest": ["locales": ["se"]]])
 let output = try pipeline.forward("Mun leat dás.")
 print(output.string)
 ```
 
-Foundation has a `Bundle` too, so where both are imported, name this one
-`DivvunRuntime.Bundle`.
-
-- `Bundle.fromBundle(_:)` loads a `.drb` and `Bundle.fromPath(_:)` an
-  unpacked bundle directory.
+- `PipelineBundle.fromBundle(_:)` loads a `.drb` and
+  `PipelineBundle.fromPath(_:)` an unpacked bundle directory.
 - `create(config:)` starts the pipeline, a `PipelineHandle`, and
   `run(_:config:)` runs one input through a pipeline it starts and stops.
 - `forward(_:)` blocks until the pipeline gives its first value for the
@@ -29,8 +26,8 @@ Foundation has a `Bundle` too, so where both are imported, name this one
   or `json()` and `decode(_:)` for JSON output.
 - A grammar checker's bundle has `errorPreferences(locales:)` and
   `messageLocales()`, and a speller's `isCorrect(_:)`.
-  `Bundle.metadata(ofBundleAt:key:)` reads an archive's metadata without
-  loading it.
+  `PipelineBundle.metadata(ofBundleAt:key:)` reads an archive's metadata
+  without loading it.
 
 Bundles and pipelines are freed when the last reference to them goes. A
 call that fails throws a `DivvunRuntimeError` with the runtime's message.

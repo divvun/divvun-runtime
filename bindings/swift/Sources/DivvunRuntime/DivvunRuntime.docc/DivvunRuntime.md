@@ -11,14 +11,14 @@ runtime's C library, `libdivvun_runtime`.
 ```swift
 import DivvunRuntime
 
-let bundle = try DivvunRuntime.Bundle.fromBundle("/path/to/se.drb")
+let bundle = try PipelineBundle.fromBundle("/path/to/se.drb")
 let pipeline = try bundle.create()
 let output = try pipeline.forward("Mun leat dás.")
 print(output.string)
 ```
 
-A ``Bundle`` and a ``PipelineHandle`` hold native memory until the last
-reference to them goes. Both may be used from any number of threads at
+A ``PipelineBundle`` and a ``PipelineHandle`` hold native memory until the
+last reference to them goes. Both may be used from any number of threads at
 once. A pipeline takes up to 16 inputs at a time, and a call beyond that
 waits for one of them to finish. Every failure the runtime reports is a
 ``DivvunRuntimeError``.
@@ -27,7 +27,7 @@ waits for one of them to finish. Every failure the runtime reports is a
 
 ### Loading a bundle
 
-- ``Bundle``
+- ``PipelineBundle``
 
 ### Running a pipeline
 

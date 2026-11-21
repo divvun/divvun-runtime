@@ -2,8 +2,9 @@
 @_implementationOnly import CDivvunRuntime
 import Foundation
 
-// [spec:drt:def:swift]
-// [spec:drt:def:swift.bundle]
+// [spec:drt:def:swift+1]
+// [spec:drt:def:swift.bundle+1]
+// [spec:drt:req:swift.names]
 /// A loaded pipeline bundle: a pipeline definition and the models and other
 /// files its commands use.
 ///
@@ -16,10 +17,7 @@ import Foundation
 ///
 /// The bundle is freed when the last reference to it goes. Any number of
 /// threads may use it at once.
-///
-/// Foundation has a `Bundle` too. Where both modules are imported, name this
-/// one `DivvunRuntime.Bundle`.
-public final class Bundle: @unchecked Sendable {
+public final class PipelineBundle: @unchecked Sendable {
     private let handle: UnsafeMutableRawPointer
 
     private init(handle: UnsafeMutableRawPointer) {
@@ -37,7 +35,7 @@ public final class Bundle: @unchecked Sendable {
     /// - Returns: The loaded bundle.
     /// - Throws: ``DivvunRuntimeError`` if the archive does not open, or its
     ///   pipeline does not load.
-    public static func fromBundle(_ path: String) throws -> Bundle {
+    public static func fromBundle(_ path: String) throws -> PipelineBundle {
         try load(path, DRT_Bundle_fromBundle)
     }
 
@@ -48,7 +46,7 @@ public final class Bundle: @unchecked Sendable {
     /// - Parameter path: The directory's path, or a file's in it.
     /// - Returns: The loaded bundle.
     /// - Throws: ``DivvunRuntimeError`` if the pipeline does not load.
-    public static func fromPath(_ path: String) throws -> Bundle {
+    public static func fromPath(_ path: String) throws -> PipelineBundle {
         try load(path, DRT_Bundle_fromPath)
     }
 
@@ -56,14 +54,14 @@ public final class Bundle: @unchecked Sendable {
     private static func load(
         _ path: String,
         _ open: (rust_slice_t, error_callback_t) -> bundle_handle_t?
-    ) throws -> Bundle {
+    ) throws -> PipelineBundle {
         let handle = try withSlice(path) { path in
             try call { error in open(path, error) }
         }
         guard let handle = handle else {
             throw DivvunRuntimeError(message: "the library returned no bundle, and no error")
         }
-        return Bundle(handle: handle)
+        return PipelineBundle(handle: handle)
     }
 
     /// The value of the metadata attribute `key` of the bundle archive at

@@ -1179,6 +1179,14 @@ children (
                             swift ([spec:drt:req:swift.names])
                         }
                         deps (bindings.swift)
+                        log (
+                            {
+                                at 2026-11-21T18:10:17.302438Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {
