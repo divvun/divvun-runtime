@@ -61,9 +61,8 @@ pub mod debug;
 /// a string.
 pub mod example;
 // [spec:drt:req:module.features]
-/// The `runtime` module: `forward`, which opens another bundle by its path on
-/// the host. Running input through that bundle is not implemented yet: its
-/// `forward` panics.
+/// The `runtime` module: `forward`, which runs its input through the
+/// pipeline of another bundle, a `.drb` archive among the bundle's assets.
 #[cfg(feature = "fs")]
 pub mod runtime;
 /// The `spell` module: `suggest`, which gives spelling suggestions for each

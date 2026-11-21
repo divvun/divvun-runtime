@@ -415,6 +415,14 @@ children (
                     main ([spec:drt:req:runtime.forward])
                 }
                 deps (modules.registry bundle)
+                log (
+                    {
+                        at 2026-11-21T11:47:31.70231Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
