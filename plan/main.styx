@@ -1268,6 +1268,14 @@ children (
                             main ([spec:drt:req:cli.repl.help])
                         }
                         deps (cli)
+                        log (
+                            {
+                                at 2026-11-21T18:46:17.68074Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

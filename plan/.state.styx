@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T18:46:06.585517Z
+last_sync_at 2026-11-21T18:47:45.728903Z
 
 rule_versions (
     {id bundle, version 0}
@@ -706,6 +706,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id cli.run.output-command, version 0}
     )}
+    {id hardening.cli.repl-exit-history, covered_rules (
+        cli.repl.history-exit
+    ), covered_claims (
+        {impl_name main, rule cli.repl.history-exit}
+    ), rule_versions_seen (
+        {id cli.repl.history-exit, version 0}
+    )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output
         runtime.forward.reuse
@@ -1039,10 +1046,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.cli.repl-exit-history, covered_rules (
-        cli.repl.history-exit
+    {id hardening.cli.repl-help, covered_rules (
+        cli.repl.help
     ), covered_claims (
-        {impl_name main, rule cli.repl.history-exit}
+        {impl_name main, rule cli.repl.help}
     )}
 )
 

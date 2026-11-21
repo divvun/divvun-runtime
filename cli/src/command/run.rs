@@ -221,6 +221,7 @@ struct PipelineRun {
 // [spec:drt:req:cli.repl.breakpoint]
 // [spec:drt:req:cli.repl.save]
 // [spec:drt:req:cli.repl.history-exit]
+// [spec:drt:req:cli.repl.help]
 // [spec:drt:req:cli.run+1]
 async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
     let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
@@ -404,11 +405,13 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
                 ":help" => {
                     println!("Available commands:");
                     println!(":help - Display this help message");
-                    println!(":list - List all available modules");
+                    println!(":list - List the pipeline's commands");
                     println!(":step - Enable/disable stepping through pipeline");
                     println!(":ast - Display the parsed AST");
                     println!(":config - Display the current configuration");
-                    println!(":set [id] [value] - Set a configuration variable");
+                    println!(
+                        ":set <id> <value> - Set command <id>'s configuration to the JSON <value>"
+                    );
                     println!(":breakpoint [command_id|clear] - Set/clear breakpoint at command");
                     println!(":save [filename] - Export last run as markdown");
                     println!(":exit - Exit the REPL");

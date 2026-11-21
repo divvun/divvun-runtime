@@ -132,3 +132,21 @@ fn exit_saves_the_history() {
     let history = session.history.expect(":exit left no history");
     assert_eq!(entries(&history), ["viessu", ":exit"]);
 }
+
+// [spec:drt:req:cli.repl.help/test]
+#[test]
+fn help_says_list_lists_the_pipelines_commands() {
+    let session = session(&[":help", ":exit"]);
+    let help = session.stdout.lines().collect::<Vec<_>>();
+
+    assert!(
+        help.contains(&":list - List the pipeline's commands"),
+        "{}",
+        session.stdout
+    );
+    assert!(
+        help.contains(&":set <id> <value> - Set command <id>'s configuration to the JSON <value>"),
+        "{}",
+        session.stdout
+    );
+}
