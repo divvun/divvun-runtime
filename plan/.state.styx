@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T17:16:10.596529Z
+last_sync_at 2026-11-21T17:18:26.515618Z
 
 rule_versions (
     {id bundle, version 0}
@@ -220,7 +220,7 @@ rule_versions (
     {id swift.memory, version 0}
     {id swift.names, version 0}
     {id swift.pipeline, version 0}
-    {id ts-api, version 0}
+    {id ts-api, version 1}
     {id ts-api.command-fn, version 0}
     {id ts-api.command-fn.optional-options, version 0}
     {id ts-api.core, version 1}
@@ -582,6 +582,8 @@ impl_evidence (
         pipeline.output-entry
     ), covered_claims (
         {impl_name main, rule pipeline.output-entry}
+    ), rule_versions_seen (
+        {id pipeline.output-entry, version 1}
     )}
     {id fixes.phon-tag, covered_rules (
         cg3.phon-tag
@@ -666,6 +668,13 @@ impl_evidence (
         {impl_name main, rule debug.trickle.args}
     ), rule_versions_seen (
         {id debug.trickle.args, version 0}
+    )}
+    {id hardening.pipeline.entry-type, covered_rules (
+        pipeline.entry-type
+    ), covered_claims (
+        {impl_name main, rule pipeline.entry-type}
+    ), rule_versions_seen (
+        {id pipeline.entry-type, version 0}
     )}
     {id hardening.pipeline.version, covered_rules (
         pipeline.definition.version-check
@@ -959,10 +968,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.pipeline.entry-type, covered_rules (
-        pipeline.entry-type
+    {id hardening.ts-api.mod-ts-clean, covered_rules (
+        ts-api.generate.no-annotations
     ), covered_claims (
-        {impl_name main, rule pipeline.entry-type}
+        {impl_name main, rule ts-api.generate.no-annotations}
     )}
 )
 

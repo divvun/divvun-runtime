@@ -6,10 +6,11 @@ every generated module file imports as `mod.ts`.
 
 ## Generating the API
 
-> [spec:drt:def:ts-api]
+> [spec:drt:def:ts-api+1]
 > The pipeline-authoring API is a directory of TypeScript, `.divvun-rt/` beside
 > a pipeline. It holds `mod.ts`, which is `src/init.ts` as the build includes
-> it, and one `<module>.ts` per module of the build, with the module's
+> it, less the lines that hold nothing but one of the runtime's own spec
+> annotations, and one `<module>.ts` per module of the build, with the module's
 > interfaces and a function per command. Each module file begins
 > `import { Arg, Command, PipelineValue } from './mod.ts';`, and a pipeline
 > imports `mod.ts` and each module it uses as a namespace of its own, such as

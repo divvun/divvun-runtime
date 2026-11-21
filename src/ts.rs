@@ -12,7 +12,7 @@ use once_cell::sync::Lazy;
 
 use crate::modules::{CommandDef, Module};
 
-// [spec:drt:def:ts-api]
+// [spec:drt:def:ts-api+1]
 /// Every command this build has, by its module's name and then its own.
 pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, CommandDef>>> =
     Lazy::new(|| {
@@ -31,17 +31,17 @@ pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, Comman
         m
     });
 
-// [spec:drt:def:ts-api]
+// [spec:drt:def:ts-api+1]
 // [spec:drt:req:ts-api.generate]
 /// Writes the pipeline-authoring API to `output_path`, as `divvun-runtime
-/// sync` writes it to `.divvun-rt`: `mod.ts`, from `init.ts`, and one file
-/// per module of the runtime, each with a function per command.
+/// sync` writes it to `.divvun-rt`: `mod.ts`, which is `init.ts` without the
+/// runtime's spec annotations, and one file per module of the runtime, each
+/// with a function per command.
 pub fn generate<P: AsRef<Path>>(output_path: P) -> std::io::Result<()> {
     let output_path = output_path.as_ref();
     std::fs::create_dir_all(output_path)?;
 
-    // Generate main index.ts file
-    std::fs::write(output_path.join("mod.ts"), INDEX_TS)?;
+    std::fs::write(output_path.join("mod.ts"), &*MOD_TS)?;
 
     for module in crate::modules::get_modules().iter() {
         let ts_fn = output_path.join(module.name).with_extension("ts");
@@ -71,7 +71,7 @@ pub fn generate<P: AsRef<Path>>(output_path: P) -> std::io::Result<()> {
 pub fn generate_package<P: AsRef<Path>>(output_path: P, version: &str) -> std::io::Result<()> {
     let output_path = output_path.as_ref();
     std::fs::create_dir_all(output_path)?;
-    std::fs::write(output_path.join("mod.ts"), INDEX_TS)?;
+    std::fs::write(output_path.join("mod.ts"), &*MOD_TS)?;
 
     let mut modules: Vec<&Module> = crate::modules::get_modules().iter().collect();
     modules.sort_unstable_by_key(|module| module.name);
@@ -420,14 +420,28 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
     Ok(s)
 }
 
-// [spec:drt:def:ts-api]
+// [spec:drt:def:ts-api+1]
 // [spec:drt:req:ts-api.generate]
 const TS_HEADER: &str = r#"import { Arg, Command, PipelineValue } from './mod.ts';
 
 "#;
 
-// [spec:drt:def:ts-api]
+// [spec:drt:def:ts-api+1]
 const INDEX_TS: &str = include_str!("./init.ts");
+
+// [spec:drt:req:ts-api.generate.no-annotations]
+/// `init.ts` as a pipeline's `mod.ts` holds it: without the lines that hold
+/// nothing but one of the runtime's own spec annotations, `// [spec:…]`,
+/// which mean nothing to a pipeline's author.
+static MOD_TS: Lazy<String> = Lazy::new(|| {
+    INDEX_TS
+        .split_inclusive('\n')
+        .filter(|line| {
+            let line = line.trim();
+            !(line.starts_with("// [spec:") && line.ends_with(']'))
+        })
+        .collect()
+});
 
 // Extension trait to convert Rust types to TypeScript types
 trait AsTypeScriptType {
@@ -533,6 +547,17 @@ fn a_package_exports_every_module_as_a_namespace() {
             "{file} declares no namespace"
         );
     }
-    assert_eq!(read("mod.ts"), INDEX_TS);
+    assert_eq!(read("mod.ts"), *MOD_TS);
     assert!(read("package.json").contains("\"version\": \"1.2.3\""));
+}
+
+// [spec:drt:req:ts-api.generate.no-annotations/test]
+#[test]
+fn mod_ts_carries_no_spec_annotations() {
+    let dir = tempfile::tempdir().unwrap();
+    generate(dir.path()).unwrap();
+    let mod_ts = std::fs::read_to_string(dir.path().join("mod.ts")).unwrap();
+    assert!(INDEX_TS.contains("[spec:drt:"), "init.ts is annotated");
+    assert!(!mod_ts.contains("[spec:"), "{mod_ts}");
+    assert!(mod_ts.contains("export class StringEntry"), "{mod_ts}");
 }
