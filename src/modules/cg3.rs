@@ -1336,6 +1336,7 @@ pub struct Vislcg3 {
 }
 
 // [spec:drt:req:cg3.vislcg3.trace]
+// [spec:drt:req:cg3.vislcg3-config]
 /// How `cg3.vislcg3` runs its grammar.
 #[rt_struct(module = "cg3")]
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1343,7 +1344,8 @@ struct Vislcg3Config {
     /// Whether to trace, as `vislcg3 --trace` does: readings carry a tag for
     /// each rule that touched them, such as `SELECT:12` for a rule on line 12,
     /// and readings a rule removed stay in the output behind a `;`. Off when
-    /// there is no `config`.
+    /// there is no `config`, or it leaves `trace` out.
+    #[serde(default)]
     trace: bool,
 }
 

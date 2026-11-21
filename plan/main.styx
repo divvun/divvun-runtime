@@ -371,6 +371,14 @@ children (
                     main ([spec:drt:req:cg3.vislcg3-config])
                 }
                 deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T12:04:57.545877Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
