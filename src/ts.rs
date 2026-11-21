@@ -478,11 +478,6 @@ impl AsTypeScriptType for crate::modules::Ty {
     }
 }
 
-#[test]
-fn lol() {
-    generate("./lol_ts").unwrap();
-}
-
 // [spec:drt:req:ts-api.generate/test]
 /// Every name the generated module files import from `./mod.ts` (via
 /// `TS_HEADER`) must actually be exported by `mod.ts` (i.e. `init.ts`/

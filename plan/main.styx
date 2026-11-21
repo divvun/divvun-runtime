@@ -1330,6 +1330,22 @@ children (
                         title "ts.rs's lol() test writes lol_ts into the repository"
                         kind @test
                         deps (ts-api)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T17:20:39.795159Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T17:21:11.094791Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
                 )
             }
