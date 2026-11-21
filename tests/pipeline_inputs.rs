@@ -145,3 +145,16 @@ async fn an_input_that_fails_leaves_the_pipeline_running() {
     );
     assert_eq!(collect(&handle, "fine").await, values("fine", 3));
 }
+
+// [spec:drt:req:pipeline.handle.in-flight/test]
+// [spec:drt:req:pipeline.handle.forward/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn many_overlapping_inputs_each_get_their_values() {
+    let (_bundle, handle) = trickle(1, 0).await;
+    let inputs: Vec<String> = (0..64).map(|i| format!("input{i}")).collect();
+    let outputs =
+        futures_util::future::join_all(inputs.iter().map(|input| collect(&handle, input))).await;
+    for (input, output) in inputs.iter().zip(outputs) {
+        assert_eq!(output, values(input, 1));
+    }
+}

@@ -7,7 +7,7 @@
 //! `--shared-memory --import-memory --max-memory=<bytes>` and exporting
 //! `__heap_base`, `__tls_base`, `__tls_size`, `__tls_align` and
 //! `__wasm_init_tls` for wasm-bindgen. Without shared memory there is no
-//! thread to start: [`spawn`] does not exist, and [`spawn_blocking`] runs
+//! thread to start: [`spawn`] does not exist, and `spawn_blocking` runs
 //! its work in place. build.rs sets the `threads` and `web_threads` cfgs that
 //! tell these cases apart.
 //!
@@ -15,7 +15,7 @@
 //! waits for more. Each command that keeps a thread
 //! ([`Worker`](crate::util::worker::Worker)) holds one for as long as it
 //! lives, and every blocking task holds one while it runs. On the web, no
-//! thread starts before [`start_host`] names the thread that creates them,
+//! thread starts before `start_host` names the thread that creates them,
 //! which must never block.
 
 #[cfg(all(threads, target_family = "wasm"))]
@@ -66,7 +66,6 @@ where
     pool::execute(Box::new(f))
 }
 
-// [spec:drt:req:wasm.host]
 /// Run `f`, which blocks, off the async executor: on tokio's blocking pool.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) async fn spawn_blocking<F, R>(f: F) -> Result<R, BlockingTaskFailed>
@@ -98,6 +97,7 @@ where
         .map_err(|_| BlockingTaskFailed("it panicked".to_owned()))
 }
 
+// [spec:drt:req:wasm.host]
 /// Run `f`, which blocks, in place: there is no other thread to run it on.
 #[cfg(not(threads))]
 pub(crate) async fn spawn_blocking<F, R>(f: F) -> Result<R, BlockingTaskFailed>

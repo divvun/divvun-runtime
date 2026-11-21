@@ -142,6 +142,21 @@ Full documentation: https://divvun.github.io/divvun-runtime/
 - [Grammar Checking Tutorial](https://divvun.github.io/divvun-runtime/grammar/overview/)
 - [Text-to-Speech Tutorial](https://divvun.github.io/divvun-runtime/tts/overview/)
 
+The site is built with [Fieldbook](https://github.com/necessary-nu/fieldbook)
+from `fieldbook.styx`: the guides in `docs/docs`, and the API of the Rust
+crate, the Swift and Java bindings, `@divvun/runtime` and the TypeScript
+pipeline API. Each producer runs through `./x produce`, which builds what
+it reads first (`build/fieldbook.ts`). It needs `fieldbook`,
+`fieldbook-rust`, `fieldbook-swift`, `fieldbook-jvm` and
+`fieldbook-typescript` on `PATH`, the nightly toolchain `fieldbook-rust`
+reads rustdoc JSON from, a JDK 17 or later, and macOS for the Swift
+bindings.
+
+```bash
+fieldbook build   # the site, in target/fieldbook/site
+fieldbook serve   # the same, served locally
+```
+
 ## License
 
 The **divvun-runtime library** is dual-licensed under:

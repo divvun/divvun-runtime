@@ -8,7 +8,8 @@ use crate::ast;
 use super::{CommandRunner, Context, PipelineValue, PipelineValues};
 
 // [spec:drt:sem:ssml.strip]
-/// Strips SSML tags from text
+/// Parses the input as an SSML document and outputs its text with the markup
+/// removed. Fails if the input is not SSML the parser accepts.
 #[derive(facet::Facet)]
 pub struct Strip;
 
@@ -20,6 +21,7 @@ pub struct Strip;
     args = []
 )]
 impl Strip {
+    /// Builds the command, which takes no arguments.
     pub async fn new(
         _context: Arc<Context>,
         _kwargs: HashMap<String, ast::Arg>,

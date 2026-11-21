@@ -8,7 +8,8 @@ use crate::ast;
 use super::{CommandRunner, Context, PipelineValue, PipelineValues};
 
 // [spec:drt:sem:example.text]
-/// Reverses the input string
+/// Outputs the input string reversed, one Unicode scalar value at a time, so a
+/// combining mark ends up before the letter it was on.
 #[derive(facet::Facet)]
 pub struct Reverse;
 
@@ -20,6 +21,7 @@ pub struct Reverse;
     args = []
 )]
 impl Reverse {
+    /// Builds the command, which takes no arguments.
     pub async fn new(
         _context: Arc<Context>,
         _kwargs: HashMap<String, ast::Arg>,
@@ -46,7 +48,8 @@ impl CommandRunner for Reverse {
 }
 
 // [spec:drt:sem:example.text]
-/// Converts input string to uppercase
+/// Outputs the input string in upper case, by Unicode's case mapping, which can
+/// lengthen it: `ß` becomes `SS`.
 #[derive(facet::Facet)]
 pub struct Upper;
 
@@ -58,6 +61,7 @@ pub struct Upper;
     args = []
 )]
 impl Upper {
+    /// Builds the command, which takes no arguments.
     pub async fn new(
         _context: Arc<Context>,
         _kwargs: HashMap<String, ast::Arg>,

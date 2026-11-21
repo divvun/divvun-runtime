@@ -24,7 +24,9 @@ use super::{
 /// input.
 #[derive(facet::Facet)]
 pub struct Trickle {
+    /// Number of values given for each input.
     pub count: u32,
+    /// Milliseconds to wait before giving each value.
     pub delay_ms: u64,
 }
 
@@ -37,6 +39,8 @@ pub struct Trickle {
     args = [count = "Int", delay_ms = "Int"]
 )]
 impl Trickle {
+    /// Builds the command from its `count` and `delay_ms` arguments. Fails if
+    /// either is missing or not an integer.
     pub async fn new(
         _context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,

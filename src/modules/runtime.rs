@@ -7,7 +7,12 @@ use crate::{ast, bundle::Bundle};
 
 use super::{CommandRunner, Context, PipelineValue, PipelineValues};
 
-/// Forward input through a pipeline bundle
+/// Meant to run its input through the default pipeline of another bundle, but
+/// not implemented yet: building the command opens the bundle, and running it
+/// panics.
+///
+/// `pipeline_path` is the path of the other bundle's `.drb` file on the file
+/// system, not in this bundle's assets.
 #[derive(facet::Facet)]
 pub struct Forward {
     #[facet(opaque)]
@@ -22,6 +27,8 @@ pub struct Forward {
     args = [pipeline_path = "Path"]
 )]
 impl Forward {
+    /// Builds the command from its `pipeline_path` argument, opening the bundle
+    /// it names. Fails if the argument is missing or the bundle does not open.
     pub async fn new(
         _context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,

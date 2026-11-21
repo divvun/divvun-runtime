@@ -9,9 +9,15 @@ use crate::ast;
 use super::{CommandRunner, Error, PipelineValue, PipelineValues};
 
 // [spec:drt:sem:jq.filter]
-/// JSON query processor using jq syntax
+/// Runs a jq filter over the input JSON, with jaq and its standard library.
+/// Outputs `null` if the filter gives no values, the value if it gives one,
+/// and an array of them if it gives several.
+///
+/// The filter is compiled afresh for each input, so one that does not parse
+/// fails on the first input, not when the pipeline is built.
 #[derive(facet::Facet)]
 pub struct Jq {
+    /// The jq program to run over each input.
     filter: String,
 }
 
@@ -24,6 +30,8 @@ pub struct Jq {
     args = [filter = "String"]
 )]
 impl Jq {
+    /// Builds the command from its `filter` argument, without checking the
+    /// filter. Fails if the argument is missing.
     pub async fn new(
         _context: Arc<super::Context>,
         mut kwargs: HashMap<String, ast::Arg>,

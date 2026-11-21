@@ -1,3 +1,7 @@
++++
+order 3
++++
+
 # Pipelines
 
 Pipelines are defined by TypeScript functions that determine how text flows through processing commands.

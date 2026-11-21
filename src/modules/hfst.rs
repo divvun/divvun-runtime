@@ -181,7 +181,22 @@ fn run_tokenizer(
 }
 
 // [spec:drt:sem:hfst.tokenize]
-/// HFST tokenizer
+/// Tokenizes and analyses text with an HFST pmatch tokenizer, and outputs the
+/// result as a CG3 stream: a cohort for each token, with every analysis the
+/// tokenizer gives it and its weight, in the format of
+/// `hfst-tokenize --giella-cg`.
+///
+/// In builds with the `mod-ssml` feature, input that starts with `<speak`
+/// (after any whitespace) is read as SSML. Each run of text is tokenized on
+/// its own, and its readings are tagged with the settings of the `<prosody>`,
+/// `<voice>`, `<lang>`, `<emphasis>`, `<say-as>` and `<phoneme>` elements
+/// around it, as `<DRT-NAME:value>` tags such as `<DRT-PROSODY-RATE:fast>`. A
+/// `<break>` adds `<DRT-BREAK-AFTER:ms>` to the readings of the last cohort
+/// before it, the milliseconds taken from its `time`, else its `strength`,
+/// else 500. A `<sub>` is tokenized as its `alias` in place of its content.
+/// `cg3.sentences` turns these tags into instructions for `speech.tts`.
+///
+/// `model_path` names the tokenizer, a `.pmhfst` file in the bundle's assets.
 #[derive(facet::Facet)]
 pub struct Tokenize {
     #[facet(opaque)]
@@ -205,6 +220,10 @@ pub struct Tokenize {
     args = [model_path = "Path"]
 )]
 impl Tokenize {
+    /// Builds the command from its `model_path` argument, loading the
+    /// tokenizer or sharing one already loaded from the same file, and starts
+    /// the worker thread it runs on. Fails if the argument is missing or the
+    /// file is not a tokenizer that loads.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,

@@ -1,0 +1,18 @@
+[versions]
+# Fieldbook's JVM producer takes the Dokka Gradle plugin 2.1.0 to 2.3.0 in
+# its v2 mode, and refuses any other.
+dokka = "2.3.0"
+jackson = "2.23.0"
+jna = "5.19.1"
+# JUnit 6 needs Java 17; the tests compile for Java 11 like the library.
+junit = "5.14.4"
+
+[libraries]
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[plugins]
+dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }

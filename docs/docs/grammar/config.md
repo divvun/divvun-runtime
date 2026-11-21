@@ -1,3 +1,7 @@
++++
+order 2
++++
+
 # Configuration Objects
 
 Grammar checking modules accept configuration objects for tuning behavior.

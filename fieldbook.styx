@@ -1,0 +1,48 @@
+project {
+    name "Divvun Runtime"
+    description "Modular language processing pipelines: spell checking, grammar checking and text-to-speech, defined in TypeScript and run on a Rust runtime."
+}
+
+// Each producer runs through ./x, which removes the bundle an earlier build
+// left and builds what the producer reads first (build/fieldbook.ts). The
+// producers themselves, fieldbook-rust, fieldbook-swift, fieldbook-jvm and
+// fieldbook-typescript, must be on PATH.
+producers (
+    {
+        id rust
+        bundle target/fieldbook/rust
+        command ("./x" "produce" "rust" "--out" "{bundle}" "--locale" "{locale}")
+    }
+    {
+        id swift
+        bundle target/fieldbook/swift
+        command ("./x" "produce" "swift" "--out" "{bundle}" "--locale" "{locale}")
+    }
+    {
+        id jvm
+        bundle target/fieldbook/jvm
+        command ("./x" "produce" "jvm" "--out" "{bundle}" "--locale" "{locale}")
+    }
+    {
+        id wasm
+        bundle target/fieldbook/wasm
+        command ("./x" "produce" "wasm" "--out" "{bundle}" "--locale" "{locale}")
+    }
+    {
+        id pipeline
+        bundle target/fieldbook/pipeline
+        command ("./x" "produce" "pipeline" "--out" "{bundle}" "--locale" "{locale}")
+    }
+)
+
+guides (
+    {root docs/docs}
+)
+
+locales {
+    default en
+}
+
+editions (
+    {id site, output @website{dir target/fieldbook/site, base-url "https://divvun.github.io/divvun-runtime/"}}
+)

@@ -1,3 +1,7 @@
++++
+order 1
++++
+
 # Error System
 
 Grammar checking uses three components: CG3 error tags, errors.json mapping, and Fluent message files.
@@ -48,8 +52,8 @@ First match wins:
 
 ## Fluent Message Files
 
-!!! note
-    The format used in the .ftl is unstable and subject to change, as it is presently a rudimentary port of the errors.xml functionality. Things like using € replacements are highly likely to change.
+> [!NOTE]
+> The format used in the .ftl is unstable and subject to change, as it is presently a rudimentary port of the errors.xml functionality. Things like using € replacements are highly likely to change.
 
 Create `errors-{locale}.ftl` files in `assets/`:
 

@@ -19,7 +19,14 @@ type Thfst = divvun_fst::transducer::thfst::MmapThfstTransducer;
 type Thfst = divvun_fst::transducer::thfst::BytesThfstTransducer;
 
 // [spec:drt:sem:spell.suggest]
-/// Spelling suggestion using divvun_fst
+/// Splits the input text at word boundaries and gives the speller's
+/// suggestions for every piece, spaces and punctuation included.
+///
+/// The output is the text of a JSON array with an object for each piece:
+/// `index`, its byte offset in the input; `word`, the piece; and
+/// `suggestions`, each an object with the suggested `value` and its `weight`,
+/// lower being better. `lexicon_path` and `mutator_path` name the speller's
+/// lexicon and error model, THFST transducers in the bundle's assets.
 #[derive(facet::Facet)]
 struct Suggest {
     #[facet(opaque)]

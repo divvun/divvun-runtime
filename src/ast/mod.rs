@@ -1,3 +1,7 @@
+//! Pipeline definitions, as a bundle's `pipeline.json` holds them, and the
+//! running pipelines they start: [`Pipe`] initializes a definition's
+//! commands, and [`PipelineHandle`] streams inputs through them.
+
 use std::any::Any;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -20,44 +24,69 @@ use crate::{
 };
 
 // [spec:drt:def:pipeline.definition.command]
+/// A reference to a command's output, or to the pipeline's entry, by id.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ref {
+    /// The id of the command referred to, a key of
+    /// [`PipelineDefinition::commands`], or `#/entry` for the entry.
     pub r#ref: String,
 }
 
 impl Ref {
+    /// Looks up the command this refers to in `defn`. `None` for the entry,
+    /// and for an id `defn` has no command for.
     pub fn resolve<'a>(&self, defn: &'a PipelineDefinition) -> Option<&'a Command> {
         defn.commands.get(&self.r#ref)
     }
 }
 
 // [spec:drt:def:pipeline.definition]
+/// What a pipeline takes as its input.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
+    /// What the entry takes: `string` for text, or `path` for the path of a
+    /// file.
     pub value_type: String,
 }
 
 // [spec:drt:def:pipeline.definition]
+/// One pipeline of a bundle: its entry, its commands, and the command whose
+/// output is the pipeline's.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PipelineDefinition {
+    /// What the pipeline takes.
     pub entry: Entry,
+    /// The command whose output is the pipeline's.
     pub output: Ref,
+    /// Every command of the pipeline, by id. The ids also key the
+    /// configuration [`Bundle::create`](crate::bundle::Bundle::create)
+    /// takes.
     pub commands: IndexMap<String, Command>,
     // [spec:drt:def:pipeline.definition.dev]
+    /// Whether this is a development pipeline: one from a pipeline.ts
+    /// function whose name ends in `_dev`, which may use `@` paths relative
+    /// to the pipeline.ts and is left out of bundles.
     #[serde(default)]
     pub dev: bool,
 }
 
 // [spec:drt:def:pipeline.definition.bundle]
+/// The pipelines of a bundle, as its `pipeline.json` holds them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PipelineBundle {
+    /// The format version of `pipeline.json`, `1` so far.
     pub version: u32,
+    /// The name of the pipeline loaded when none is named.
     pub default: String,
+    /// Every pipeline, by name.
     pub pipelines: IndexMap<String, PipelineDefinition>,
 }
 
 impl PipelineBundle {
     // [spec:drt:req:pipeline.definition.legacy]
+    /// Reads the JSON of a `pipeline.json`. JSON with no `version` key is
+    /// the older form, a single [`PipelineDefinition`], which becomes the
+    /// only pipeline, named `default`. Fails if the JSON has neither shape.
     pub fn from_json(json: serde_json::Value) -> Result<Self, serde_json::Error> {
         if json.get("version").is_some() {
             serde_json::from_value(json)
@@ -76,17 +105,23 @@ impl PipelineBundle {
     }
 
     // [spec:drt:req:pipeline.definition.lookup]
+    /// Looks up the pipeline `name`, or the [`default`](Self::default) one
+    /// when `name` is `None`. `None` if there is no such pipeline.
     pub fn get_pipeline(&self, name: Option<&str>) -> Option<&PipelineDefinition> {
         let name = name.unwrap_or(&self.default);
         self.pipelines.get(name)
     }
 
     // [spec:drt:req:pipeline.definition.lookup]
+    /// Lists the names of the pipelines.
     pub fn list_pipelines(&self) -> Vec<&str> {
         self.pipelines.keys().map(|s| s.as_str()).collect()
     }
 
     // [spec:drt:req:pipeline.definition.assets]
+    /// Lists the asset paths the pipelines name, as
+    /// [`PipelineDefinition::assets`] does, leaving out development
+    /// pipelines.
     pub fn assets(&self) -> Vec<PathBuf> {
         self.pipelines
             .values()
@@ -98,6 +133,10 @@ impl PipelineBundle {
 
 impl PipelineDefinition {
     // [spec:drt:req:pipeline.definition.assets]
+    /// Lists the paths the commands take as arguments: the values of every
+    /// argument whose type mentions `path` (`path`, `[path]`, `{path}`), as
+    /// written, unresolved. A path named twice is listed twice. Panics if a
+    /// `{path}` argument holds a value that is not a string.
     pub fn assets(&self) -> Vec<PathBuf> {
         self.commands
             .values()
@@ -130,27 +169,46 @@ impl PipelineDefinition {
 }
 
 // [spec:drt:def:pipeline.definition.command]
+/// What a command takes as its input.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InputValue {
+    /// One command's output, or the entry.
     Single(Ref),
+    /// Several, joined. A pipeline cannot start with such a command yet.
     Multiple(Vec<Ref>),
 }
 
 // [spec:drt:def:pipeline.definition.command]
+/// One step of a pipeline: a command of a runtime module, run on its input.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Command {
+    /// The runtime module the command belongs to, such as `hfst`.
     pub module: String,
+    /// The command's name in its module, such as `tokenize`.
     pub command: String,
+    /// The command's arguments, by name.
     #[serde(default)]
     pub args: HashMap<String, Arg>,
+    /// What the command runs on.
     pub input: InputValue,
+    /// The type of value the command gives, such as `string` or `json`.
     pub returns: String,
+    /// The format of the command's output, for tools that show it, such as
+    /// `cg3` for a CG-3 stream or `audio` for speech. When the JSON leaves it
+    /// out, a [`Bundle`] fills it in from the command's module for the
+    /// pipeline it loads.
+    ///
+    /// [`Bundle`]: crate::bundle::Bundle
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
 }
 
 impl Command {
+    /// Formats the command as
+    /// `module::command(name = <type>value, …) -> returns`, the arguments in
+    /// no fixed order. With `colors`, the text is coloured, and ends without
+    /// resetting the colour.
     pub fn as_str(&self, colors: Option<&syntax_highlight::CommandColors>) -> String {
         let mut result = String::new();
 
@@ -229,19 +287,29 @@ impl Display for Command {
 }
 
 // [spec:drt:def:pipeline.definition.arg]
+/// The value of a command's argument, as the pipeline's JSON gives it. A
+/// number in it must be whole.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
+    /// A whole number.
     Int(isize),
+    /// A boolean.
     Bool(bool),
+    /// A string, which is also how a path is given.
     String(String),
+    /// A list.
     Array(Vec<Value>),
+    /// An object, by key.
     Map(IndexMap<String, Value>),
+    /// `null`.
     #[default]
     Null,
 }
 
 impl Value {
+    /// Formats the value as JSON-like text, strings quoted and `null` as
+    /// `␀`. With `colors`, the text is coloured.
     pub fn as_str(&self, colors: Option<&syntax_highlight::CommandColors>) -> String {
         match self {
             Value::Int(x) => {
@@ -307,6 +375,7 @@ impl Display for Value {
 }
 
 impl Value {
+    /// Reads the value as a number, if it is an [`Int`](Value::Int).
     pub fn try_as_int(&self) -> Option<isize> {
         match self {
             Value::Int(x) => Some(*x),
@@ -314,6 +383,7 @@ impl Value {
         }
     }
 
+    /// Reads the value as a boolean, if it is a [`Bool`](Value::Bool).
     pub fn try_as_bool(&self) -> Option<bool> {
         match self {
             Value::Bool(x) => Some(*x),
@@ -321,6 +391,7 @@ impl Value {
         }
     }
 
+    /// Reads the value as a string, if it is a [`String`](Value::String).
     pub fn try_as_string(&self) -> Option<String> {
         match self {
             Value::String(x) => Some(x.clone()),
@@ -328,6 +399,8 @@ impl Value {
         }
     }
 
+    /// Reads the value as a path, if it is a [`String`](Value::String). The
+    /// path is as written, not resolved against the bundle.
     pub fn try_as_path(&self) -> Option<PathBuf> {
         match self {
             Value::String(x) => Some(PathBuf::from(x)),
@@ -335,6 +408,8 @@ impl Value {
         }
     }
 
+    /// Reads the value as a list of strings, if it is an
+    /// [`Array`](Value::Array) of nothing but strings.
     pub fn try_as_array_string(&self) -> Option<Vec<String>> {
         match self {
             Value::Array(x) => Some(
@@ -346,6 +421,9 @@ impl Value {
         }
     }
 
+    /// Reads the value as a list of paths, if it is an
+    /// [`Array`](Value::Array) of nothing but strings. The paths are as
+    /// written.
     pub fn try_as_array_path(&self) -> Option<Vec<PathBuf>> {
         match self {
             Value::Array(x) => Some(
@@ -357,6 +435,8 @@ impl Value {
         }
     }
 
+    /// Reads the value as paths by key, if it is a [`Map`](Value::Map). The
+    /// paths are as written. Panics if any of its values is not a string.
     pub fn try_as_map_path(&self) -> Option<IndexMap<String, PathBuf>> {
         match self {
             Value::Map(x) => Some(
@@ -368,6 +448,8 @@ impl Value {
         }
     }
 
+    /// Reads the value as strings by key, if it is a [`Map`](Value::Map).
+    /// Panics if any of its values is not a string.
     pub fn try_as_map_string(&self) -> Option<IndexMap<String, String>> {
         match self {
             Value::Map(x) => Some(
@@ -379,6 +461,8 @@ impl Value {
         }
     }
 
+    /// Converts the value to JSON. Every value has a JSON form, so this
+    /// never fails.
     pub fn try_as_json(&self) -> Result<serde_json::Value, serde_json::Error> {
         match self {
             Value::Bool(x) => Ok(serde_json::Value::Bool(*x)),
@@ -400,30 +484,62 @@ impl Value {
 }
 
 // [spec:drt:def:pipeline.definition.arg]
+/// An argument of a command: the value, and the type the runtime reads it
+/// as.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Arg {
+    /// The type the runtime reads the value as, such as `string`, `int`, or
+    /// `path`, a file of the bundle's assets.
     pub r#type: String,
+    /// Not written by the TypeScript API, and not read by the runtime.
     pub value_type: Option<String>,
+    /// The value, or `None` when the JSON gives none or `null`.
     pub value: Option<Value>,
 }
 
+/// A pipeline with its commands initialized, their models loaded, ready for
+/// [`create_stream`](Self::create_stream) to start. A
+/// [`Bundle`](crate::bundle::Bundle) holds one.
 pub struct Pipe {
     _context: Arc<Context>,
     modules: IndexMap<String, Arc<dyn CommandRunner + Send + Sync>>,
     pub(crate) defn: Arc<PipelineDefinition>,
 }
 
+/// An error from initializing a pipeline's commands or starting it.
 #[derive(Debug, thiserror::Error, miette::Diagnostic)]
 pub enum Error {
     // Transparent, not `"{0}"`: these wrappers add no information, and anything
     // but `transparent` makes the inner error a *source*, so miette prints the
     // same message once per layer it passed through.
+    /// A command's module or command was not found, a command failed to
+    /// initialize, or the commands could not be joined up.
     #[error(transparent)]
     #[diagnostic(transparent)]
     Command(#[from] crate::modules::Error),
 }
 
+// [spec:drt:req:pipeline.handle.in-flight]
+/// The most inputs a [`PipelineHandle`] has in flight. A further
+/// [`forward`](PipelineHandle::forward) waits until the stream of one of them
+/// ends or is dropped.
+///
+/// The channels between stages hold 256 events each, and a stage that falls
+/// further behind loses events and stops. An input puts its
+/// values and one more event (its end) on each channel, so with this many
+/// inputs in flight no channel overflows while every stage gives fewer than
+/// 16 values for an input.
+pub const MAX_INPUTS_IN_FLIGHT: usize = 16;
+
+// [spec:drt:req:pipeline.handle.in-flight]
+/// The events each channel between stages holds.
+const CHANNEL_CAPACITY: usize = 256;
+
 // [spec:drt:def:pipeline.handle]
+/// A running pipeline, from
+/// [`Bundle::create`](crate::bundle::Bundle::create): a task per command,
+/// joined by channels, that [`forward`](Self::forward) runs inputs through.
+/// Dropping it stops the tasks.
 pub struct PipelineHandle {
     handles: Vec<JoinHandle<Result<(), crate::modules::Error>>>,
     input: PipelineValueTx,
@@ -431,6 +547,8 @@ pub struct PipelineHandle {
     next_input: AtomicU64,
     /// The inputs whose streams have not ended, for `cancel`.
     in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
+    /// One permit per input in flight, given out in the order `forward` asks.
+    slots: Arc<tokio::sync::Semaphore>,
 }
 
 // [spec:drt:sem:pipeline.handle.drop]
@@ -455,6 +573,7 @@ struct InFlight {
     input: PipelineValueTx,
     in_flight: Arc<std::sync::Mutex<HashSet<InputId>>>,
     ended: bool,
+    _slot: tokio::sync::OwnedSemaphorePermit,
 }
 
 // [spec:drt:req:pipeline.handle.drop-stream]
@@ -475,13 +594,22 @@ impl Drop for InFlight {
 }
 
 impl PipelineHandle {
+    // [spec:drt:req:pipeline.handle.forward]
+    // [spec:drt:req:pipeline.handle.in-flight]
     /// Runs `input` through the pipeline, and streams the values it gives.
     /// Inputs may overlap: each stream has its own input's values, and the
     /// stages take the inputs in the order they were given. Dropping the
-    /// stream before it ends cancels its input.
+    /// stream before it ends cancels its input. With
+    /// [`MAX_INPUTS_IN_FLIGHT`] inputs in flight, this waits for one of them
+    /// to end first.
     pub async fn forward(&self, input: PipelineValue) -> PipelineStream {
+        let slot = Arc::clone(&self.slots)
+            .acquire_owned()
+            .await
+            .expect("the handle never closes its semaphore");
         let id = self.next_input.fetch_add(1, Ordering::Relaxed);
-        // Subscribed before the input goes in, so no value of it is missed.
+        // Subscribed before the input goes in, so no value of it is missed,
+        // and after the wait, so no other input's events pile up meanwhile.
         let mut rx = self.output.resubscribe();
         self.in_flight
             .lock()
@@ -492,6 +620,7 @@ impl PipelineHandle {
             input: self.input.clone(),
             in_flight: Arc::clone(&self.in_flight),
             ended: false,
+            _slot: slot,
         };
         let sent = self
             .input
@@ -577,6 +706,9 @@ impl PipelineHandle {
 
 impl Pipe {
     // [spec:drt:req:bundle.load]
+    /// Initializes every command of `defn`, loading its models through
+    /// `context`. Fails if a command's module or command is not in this
+    /// build, or if a command fails to initialize.
     #[inline]
     pub async fn new(context: Arc<Context>, defn: Arc<PipelineDefinition>) -> Result<Self, Error> {
         let mut cache: IndexMap<String, Arc<dyn CommandRunner + Send + Sync>> = IndexMap::new();
@@ -621,6 +753,10 @@ impl Pipe {
     }
 
     // [spec:drt:req:bundle.pipelines]
+    /// Finds the initialized command with the id `key`, if it is a `T`, or
+    /// with no `key` the first command that is a `T`, in the order of the
+    /// pipeline's [`commands`](PipelineDefinition::commands). Gives its id
+    /// along with it.
     pub fn command<'a, T: CommandRunner>(
         &'a self,
         key: Option<&'a str>,
@@ -642,12 +778,28 @@ impl Pipe {
     // [spec:drt:req:pipeline.handle.wiring]
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
+    /// Starts the pipeline: spawns a Tokio task per command, joined by
+    /// broadcast channels from the entry to the output command, and gives the
+    /// handle that feeds them. The commands are shared with every other
+    /// handle started from this `Pipe`.
+    ///
+    /// `config` is a JSON object whose keys are command ids, each giving
+    /// that command's configuration; a command it leaves out gets `null`.
+    /// `tap`, when given, is called with each value a command gives, its id,
+    /// and the [`Command`], before the value goes on; a tap that returns
+    /// [`TapOutput::Stop`](crate::modules::TapOutput::Stop) drops that value
+    /// and the rest the command gives for that input. Commands that stream
+    /// their values themselves, such as `debug::trickle`, do not call it.
+    ///
+    /// Fails if a command's input never becomes available, such as one that
+    /// refers to an id the pipeline has no command for. Panics if it reaches
+    /// a command with several inputs, which it cannot join up yet.
     pub async fn create_stream(
         &self,
         config: Arc<serde_json::Value>,
         tap: Option<Arc<TapFn>>,
     ) -> Result<PipelineHandle, Error> {
-        let (main_input_tx, _main_input_rx) = broadcast::channel(16);
+        let (main_input_tx, _main_input_rx) = broadcast::channel(CHANNEL_CAPACITY);
         let mut cache: IndexMap<&str, PipelineValueTx> = IndexMap::new();
         let mut outputs: HashMap<&str, PipelineValueRx> = HashMap::new();
         let mut handles: HashMap<&str, JoinHandle<Result<(), crate::modules::Error>>> =
@@ -690,7 +842,8 @@ impl Pipe {
                     InputValue::Single(x) => {
                         let parent_input = cache.get(&*x.r#ref).unwrap().clone();
                         let parent_output = parent_input.subscribe();
-                        let (child_input, child_output) = broadcast::channel::<Envelope>(16);
+                        let (child_input, child_output) =
+                            broadcast::channel::<Envelope>(CHANNEL_CAPACITY);
 
                         let tap = tap.clone().map(|x| Tap {
                             key: key.to_string().into(),
@@ -767,6 +920,7 @@ impl Pipe {
             output: main_output_rx,
             next_input: AtomicU64::new(1),
             in_flight: Default::default(),
+            slots: Arc::new(tokio::sync::Semaphore::new(MAX_INPUTS_IN_FLIGHT)),
         })
     }
 }

@@ -10,15 +10,15 @@ Divvun Runtime provides:
 
 - **Graph-based Architecture**: Define pipelines as directed acyclic graphs (DAGs)
 - **Modular Processing**: Composable modules for morphological analysis, grammar checking, and text-to-speech
-- **Cross-platform Support**: Rust core with a C ABI, Swift, Java, Python and Deno bindings, a CLI, and a visual playground
+- **Cross-platform Support**: a Rust core that apps [embed](./embedding/index.md) from Rust, Swift, Java and Kotlin, or JavaScript as WebAssembly, with a C ABI that Python and Deno bindings use too, a CLI, and a visual playground
 - **Bundle Distribution**: Package pipelines with assets into distributable `.drb` files
 
 ## Primary Use Cases
 
-### [Grammar Checking](grammar/overview.md)
+### [Grammar Checking](grammar/index.md)
 Build complete grammar checking systems that detect spelling and grammatical errors, providing contextual suggestions.
 
-### [Text-to-Speech](tts/overview.md)
+### [Text-to-Speech](tts/index.md)
 Create TTS systems that convert text to natural-sounding speech with phonological processing and normalization.
 
 ## Getting Help

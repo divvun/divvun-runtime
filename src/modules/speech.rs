@@ -27,11 +27,22 @@ fn mapped(model: AssetBytes, path: &str) -> Result<mmap_io::segment::Segment, Er
     }
 }
 
-/// Phonetic transcription using HFST
+/// Gives each cohort of a CG3 stream a phonetic form, for speech synthesis,
+/// and outputs the stream.
+///
+/// For each cohort, the text of its first kept reading (its `"..."phon` tag,
+/// else a `"<form>"` tag, else the cohort's word form) is looked up in the
+/// transducer for that reading. If that gives a result, the cohort is written
+/// with that reading alone, its `"..."phon` tag set to the first result;
+/// otherwise the cohort passes through unchanged. `model` and the values of
+/// `tag_models` name optimized-lookup HFST transducers in the bundle's assets.
 #[derive(facet::Facet)]
 struct Phon {
+    /// Transducer from a reading's text to its phonetic form.
     #[facet(opaque)]
     model: Arc<AnyTransducer>,
+    /// Transducers to use in place of `model` for readings with a given tag,
+    /// keyed by the tag. A reading uses the first whose tag it has.
     #[facet(opaque)]
     tag_models: IndexMap<String, Arc<AnyTransducer>>,
 }
@@ -183,13 +194,33 @@ impl CommandRunner for Phon {
     }
 }
 
-/// Text normalization using HFST transducers
+/// Expands the readings of a CG3 stream that need a different form to be
+/// spoken, for speech synthesis, and outputs the stream.
+///
+/// A reading is expanded when it has a tag `normalizers` has a transducer for.
+/// Its text (its `"..."phon` tag, else a `"<form>"` tag, else its base form if
+/// it is a compound part and the cohort's word form if not) is looked up in
+/// that transducer, and each expansion is inflected with `generator` to carry
+/// the reading's tags, then checked with `analyzer`. The cohort's readings are
+/// replaced by one with the expansion as its base form, the inflected form as
+/// its `"..."phon` tag and the old base form as its `"..."oldlemma` tag,
+/// followed by its compound parts, whose forms are put in front of the
+/// inflected one. A reading with compound parts but no such tag is
+/// regenerated from its own base form the same way. Cohorts with nothing to
+/// expand pass through unchanged. `generator`, `analyzer` and the values of
+/// `normalizers` name optimized-lookup HFST transducers in the bundle's
+/// assets.
 #[derive(facet::Facet)]
 struct Normalize {
+    /// Transducers that expand a reading's text, keyed by the tag that calls
+    /// for each.
     #[facet(opaque)]
     normalizers: IndexMap<String, Arc<AnyTransducer>>,
+    /// Transducer from an analysis, `form+Tag+Tag`, to the inflected forms.
     #[facet(opaque)]
     generator: Arc<AnyTransducer>,
+    /// Transducer from an inflected form to its analyses, which should carry
+    /// the reading's tags.
     #[facet(opaque)]
     analyzer: Arc<AnyTransducer>,
 }
@@ -913,32 +944,60 @@ impl CommandRunner for Normalize {
     }
 }
 
-/// Voice configuration for a single language
+/// Voice configuration for a single language. Nothing reads it yet.
 #[rt_struct(module = "speech")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsVoiceConfig {
+    /// The voice's name.
     pub name: String,
+    /// The id of the language.
     pub language: usize,
+    /// Names of the voice's speakers, by speaker id.
     pub speakers: HashMap<u32, String>,
 }
 
 // [spec:drt:def:speech.tts.args]
-/// TTS configuration containing all available voices
+/// TTS configuration containing all available voices, as `speech.tts` takes it
+/// in `config`. Nothing reads it yet.
 #[rt_struct(module = "speech")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TtsConfig {
+    /// The voices, each under its own key.
     pub voices: HashMap<String, TtsVoiceConfig>,
 }
 
-/// Text-to-speech synthesis
+/// Synthesises speech from text and outputs it as a WAV file of mono 32-bit
+/// float samples.
+///
+/// Each input string is spoken with the voice model and vocoder, as the
+/// speaker and in the language their ids pick. An input that is a pause
+/// marker from `cg3.sentences`, `BREAK:ms` between U+001F characters, gives
+/// that many milliseconds of silence instead, and one that starts with the
+/// `OPTS:...` settings `cg3.sentences` puts in front of a sentence is spoken
+/// at the `pace` they set.
+///
+/// The configuration the pipeline runs with, given under the command's id, can
+/// override `speaker` and `language`, and set `pace` (the speaking rate, 1 by
+/// default, higher being faster), `raw_audio` (`true` to output the samples
+/// as audio rather than a WAV file) and `word_timings` (`true` to record where
+/// each word falls in that audio).
+///
+/// `voice_model` and `vocoder_model` name the two models in the bundle's
+/// assets; the bundle must be on the file system, not held in memory.
 #[derive(facet::Facet)]
 struct Tts {
+    /// Id of the speaker to speak as, unless the run's configuration names
+    /// another.
     speaker: i64,
+    /// Id of the language to speak, unless the run's configuration names
+    /// another.
     language: i64,
     // `Synthesizer::synthesize` now takes `&mut self`; the command runs behind
     // an Arc, so guard it for interior mutability.
     #[facet(opaque)]
     speech: Mutex<Synthesizer>,
+    /// The model's voices. Required, but not used yet: the command ignores
+    /// it.
     #[facet(opaque)]
     config: Option<TtsConfig>,
 }

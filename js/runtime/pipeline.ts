@@ -1,3 +1,4 @@
+import type { Bundle } from "./bundle.ts";
 import type { Core } from "./core.ts";
 import { DivvunRuntimeError } from "./errors.ts";
 import type { GlueValue, OutputGlue, PipelineGlue } from "./glue.ts";

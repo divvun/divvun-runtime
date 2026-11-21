@@ -306,6 +306,15 @@ children (
             {
                 id docs.fieldbook
                 title "Make divvun-runtime documentable with Fieldbook"
+                sealed true
+                log (
+                    {
+                        at 2026-11-21T10:54:55.89339Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Done (nplan complete)"
+                    }
+                )
             }
 
             {

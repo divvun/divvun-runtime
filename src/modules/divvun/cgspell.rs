@@ -18,7 +18,22 @@ use crate::{ast, modules::Error};
 
 use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
 
-/// CG3-integrated spelling checker
+/// Spell-checks a CG3 stream: replaces the readings of each cohort the
+/// analyser did not know (one with a kept reading tagged `?` or `+?`) with
+/// readings for the speller's suggestions for its word form, and outputs the
+/// stream.
+///
+/// Each suggestion gives a reading for each analysis the acceptor has for it
+/// (or, failing that, for it de-capitalised), ending in
+/// `<W:total> <WA:lexicon> <spelled> "suggestion"S`: the suggestion's weight,
+/// the acceptor's share of that weight, and the suggestion itself. A compound
+/// analysis, its parts joined with `#`, gives a reading for its last part and
+/// subreadings for the others. A cohort this gives no readings for keeps its
+/// own.
+///
+/// `acc_model_path` names the acceptor, the lexicon that analyses correct
+/// words, and `err_model_path` the error model; both are HFST transducers in
+/// the bundle's assets.
 #[derive(facet::Facet)]
 pub struct Cgspell {
     #[facet(opaque)]
@@ -27,6 +42,7 @@ pub struct Cgspell {
     speller: Arc<dyn Speller + Send + Sync>,
     #[facet(opaque)]
     analyzer: Arc<dyn Speller + Send + Sync>,
+    /// Settings for the suggestion search. Any left out keep their defaults.
     #[facet(opaque)]
     config: Option<divvun_fst::speller::SpellerConfig>,
     #[facet(opaque)]
@@ -129,18 +145,24 @@ impl TagSymbols {
     }
 }
 
-/// configurable extra penalties for edit distance
-///
-/// Field names are kebab-case to match `divvun_fst::speller::ReweightingConfig`,
-/// which is what the values are actually deserialized into. This mirror only
-/// exists to generate the TypeScript type, so a mismatch here does not fail:
-/// serde fills the default and the setting is silently ignored.
+/// configurable extra penalties for edit distance: weight added to a
+/// suggestion according to where in the word its edits fall
+// Field names are kebab-case to match `divvun_fst::speller::ReweightingConfig`,
+// which is what the values are actually deserialized into. This mirror only
+// exists to generate the TypeScript type, so a mismatch here does not fail:
+// serde fills the default and the setting is silently ignored.
 #[rt_struct(module = "divvun")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ReweightingConfig {
+    /// weight added when a suggestion changes the first letter of the word;
+    /// 10 by default
     start_penalty: f32,
+    /// weight added when a suggestion changes the last letter of the word; 10
+    /// by default
     end_penalty: f32,
+    /// weight added for each change between the first and last letters; 5 by
+    /// default
     mid_penalty: f32,
     /// how sharply the start and end penalties fall away into the word
     #[serde(default)]
@@ -148,24 +170,23 @@ pub struct ReweightingConfig {
 }
 
 /// finetuning configuration of the spelling correction algorithms
-///
-/// Kebab-case for the same reason as [`ReweightingConfig`]: this mirror feeds
-/// the generated TypeScript type, while the values land in
-/// `divvun_fst::speller::SpellerConfig`, which is kebab-case. While the two
-/// disagreed, every hyphenated option a pipeline set was dropped on the floor
-/// -- `n-best` fell back to 10 where the pipeline asked for 100 -- and only
-/// single-word keys like `beam` and `recase` ever took effect.
+// Kebab-case for the same reason as `ReweightingConfig`: this mirror feeds
+// the generated TypeScript type, while the values land in
+// `divvun_fst::speller::SpellerConfig`, which is kebab-case. While the two
+// disagreed, every hyphenated option a pipeline set was dropped on the floor
+// -- `n-best` fell back to 10 where the pipeline asked for 100 -- and only
+// single-word keys like `beam` and `recase` ever took effect.
 #[rt_struct(module = "divvun")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct SpellerConfig {
-    /// upper limit for suggestions given
+    /// upper limit for suggestions given; 10 by default
     #[serde(default)]
     pub n_best: Option<usize>,
-    /// upper limit for weight of any suggestion
+    /// upper limit for weight of any suggestion; 10000 by default
     #[serde(default)]
     pub max_weight: Option<f64>,
-    /// weight distance between best suggestion and worst
+    /// weight distance between best suggestion and worst; unlimited by default
     #[serde(default)]
     pub beam: Option<f64>,
     /// extra penalties for different edit distance type errors
@@ -174,7 +195,8 @@ pub struct SpellerConfig {
     /// used when suggesting unfinished word parts
     #[serde(default)]
     pub completion_marker: Option<String>,
-    /// whether we try to recase mispelt word before other suggestions
+    /// whether we try to recase mispelt word before other suggestions; on by
+    /// default
     #[serde(default)]
     pub recase: bool,
     /// how many nodes the suggestion search may pop before it settles for what
@@ -187,20 +209,32 @@ pub struct SpellerConfig {
     /// interactively.
     #[serde(default)]
     pub search_budget: Option<u64>,
-    /// weight charged for splitting a run-together word into two
+    /// weight charged for splitting a run-together word into two; unset, the
+    /// default, offers no splits
     #[serde(default)]
     pub word_split_weight: Option<f64>,
-    /// weight charged for an edit at a word boundary
+    /// weight charged for an edit at a word boundary; unset, the default,
+    /// switches this off. The speller reads this only under its kebab-case
+    /// name, `boundary-edit-weight`.
     #[serde(default)]
     pub boundary_edit_weight: Option<f64>,
     /// weight charged for starting a capitalised lexicon form from a
-    /// lower-case letter
+    /// lower-case letter; unset, the default, switches this off. The speller
+    /// reads this only under its kebab-case name, `initial-case-weight`.
     #[serde(default)]
     pub initial_case_weight: Option<f64>,
+    /// whether the suggestion search orders itself by the A* heuristic; off by
+    /// default. It changes how long the search takes, not what it finds.
     #[serde(default)]
     pub astar_lookahead: bool,
+    /// whether the suggestion search keeps only the cheapest of the paths that
+    /// reach the same state; on by default. It changes how long the search
+    /// takes, not what it finds.
     #[serde(default)]
     pub search_dedup: bool,
+    /// whether the suggestion search merges the error model's routes that
+    /// carry the same labels as it goes; on by default. It changes how long
+    /// the search takes, not what it finds.
     #[serde(default)]
     pub mutator_subsets: bool,
 }
@@ -228,6 +262,10 @@ impl Cgspell {
     // [spec:drt:req:divvun.cgspell.config-errors]
     // [spec:drt:def:divvun.cgspell.models]
     // [spec:drt:def:divvun.cgspell.config]
+    /// Builds the command from its `acc_model_path`, `err_model_path` and
+    /// optional `config` arguments, loading the speller or sharing one already
+    /// loaded from the same two files. Fails if a path is missing, a model does
+    /// not load, or `config` is not a speller configuration.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,

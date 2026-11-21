@@ -1,3 +1,7 @@
++++
+order 6
++++
+
 # Bundles
 
 Bundles (`.drb` files) package pipelines with their assets for distribution.

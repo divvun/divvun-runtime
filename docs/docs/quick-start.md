@@ -1,3 +1,7 @@
++++
+order 2
++++
+
 # Quick Start
 
 We're going to build a simple text processing pipeline. By the end, you'll understand how pipelines work and be able to create your own.
@@ -91,4 +95,4 @@ This tokenizes text, applies grammar rules, and generates error suggestions. You
 - `divvun-runtime run` executes your pipeline
 - `.divvun-rt/` contains generated types for all available commands
 
-See [Pipelines](./pipelines.md) for more details, or jump to [Grammar Checking](./grammar/overview.md) or [Text-to-Speech](./tts/overview.md) to build something real.
+See [Pipelines](./pipelines.md) for more details, or jump to [Grammar Checking](./grammar/index.md) or [Text-to-Speech](./tts/index.md) to build something real.

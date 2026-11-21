@@ -139,6 +139,9 @@ pub struct Applicator {
 }
 
 impl Applicator {
+    /// Loads the grammar, textual or binary, from the file at `path`. Fails if
+    /// the file cannot be read or the grammar does not load, with an error
+    /// that quotes what is wrong in it.
     pub fn new<P: AsRef<std::path::Path>>(path: P) -> Result<Self, Error> {
         let path = path.as_ref();
         let source = path.display().to_string();
@@ -161,11 +164,18 @@ impl Applicator {
     }
 
     // [spec:drt:req:cg3.vislcg3.trace]
+    /// Sets whether later runs trace, as `vislcg3 --trace` does: readings carry
+    /// a tag for each rule that touched them, such as `SELECT:12` for a rule
+    /// on line 12, and readings a rule removed stay in the output behind a
+    /// `;`.
     pub fn set_trace(&self, trace: bool) {
         self.trace.store(trace, std::sync::atomic::Ordering::SeqCst);
     }
 
     // [spec:drt:sem:cg3.vislcg3]
+    /// Runs the grammar over `input`, a CG3 stream, and returns the stream as
+    /// the grammar leaves it. Returns `None` if the engine fails, logging why,
+    /// or its output is not UTF-8.
     pub fn run(&self, input: &str) -> Option<String> {
         use ::cg3::format_converter::FormatConverter;
         use ::cg3::grammar::Grammar;
@@ -317,10 +327,15 @@ impl Default for MweSplit {
 }
 
 impl MweSplit {
+    /// Creates a splitter.
     pub fn new() -> Self {
         Self { _private: () }
     }
 
+    /// Splits every cohort of `input`, a CG3 stream, whose readings carry
+    /// wordform tags for its component words into a cohort per component
+    /// word, and returns the stream. Returns `None` if the engine fails,
+    /// logging why, or its output is not UTF-8.
     pub fn run(&self, input: &str) -> Option<String> {
         use ::cg3::grammar::Grammar;
         use ::cg3::grammar_applicator::GrammarApplicator;
@@ -351,28 +366,42 @@ impl MweSplit {
 // cohorts carry a `word_form` and tab-indented `Reading`s of `tags`. ---
 
 // [spec:drt:def:cg3.stream.blocks]
+/// A CG3 stream, borrowed or owned, to read with [`iter`](Self::iter). Its
+/// `Display` writes the parsed stream back out, and fails where a line does
+/// not parse.
 #[derive(Debug, Clone)]
 pub struct Output<'a> {
     buf: std::borrow::Cow<'a, str>,
 }
 
 // [spec:drt:def:cg3.stream]
+/// One line of a CG3 stream, told apart by how it starts.
 #[derive(Debug, Clone)]
 pub enum Line<'a> {
+    /// A line starting with `"`: a cohort's `"<form>"`.
     WordForm(&'a str),
+    /// A line starting with a tab: a reading, one tab deeper for each level of
+    /// subreading.
     Reading(&'a str),
     /// A `--trace` removed reading, with the leading `;` already stripped so the
     /// remainder parses exactly like a kept reading.
     Removed(&'a str),
+    /// A stream command, such as `<STREAMCMD:FLUSH>`.
     StreamCmd(&'a str),
+    /// Any other line, `:` blanks included.
     Text(&'a str),
 }
 
 // [spec:drt:def:cg3.stream.blocks]
+/// A part of a parsed CG3 stream: a cohort, or a line between cohorts.
 #[derive(Debug, Clone)]
 pub enum Block<'a> {
+    /// A cohort and its readings.
     Cohort(Cohort<'a>),
+    /// A blank: the text of a `:` line after the `:`, still escaped as the
+    /// stream writes it, so a newline is `\n`.
     Escaped(&'a str),
+    /// A stream command line, such as `<STREAMCMD:FLUSH>`.
     StreamCmd(&'a str),
     /// A line that is not part of the CG stream at all. Traced readings and
     /// stream commands are *not* this — they have their own representations.
@@ -380,11 +409,19 @@ pub enum Block<'a> {
 }
 
 // [spec:drt:def:cg3.stream.blocks]
+/// One reading of a cohort: a base form and its tags.
 #[derive(Clone)]
 pub struct Reading<'a> {
+    /// The reading's line after its indentation, without the `;` of a removed
+    /// reading.
     pub raw_line: &'a str,
+    /// The base form, without its quotes.
     pub base_form: &'a str,
+    /// The tags after the base form, in order. A quoted tag such as
+    /// `"form"S` is one tag, quotes included.
     pub tags: Vec<&'a str>,
+    /// How deep the reading is indented: 1 for a reading, 2 and up for its
+    /// subreadings.
     pub depth: usize,
     /// Removed by a rule under `--trace`; kept in stream order so the cohort
     /// round-trips, but excluded from `Cohort::kept`.
@@ -428,8 +465,10 @@ impl std::fmt::Display for Reading<'_> {
 }
 
 // [spec:drt:def:cg3.stream.blocks]
+/// A cohort of a CG3 stream: a word form and its readings.
 #[derive(Debug, Clone)]
 pub struct Cohort<'a> {
+    /// The word form, without the `"<` and `>"` around it.
     pub word_form: &'a str,
     /// Every reading the stream carried for this cohort, in stream order —
     /// including any `--trace` removed ones. Use [`Cohort::kept`] for analysis;
@@ -458,16 +497,25 @@ impl std::fmt::Display for Cohort<'_> {
 }
 
 // [spec:drt:req:cg3.stream.iter]
+/// Why a line of a CG3 stream did not parse.
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
+    /// Input that was not what the parser expected at a place in it. The
+    /// parser never returns this.
     #[error("Invalid input: line {line}, position {position}, expected {expected}")]
     InvalidInput {
+        /// The line the input went wrong on.
         line: usize,
+        /// Where in the line it went wrong.
         position: usize,
+        /// What was expected there.
         expected: &'static str,
     },
+    /// A line starting with `"` that holds no `"<form>"`, given whole.
     #[error("Invalid line: {0}")]
     InvalidLine(String),
+    /// A reading before any cohort, or one that does not start with a quoted
+    /// base form, given with the text that failed.
     #[error("Invalid reading: {0}")]
     InvalidReading(String),
 }
@@ -486,6 +534,7 @@ impl std::fmt::Display for Output<'_> {
 }
 
 impl<'a> Output<'a> {
+    /// Wraps `buf`, a CG3 stream. Nothing is parsed until it is read.
     pub fn new<S: Into<std::borrow::Cow<'a, str>>>(buf: S) -> Self {
         let buf = buf.into();
         Self { buf }
@@ -524,6 +573,11 @@ impl<'a> Output<'a> {
     }
 
     // [spec:drt:req:cg3.stream.text]
+    /// Iterates the stream's sentences as text, trimmed: the base form of each
+    /// cohort's first kept reading (its word form if it has none) and the text
+    /// of the blanks, with `\n` made a newline. A sentence ends after a cohort
+    /// whose first kept reading is tagged `CLB` and has a base form other than
+    /// `,`. A line that does not parse gives its error in place of a sentence.
     pub fn sentences(&'a self) -> impl Iterator<Item = Result<String, ParseError>> {
         let mut iter = self.iter();
 
@@ -573,6 +627,8 @@ impl<'a> Output<'a> {
 
     // [spec:drt:req:cg3.stream.iter]
     // [spec:drt:syn:cg3.stream.reading]
+    /// Iterates the stream's blocks in order, skipping empty lines. A line
+    /// that does not parse gives an error.
     pub fn iter(&'a self) -> impl Iterator<Item = Result<Block<'a>, ParseError>> {
         let mut lines = self.lines().peekable();
         let mut cohort = None;
@@ -748,11 +804,22 @@ fn tokenize_tags(input: &str) -> Vec<&str> {
 }
 
 // [spec:drt:sem:cg3.streamcmd]
-/// CG3 stream command injector
+/// Puts a CG3 stream command line, `<STREAMCMD:key>`, in front of its input,
+/// a CG3 stream, for `vislcg3` to act on.
+///
+/// For `SETVAR` and `REMVAR` the line is `<STREAMCMD:key:value>`, the value
+/// coming from the configuration the pipeline runs with, given under the
+/// command's id: a string, number or boolean as it is; an array as the JSON
+/// of its items, joined with `,`; an object as its entries joined with `,`,
+/// each `name=value` for a string, number or boolean, `name=[...]` holding
+/// the JSON of an array's items, and the bare `name` for `null` or an object.
+/// With no configuration, or an empty array or object, the input passes
+/// through unchanged.
 #[derive(facet::Facet)]
 pub struct StreamCmd {
     #[facet(opaque)]
     _context: Arc<Context>,
+    /// The stream command's name, such as `FLUSH` or `SETVAR`.
     key: String,
 }
 
@@ -855,7 +922,10 @@ impl CommandRunner for StreamCmd {
 }
 
 // [spec:drt:sem:cg3.mwesplit]
-/// Multi-word expression splitter
+/// Splits the multi-word cohorts of a CG3 stream, as `cg-mwesplit` does, and
+/// outputs the stream: a cohort whose readings carry wordform tags
+/// (`"<form>"`) for its component words becomes a cohort per component word.
+/// Outputs an empty string if the splitter fails on an input.
 #[derive(facet::Facet)]
 pub struct Mwesplit {
     #[facet(opaque)]
@@ -874,6 +944,8 @@ pub struct Mwesplit {
     args = []
 )]
 impl Mwesplit {
+    /// Builds the command, which takes no arguments, and starts the worker
+    /// thread the splitter runs on.
     pub async fn new(
         context: Arc<Context>,
         _kwargs: HashMap<String, ast::Arg>,
@@ -919,9 +991,25 @@ impl FromStr for SentenceMode {
 }
 
 // [spec:drt:sem:cg3.sentences]
-/// Extract sentences from CG3 stream
+/// Splits a CG3 stream into sentences and gives each as its own string, so a
+/// command after it, such as `speech.tts`, runs once per sentence.
+///
+/// A sentence is its cohorts' text joined with spaces, and ends after a
+/// cohort whose word form is `.`, `!` or `?` and which has a kept reading
+/// tagged `CLB`; what follows the last such cohort is a sentence too.
+///
+/// The `<DRT-...>` tags `hfst.tokenize` puts on SSML input carry through for
+/// `speech.tts`. A cohort tagged `<DRT-BREAK-AFTER:ms>` ends its sentence and
+/// is followed by a pause marker, `BREAK:ms` between U+001F characters. The
+/// other `<DRT-NAME:value>` tags of a sentence's first cohort go in front of
+/// the sentence as `OPTS:name=value;...` between U+001F characters, names in
+/// lower case, with a `pace` worked out from any `<prosody rate>`.
 #[derive(facet::Facet)]
 struct Sentences {
+    /// The text a cohort gives: `"surface"`, the default, for its word form,
+    /// or `"phonological"` for the `"..."phon` tag of its first kept reading,
+    /// as `speech.phon` and `speech.normalize` write it, falling back to its
+    /// word form. Any other value means the default.
     mode: SentenceMode,
 }
 
@@ -1220,7 +1308,12 @@ impl CommandRunner for Mwesplit {
 }
 
 // [spec:drt:sem:cg3.vislcg3]
-/// Constraint Grammar 3 disambiguator
+/// Runs a Constraint Grammar (CG-3) grammar over its input, a CG3 stream, and
+/// outputs the stream as the grammar's rules leave it. Outputs an empty string
+/// if the engine fails on an input.
+///
+/// `model_path` names the grammar in the bundle's assets, textual or binary.
+/// `config` sets how it runs.
 #[derive(facet::Facet)]
 pub struct Vislcg3 {
     #[facet(opaque)]
@@ -1230,9 +1323,14 @@ pub struct Vislcg3 {
 }
 
 // [spec:drt:req:cg3.vislcg3.trace]
+/// How `cg3.vislcg3` runs its grammar.
 #[rt_struct(module = "cg3")]
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Vislcg3Config {
+    /// Whether to trace, as `vislcg3 --trace` does: readings carry a tag for
+    /// each rule that touched them, such as `SELECT:12` for a rule on line 12,
+    /// and readings a rule removed stay in the output behind a `;`. Off when
+    /// there is no `config`.
     trace: bool,
 }
 
@@ -1250,6 +1348,11 @@ struct Vislcg3Config {
     ]
 )]
 impl Vislcg3 {
+    /// Builds the command from its `model_path` and optional `config`
+    /// arguments, loading the grammar or sharing one already loaded from the
+    /// same file, and starts the worker thread it runs on. Fails if
+    /// `model_path` is missing, `config` is not a `Vislcg3Config`, or the
+    /// grammar does not load.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -1357,7 +1460,13 @@ impl CommandRunner for Vislcg3 {
     }
 }
 
-/// Convert CG3 stream to JSON format
+/// Outputs a JSON array with an entry for each line of its input, a CG3
+/// stream, that the `CG_LINE` pattern matches: an array of the match's nine
+/// capture groups, the whole match first, with `null` for each group that did
+/// not take part.
+///
+/// As the pattern is written it matches at most once, and only when the input
+/// starts with an empty line, so ordinary input gives `[]`.
 #[derive(facet::Facet)]
 pub struct ToJson {
     #[facet(opaque)]
@@ -1371,6 +1480,7 @@ pub struct ToJson {
     output = "Json"
 )]
 impl ToJson {
+    /// Builds the command, which takes no arguments.
     pub async fn new(
         _context: Arc<Context>,
         _kwargs: HashMap<String, ast::Arg>,
@@ -1401,6 +1511,15 @@ impl CommandRunner for ToJson {
     }
 }
 
+/// A line of a CG3 stream, its kind told by which groups take part: 2 is a
+/// cohort's word form; 3, 4 and 5 are a reading's indentation, quoted base
+/// form and tags; 6 is a blank's text after the `:`; 7 is
+/// `<STREAMCMD:FLUSH>`; and 8 is a reading removed under trace, `;` included.
+/// Group 1 is the line.
+///
+/// The pattern's own line breaks are part of it and it has no multi-line
+/// flag, so `^` is the start of the input, which must then be a newline: it
+/// matches at most one line, the one after that newline.
 pub static CG_LINE: Lazy<Regex> = Lazy::<Regex>::new(|| {
     Regex::new(
         "^

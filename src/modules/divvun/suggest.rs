@@ -156,24 +156,57 @@ impl Id {
 }
 
 // [spec:drt:def:divvun.suggest.config]
-/// Configuration for the suggest command's forward() function
+/// The configuration `divvun.suggest` runs with, given under its command id
+/// when the pipeline runs. A configuration that does not parse is ignored
+/// entirely, as if none were given.
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SuggestConfig {
+    /// Locales to take the error messages from, most preferred first, as named
+    /// by the bundle's `errors-<locale>.ftl` files. A message none of them has
+    /// comes from `en`, then from any locale that has it, and failing that is
+    /// the error's id.
     #[serde(default)]
     pub locales: Option<Vec<String>>,
+    /// `"utf-16"` to give error positions in UTF-16 code units; anything else,
+    /// or nothing, gives them as byte offsets into the UTF-8 text. Repeated as
+    /// the output's `encoding`.
     #[serde(default)]
     pub encoding: Option<String>,
+    /// Keys of the bundle's `errors.json` whose errors to leave out. An error
+    /// is left out when its id matches one of the tags or patterns listed
+    /// under those keys; a key `errors.json` lacks leaves nothing out.
     #[serde(default)]
     pub ignore: Option<Vec<String>>,
-    /// Output format: "json" (default, the error/suggestion JSON) or "cg"
-    /// (the VISL CG3 stream with generated suggestions appended, #29).
+    /// `"cg"` to output the input CG3 stream, with each `SUGGEST` analysis
+    /// followed by a line holding the analysis, a tab, and the forms generated
+    /// from it joined with `,`. Anything else, or nothing, outputs the JSON
+    /// report.
     #[serde(default)]
     pub format: Option<String>,
 }
 
 // [spec:drt:sem:divvun.suggest]
-/// Grammar and spelling suggestion for text
+/// Turns a grammar checker's CG3 stream, after its grammar has marked the
+/// errors, into a report of the errors with their messages and suggested
+/// corrections, and outputs it as JSON (a `GrammarOutput`).
+///
+/// Each error tag (`&tag`) on a cohort's readings gives an error over the
+/// cohort's word form, widened by `LEFT`, `RIGHT` and `DELETE` relations to
+/// the cohorts they point at. Its corrections come from readings tagged
+/// `SUGGEST`, generated from their analysis with the generator, and from
+/// readings tagged `SUGGESTWF`, taken from their `"form"S` tag; those with a
+/// `<W:...>` weight go cheapest first. The error's id is the key the bundle's
+/// `errors.json` maps its tag to, or else the tag. Its title is that id's
+/// message in the bundle's `errors-<locale>.ftl` Fluent files and its
+/// description the message's `.desc` attribute, with `{$1}` filled in as the
+/// cohort's word form, `{$2}` and up as the forms of the cohorts that `$2`,
+/// `$3`... relations point at, and `€1`, `€2`... as the suggestions.
+///
+/// `model_path` names the generator, an HFST transducer in the bundle's
+/// assets. The configuration the pipeline runs with, a `SuggestConfig`, picks
+/// the message locales, the unit of error positions and errors to leave out,
+/// and can ask for CG3 output instead.
 #[derive(facet::Facet)]
 pub struct Suggest {
     #[facet(opaque)]
@@ -201,6 +234,12 @@ pub struct Suggest {
     // ]
 )]
 impl Suggest {
+    /// Builds the command from its `model_path` argument, loading the generator
+    /// (or sharing one already loaded from the same file), the bundle's
+    /// `errors-*.ftl` message files, and its `errors.json` if it has one. Fails
+    /// if the argument is missing, the generator or a message file does not
+    /// load, or `errors.json` is not valid. A pattern in `errors.json` that is
+    /// not a valid regex is skipped, with an error logged.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -231,17 +270,23 @@ impl Suggest {
     }
 
     // [spec:drt:req:divvun.suggest.errors-json]
+    /// The bundle's `errors.json`: each error id, in file order, with the tags
+    /// and tag patterns that map to it. Empty if the bundle has none.
     pub fn error_mappings(&self) -> &Arc<IndexMap<String, Vec<Id>>> {
         &self.error_mappings
     }
 
     // [spec:drt:req:divvun.suggest.preferences]
-    /// Locales the bundle has an errors-<lang>.ftl message file for, sorted.
+    /// Locales the bundle has an `errors-<lang>.ftl` message file for, sorted.
     pub fn message_locales(&self) -> Vec<String> {
         self.fluent_loader.locales()
     }
 
     // [spec:drt:req:divvun.suggest.preferences]
+    /// Pairs each error id in `errors.json`, in file order, with its title in
+    /// the first of `language_tags` that has one, then in `en`, then in any
+    /// locale that has one; an id no locale has a message for is its own
+    /// title.
     pub fn error_preferences(&self, language_tags: &[&str]) -> IndexMap<String, String> {
         let mut prefs = IndexMap::new();
 
@@ -654,16 +699,27 @@ fn generate_group(
     (ana, paths)
 }
 // [spec:drt:def:divvun.suggest.report]
-/// Output structure for JSON serialization with position encoding support
+/// An error `divvun.suggest` found: where it is in the text, its messages, and
+/// the corrections it suggests.
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarErr {
+    /// The text the error covers.
     pub form: String,
+    /// Where the error starts in the text: an offset in UTF-16 code units if
+    /// the output's `encoding` is `utf-16`, and in bytes otherwise.
     pub start: usize,
+    /// Where the error ends in the text, exclusive, in the same units as
+    /// `start`.
     pub end: usize,
+    /// The key the bundle's `errors.json` maps the error's tag to, or else the
+    /// tag.
     pub error_id: String,
+    /// The error's message, or its id if no locale has one.
     pub title: String,
+    /// The message's `.desc` attribute, or the title if it has none.
     pub description: String,
+    /// Replacements for `form`, with any that would not change it left out.
     pub suggestions: Vec<String>,
 }
 
@@ -1238,11 +1294,19 @@ struct Suggester<'a> {
 }
 
 // [spec:drt:def:divvun.suggest.report]
+/// What `divvun.suggest` outputs: the text it checked and the errors it found
+/// in it.
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarOutput {
+    /// The text, rebuilt from the stream's word forms and the blanks between
+    /// them, leaving out cohorts tagged as added (`&ADDED` and its variants).
     pub text: String,
+    /// The errors found. Errors that overlap are each widened to cover the
+    /// other, with their suggestions widened to match.
     pub errors: Vec<GrammarErr>,
+    /// The configured `encoding`, or `utf-8`, naming the unit of the errors'
+    /// positions.
     pub encoding: String,
 }
 

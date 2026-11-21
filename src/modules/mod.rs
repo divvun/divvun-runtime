@@ -1,3 +1,13 @@
+//! The commands pipelines are made of, and what they share.
+//!
+//! Each submodule below is one module of commands, such as `hfst` or `cg3`.
+//! A command registers itself with `#[rt_command]`, which makes a
+//! [`CommandDef`] for it, and [`get_modules`] lists them all. A pipeline
+//! runs each of its commands as a stage: a task, spawned by
+//! [`CommandRunner::forward_stream`], that reads [`Envelope`]s from the stage
+//! before it and sends its own to the stages after. A command reads its
+//! bundle's files through the bundle's [`Context`].
+
 use std::{
     any::Any,
     borrow::Cow,
@@ -44,15 +54,26 @@ fn glob_match(pattern: &str, text: &str) -> bool {
     }
 }
 
+/// The `debug` module: `trickle`, which gives its values one at a time with
+/// a delay between them, for testing cancellation.
 pub mod debug;
+/// The `example` module: `reverse` and `upper`, which reverse and upper-case
+/// a string.
 pub mod example;
-// Opens another bundle by its path on the host.
 // [spec:drt:req:module.features]
+/// The `runtime` module: `forward`, which opens another bundle by its path on
+/// the host. Running input through that bundle is not implemented yet: its
+/// `forward` panics.
 #[cfg(feature = "fs")]
 pub mod runtime;
+/// The `spell` module: `suggest`, which gives spelling suggestions for each
+/// word of a text from a divvun-fst speller.
 pub mod spell;
 
 // [spec:drt:req:module.features]
+/// The `cg3` module: Constraint Grammar commands over CG-3 streams, such as
+/// `vislcg3`, which runs a grammar, and `sentences` and `to_json`, which
+/// turn a stream into sentences and JSON.
 #[cfg(feature = "mod-cg3")]
 pub mod cg3;
 
@@ -60,30 +81,43 @@ pub mod cg3;
 pub(crate) mod cg3_util;
 
 // [spec:drt:req:module.features]
+/// The `divvun` module: grammar and spelling checking. `blanktag` and
+/// `cgspell` annotate a CG-3 stream, and `suggest` turns it into errors and
+/// their suggestions.
 #[cfg(feature = "mod-divvun")]
 pub mod divvun;
 
 // [spec:drt:req:module.features]
+/// The `hfst` module: `tokenize`, which analyses text into a CG-3 stream
+/// with an HFST tokenizer.
 #[cfg(feature = "mod-hfst")]
 pub mod hfst;
 
 // [spec:drt:req:module.features]
+/// The `jq` module: `jq`, which runs a jq filter over JSON.
 #[cfg(feature = "mod-jq")]
 pub mod jq;
 
 // [spec:drt:req:module.features]
+/// The `speech` module: text to speech. `normalize` and `phon` prepare text,
+/// and `tts` synthesizes it into audio.
 #[cfg(feature = "mod-speech")]
 pub mod speech;
 
 // [spec:drt:req:module.features]
+/// The `ssml` module: `strip`, which removes SSML tags from text.
 #[cfg(feature = "mod-ssml")]
 pub mod ssml;
 
+/// A boxed future of one [`PipelineValue`].
 pub type PipelineValueFut = Pin<Box<dyn Future<Output = Result<PipelineValue, Error>> + Send>>;
 
 // [spec:drt:def:pipeline.handle.envelope]
+/// An event on a channel between a pipeline's stages. Every event but
+/// Close belongs to one input, which the [`Envelope`] carrying it names.
 #[derive(Debug, Clone)]
 pub enum PipelineEvent {
+    /// A value of the input.
     Value(PipelineValue),
     /// The input failed. The pipeline stays alive for the inputs after it.
     Error(Error),
@@ -94,6 +128,9 @@ pub enum PipelineEvent {
     /// carry on with the next input. The pipeline stays alive — distinct from
     /// Close, which tears it down.
     Cancel,
+    /// Tears the pipeline down: each stage passes it on and ends. It belongs
+    /// to no input. A [`PipelineHandle`](crate::ast::PipelineHandle) sends it
+    /// when dropped.
     Close,
 }
 
@@ -109,11 +146,14 @@ pub type InputId = u64;
 /// so the handle can tell inputs' events apart however they overlap.
 #[derive(Debug, Clone)]
 pub struct Envelope {
+    /// The input the event belongs to; 0 for a Close.
     pub input: InputId,
+    /// The event.
     pub event: PipelineEvent,
 }
 
 impl Envelope {
+    /// The Close event, which belongs to no input.
     pub fn close() -> Envelope {
         Envelope {
             input: 0,
@@ -122,7 +162,12 @@ impl Envelope {
     }
 }
 
+/// The sending end of the broadcast channel out of a stage, or into the
+/// pipeline. Each stage that takes the stage's output subscribes to it.
 pub type PipelineValueTx = Sender<Envelope>;
+/// The receiving end of the broadcast channel into a stage. A receiver that
+/// falls more than the channel's capacity behind loses events, and its next
+/// read fails.
 pub type PipelineValueRx = Receiver<Envelope>;
 
 /// Why a stage stopped working on an input before the work was done.
@@ -143,6 +188,7 @@ pub struct Inbox {
 }
 
 impl Inbox {
+    /// Reads from `rx`, with nothing read ahead yet.
     pub fn new(rx: PipelineValueRx) -> Inbox {
         Inbox {
             rx,
@@ -199,8 +245,12 @@ impl Inbox {
 /// Owned interleaved floating-point audio produced by a pipeline stage.
 #[derive(Debug, Clone)]
 pub struct AudioBuffer {
+    /// The samples, a frame at a time: one sample per channel, in channel
+    /// order.
     pub samples: Vec<f32>,
+    /// Frames per second, in hertz.
     pub sample_rate: u32,
+    /// The number of channels: the samples in each frame.
     pub channels: u16,
     /// Optional word ranges expressed as sample indices into `samples`.
     pub word_timings: Vec<AudioWordTiming>,
@@ -209,12 +259,19 @@ pub struct AudioBuffer {
 /// A word and its half-open sample range in an [`AudioBuffer`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioWordTiming {
+    /// The word.
     pub word: String,
+    /// The index in [`AudioBuffer::samples`] of the word's first sample.
     pub start_sample: usize,
+    /// The index in [`AudioBuffer::samples`] just past the word's last sample.
     pub end_sample: usize,
 }
 
 impl AudioBuffer {
+    /// Encodes the audio as a WAV file of 32-bit float samples, without the
+    /// word timings. Fails if `sample_rate` or `channels` is zero, if
+    /// `samples` does not hold whole frames, or if the samples are too many
+    /// for a WAV file.
     pub fn to_wav_bytes(&self) -> std::io::Result<Vec<u8>> {
         use std::io::{Error as IoError, ErrorKind, Write};
 
@@ -280,13 +337,17 @@ impl AudioBuffer {
 }
 
 /// A single value flowing through a pipeline. Multiplicity is expressed via
-/// `PipelineValues` at the return-type level (see `CommandRunner::forward`),
-/// not via dedicated array variants.
+/// [`PipelineValues`] at the return-type level (see
+/// [`CommandRunner::forward`]), not via dedicated array variants.
 #[derive(Debug, Clone)]
 pub enum PipelineValue {
+    /// Text.
     String(String),
+    /// Raw bytes, such as a WAV file.
     Bytes(Vec<u8>),
+    /// A JSON value, such as the errors `divvun::suggest` finds.
     Json(serde_json::Value),
+    /// Audio, as `speech::tts` gives it when its config asks for raw audio.
     Audio(AudioBuffer),
 }
 
@@ -352,7 +413,8 @@ impl Display for PipelineValue {
 }
 
 // [spec:drt:def:module.error]
-/// Error location as file + path (not byte offsets)
+/// Where an error lies: a file of the bundle, and a JSON path within it,
+/// rather than byte offsets. Either may be empty.
 #[derive(Clone, Debug, Default)]
 pub struct ErrorLocation {
     /// File name (e.g., "pipeline.json", "config.json")
@@ -374,15 +436,17 @@ impl std::fmt::Display for ErrorLocation {
 }
 
 // [spec:drt:def:module.error]
-/// The inner error content
+/// What an [`Error`] says: a message of its own, or another error's.
 #[derive(Clone, Debug)]
 pub enum ErrorKind {
+    /// A message, from [`Error::msg`].
     Msg(String),
+    /// Another error, from [`Error::wrap`], shared so the error can be cloned.
     Wrapped(Arc<dyn std::error::Error + Send + Sync>),
 }
 
 // [spec:drt:def:module.error]
-/// A diagnostic error with location info
+/// An error with where in the bundle it lies, if that is known.
 #[derive(Clone, Debug)]
 pub struct Error {
     kind: ErrorKind,
@@ -424,7 +488,7 @@ impl miette::Diagnostic for Error {
 }
 
 impl Error {
-    /// Create from a message
+    /// Makes an error of `msg`, with no location.
     pub fn msg(msg: impl Into<String>) -> Self {
         Error {
             kind: ErrorKind::Msg(msg.into()),
@@ -432,19 +496,19 @@ impl Error {
         }
     }
 
-    /// Add file location
+    /// Sets the file the error lies in.
     pub fn at_file(mut self, file: impl Into<String>) -> Self {
         self.location.file = file.into();
         self
     }
 
-    /// Add path location
+    /// Sets the JSON path within the file the error lies at.
     pub fn at_path(mut self, path: impl Into<String>) -> Self {
         self.location.path = path.into();
         self
     }
 
-    /// Add full location
+    /// Sets the file and the JSON path within it the error lies at.
     pub fn at(mut self, file: impl Into<String>, path: impl Into<String>) -> Self {
         self.location.file = file.into();
         self.location.path = path.into();
@@ -463,7 +527,7 @@ impl Error {
         self
     }
 
-    /// Wrap an error
+    /// Makes an error of `err`, with no location.
     pub fn wrap<E: std::error::Error + Send + Sync + 'static>(err: E) -> Self {
         Error {
             kind: ErrorKind::Wrapped(Arc::new(err)),
@@ -474,6 +538,8 @@ impl Error {
 
 // [spec:drt:sem:module.forward]
 impl PipelineValue {
+    /// Takes the text out. Fails if the value is not a
+    /// [`String`](PipelineValue::String); nothing is converted.
     pub fn try_into_string(self) -> Result<String, Error> {
         match self {
             PipelineValue::String(x) => Ok(x),
@@ -481,6 +547,8 @@ impl PipelineValue {
         }
     }
 
+    /// Takes the bytes out. Fails if the value is not
+    /// [`Bytes`](PipelineValue::Bytes); nothing is converted.
     pub fn try_into_bytes(self) -> Result<Vec<u8>, Error> {
         match self {
             PipelineValue::Bytes(x) => Ok(x),
@@ -488,6 +556,8 @@ impl PipelineValue {
         }
     }
 
+    /// Takes the JSON value out. Fails if the value is not
+    /// [`Json`](PipelineValue::Json); nothing is converted.
     pub fn try_into_json(self) -> Result<serde_json::Value, Error> {
         match self {
             PipelineValue::Json(x) => Ok(x),
@@ -495,6 +565,8 @@ impl PipelineValue {
         }
     }
 
+    /// Takes the audio out. Fails if the value is not
+    /// [`Audio`](PipelineValue::Audio); nothing is converted.
     pub fn try_into_audio(self) -> Result<AudioBuffer, Error> {
         match self {
             PipelineValue::Audio(x) => Ok(x),
@@ -572,11 +644,17 @@ impl From<Vec<PipelineValue>> for PipelineValues {
 }
 
 // [spec:drt:def:bundle]
+/// Where a [`Context`] reads its bundle from.
 pub enum DataRef {
+    /// A bundle archive (`.drb`) file on the host.
     #[cfg(feature = "fs")]
     BoxFile(Box<BoxFileReader>),
+    /// A bundle's directory on the host, holding `pipeline.json` and an
+    /// `assets` directory.
     #[cfg(feature = "fs")]
     Path(PathBuf),
+    /// A bundle archive held in memory, as
+    /// [`Bundle::from_bytes`](crate::bundle::Bundle::from_bytes) reads one.
     Memory(Arc<MemoryBundle>),
 }
 
@@ -592,6 +670,8 @@ pub struct MemoryBundle {
 
 impl MemoryBundle {
     // [spec:drt:req:bundle.memory]
+    /// Opens the box archive `bytes`. Fails if they are not one; a member
+    /// stored compressed fails only when it is read.
     pub fn new(bytes: Vec<u8>) -> Result<MemoryBundle, Error> {
         static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         let files = divvun_fst::vfs::bytes::Filesystem::from_box(bytes)
@@ -627,19 +707,26 @@ impl MemoryBundle {
 /// The bytes of an asset, read where they lie: a memory map of a file on
 /// the host, or a window onto a bundle held in memory.
 pub enum AssetBytes {
+    /// A memory map of a file on the host, or of a member of a bundle
+    /// archive file.
     #[cfg(feature = "fs")]
     Mapped(Segment),
+    /// A window onto a bundle held in memory.
     Memory(divvun_fst::vfs::Bytes),
 }
 
 /// A borrow of [`AssetBytes`].
 pub enum AssetSlice<'a> {
+    /// A borrow of a memory map.
     #[cfg(feature = "fs")]
     Mapped(MappedSlice<'a>),
+    /// A borrow of a bundle held in memory.
     Memory(&'a [u8]),
 }
 
 impl AssetBytes {
+    /// Borrows the bytes. Fails only for a memory map whose range lies past
+    /// the end of the file it maps, as when the file shrank after mapping.
     pub fn as_slice(&self) -> Result<AssetSlice<'_>, Error> {
         match self {
             #[cfg(feature = "fs")]
@@ -704,14 +791,29 @@ impl<T> FstLoader for T where
 
 // [spec:drt:def:bundle.context]
 // [spec:drt:def:bundle.assets]
+/// A bundle as its commands see it: its pipeline definitions and its assets,
+/// wherever the bundle lies.
+///
+/// A command names an asset by its path among the bundle's assets: under
+/// the `assets` directory of a bundle read from a directory, or from the
+/// root of a bundle archive. A dev pipeline may also name a file by a path
+/// that starts with `@`, relative to [`base_path`](Self::base_path); any
+/// other pipeline fails to load it.
 pub struct Context {
     pub(crate) data: DataRef,
+    /// Whether the pipeline being run is a dev pipeline, which may load
+    /// files by `@` paths.
     pub dev: bool,
+    /// The directory `@` paths are relative to: the bundle's own directory,
+    /// where its `pipeline.ts` lies, for a bundle read from one. `None` for
+    /// an archive, where `@` paths fail.
     pub base_path: Option<PathBuf>,
 }
 
 impl Context {
     // [spec:drt:req:bundle.load]
+    /// Reads and parses the bundle's `pipeline.json`. Fails if it is missing
+    /// or does not describe a bundle's pipelines.
     pub async fn load_pipeline_bundle(&self) -> Result<PipelineBundle, Error> {
         let bundle: PipelineBundle = match &self.data {
             DataRef::Memory(bundle) => {
@@ -773,6 +875,10 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.load]
+    /// Loads the bundle's default pipeline, giving each command whose
+    /// definition has no `kind` the [`kind`](CommandDef::kind) its command
+    /// registered. Fails if `pipeline.json` cannot be read or its default
+    /// pipeline is not among its pipelines.
     pub async fn load_pipeline_definition(&self) -> Result<PipelineDefinition, Error> {
         let bundle = self.load_pipeline_bundle().await?;
         self.enrich_pipeline(
@@ -784,6 +890,9 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.load]
+    /// Loads the pipeline `name`, as
+    /// [`load_pipeline_definition`](Self::load_pipeline_definition) loads
+    /// the default one. Fails if the bundle has no pipeline of that name.
     pub async fn load_pipeline_definition_named(
         &self,
         name: &str,
@@ -918,6 +1027,8 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.assets.read]
+    /// Reads the whole of the asset at `path`. Fails if there is none, or if
+    /// `path` is not valid UTF-8.
     pub async fn load_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, Error> {
         let path_str = path
             .as_ref()
@@ -960,6 +1071,8 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.assets.read]
+    /// Reads the whole of the asset at `path`, or gives `None` if there is
+    /// none. Fails if it cannot be read, or if `path` is not valid UTF-8.
     pub async fn load_file_optional(
         &self,
         path: impl AsRef<Path>,
@@ -1007,6 +1120,13 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.assets.glob]
+    /// Reads every asset whose path matches `pattern`, each with its path, in
+    /// no particular order. `pattern` takes no `@` prefix.
+    ///
+    /// In a bundle archive, `pattern` may hold one `*`, which matches any run
+    /// of characters, `/` included, and the paths given are the archive's.
+    /// In a bundle's directory, `pattern` is a glob pattern under `assets`,
+    /// and the paths given are the files' paths on the host.
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
         match &self.data {
             DataRef::Memory(bundle) => {
@@ -1121,9 +1241,12 @@ impl Context {
 }
 
 // [spec:drt:def:module]
+/// A module of commands, such as `hfst`, as [`get_modules`] lists it.
 #[derive(Debug, Clone, Copy)]
 pub struct Module {
+    /// The module's name, which a pipeline's commands give as their `module`.
     pub name: &'static str,
+    /// The module's commands, in no particular order.
     pub commands: &'static [CommandDef],
 }
 
@@ -1142,6 +1265,9 @@ impl Display for Module {
 }
 
 // [spec:drt:req:module.init]
+/// Builds a command from its bundle's [`Context`] and the arguments its
+/// pipeline definition gives it, by name. `#[rt_command]` makes one of the
+/// command type's `new`.
 pub type InitFn = fn(
     Arc<Context>,
     HashMap<String, ast::Arg>,
@@ -1150,70 +1276,131 @@ pub type InitFn = fn(
 >;
 
 // [spec:drt:def:module.command]
+/// A command as its module registers it: what it takes and gives, and how
+/// to build it. `#[rt_command]` makes one for each command type, and
+/// [`get_modules`] gathers them; [`ts`](crate::ts) writes the TypeScript API
+/// pipelines are written in from them.
 #[derive(Debug, Clone)]
 pub struct CommandDef {
+    /// The command's name in its module, such as `tokenize`.
     pub name: &'static str,
+    /// The name of the module the command belongs to.
     pub module: &'static str,
+    /// The types of value the command takes as input.
     pub input: &'static [Ty],
+    /// The arguments the command takes in its pipeline definition.
     pub args: &'static [Arg],
+    /// The assets the command declares it needs from its bundle.
     pub assets: &'static [AssetDep],
+    /// Builds the command.
     pub init: InitFn,
+    /// The type of value the command gives.
     pub returns: Ty,
+    /// The format of the command's output, for tools that show it: `cg3`
+    /// for a CG-3 stream, `audio` for speech. Loading a pipeline copies it
+    /// onto each command whose definition has none.
     pub kind: Option<&'static str>,
+    /// The name of the `#[rt_struct]` type the command's JSON output has,
+    /// such as `GrammarOutput`.
     pub schema: Option<&'static str>,
+    /// The name of the `#[rt_struct]` type of the configuration the command
+    /// reads, if it reads one: its entry in the configuration a pipeline is
+    /// created with, which [`CommandRunner::forward`] is given.
     pub config: Option<&'static str>,
+    /// The command type's shape, whose doc comments document the command
+    /// and its arguments in the TypeScript API.
     pub shape: Option<&'static facet::Shape>,
+    /// The shape of the [`config`](Self::config) type, which the playground
+    /// lists the fields of.
     pub config_shape: Option<&'static facet::Shape>,
 }
 
 // [spec:drt:def:module.arg]
+/// An argument a command takes in its pipeline definition.
 #[derive(Debug, Clone)]
 pub struct Arg {
+    /// The argument's name.
     pub name: &'static str,
+    /// The type of the argument's value.
     pub ty: Ty,
+    /// Whether a pipeline may leave the argument out.
     pub optional: bool,
 }
 
 // [spec:drt:def:module.struct]
+/// A type commands take or give, registered with `#[rt_struct]` so the
+/// TypeScript API declares an interface for it. [`get_structs`] lists them.
 #[derive(Debug, Clone)]
 pub struct StructDef {
+    /// The type's name, which the interface takes.
     pub name: &'static str,
+    /// The name of the module whose TypeScript file declares the interface.
     pub module: &'static str,
+    /// The type's fields.
     pub fields: &'static [StructField],
+    /// The type's shape, whose doc comments document the interface.
     pub shape: Option<&'static facet::Shape>,
 }
 
 // [spec:drt:def:module.struct]
+/// A field of a [`StructDef`].
 #[derive(Debug, Clone)]
 pub struct StructField {
+    /// The field's name.
     pub name: &'static str,
+    /// The field's TypeScript type, such as `string` or `number[]`.
     pub ty: &'static str,
+    /// Whether the field may be left out: it is an `Option`, or has
+    /// `#[serde(default)]`.
     pub optional: bool,
 }
 
+/// An asset a command declares it needs, in the `assets` of its
+/// `#[rt_command]`.
 #[derive(Debug, Clone)]
 pub enum AssetDep {
-    Required(&'static str),      // required("file.json")
-    RequiredRegex(&'static str), // required(r"pattern")
-    Optional(&'static str),      // optional("file.json")
-    OptionalRegex(&'static str), // optional(r"pattern")
+    /// A file the command needs, by path: `required("file.json")`.
+    Required(&'static str),
+    /// Files the command needs, by a pattern their paths match:
+    /// `required(r"pattern")`.
+    RequiredRegex(&'static str),
+    /// A file the command uses if it is there, by path:
+    /// `optional("file.json")`.
+    Optional(&'static str),
+    /// Files the command uses if they are there, by a pattern their paths
+    /// match: `optional(r"pattern")`.
+    OptionalRegex(&'static str),
 }
 
 // [spec:drt:def:module.ty]
+/// The type of a command's input, output or argument. A pipeline's JSON
+/// and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
 #[derive(Debug, Clone)]
 pub enum Ty {
+    /// The path of an asset of the bundle, as a string: `path`.
     Path,
+    /// Text: `string`.
     String,
+    /// A JSON value: `json`.
     Json,
+    /// Raw bytes: `bytes`.
     Bytes,
+    /// An integer: `int`.
     Int,
+    /// A list of strings: `[string]`.
     ArrayString,
+    /// A list of byte strings: `[bytes]`.
     ArrayBytes,
+    /// A map of strings to asset paths: `{path}`.
     MapPath,
+    /// A map of strings to strings: `{string}`.
     MapString,
+    /// A map of strings to byte strings: `{bytes}`.
     MapBytes,
-    Struct(&'static str), // Custom struct type with name
-    Union(Vec<Ty>),       // For supporting multiple types (replacing bitmask functionality)
+    /// A type registered with `#[rt_struct]`, by its name.
+    Struct(&'static str),
+    /// Any of several types, named by their names joined with ` | `.
+    Union(Vec<Ty>),
 }
 
 // [spec:drt:syn:module.ty.tag]
@@ -1258,6 +1445,9 @@ impl FromStr for Ty {
 
 impl Ty {
     // [spec:drt:def:module.ty]
+    /// The type's name in a pipeline's JSON, such as `string`, `[string]` or
+    /// `{path}`. [`FromStr`] reads every one of these names back but those
+    /// of structs and unions.
     pub fn as_dr_type(&self) -> Cow<'static, str> {
         match self {
             Ty::Path => "path".into(),
@@ -1313,41 +1503,72 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
 });
 
 // [spec:drt:def:module]
+/// Every module of commands in this build, sorted by name, gathered on the
+/// first call from the commands `#[rt_command]` registered.
 pub fn get_modules() -> &'static Vec<Module> {
     &*MODULES
 }
 
 // [spec:drt:def:module.struct]
+/// Every type registered with `#[rt_struct]` in this build, in no particular
+/// order.
 pub fn get_structs() -> impl Iterator<Item = &'static StructDef> {
     inventory::iter::<&StructDef>().copied()
 }
 
 // [spec:drt:req:pipeline.config.tap]
+/// What a stage does with a value once its [`TapFn`] has seen it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TapOutput {
+    /// Sends the value on.
     #[default]
     Continue,
+    /// Holds the value back, with the values after it from the same call of
+    /// [`CommandRunner::forward`]. The input's stream goes on to its end.
     Stop,
 }
 
 // [spec:drt:req:pipeline.config.tap]
+/// A callback that sees each value a stage gives before the stage sends it
+/// on, given to
+/// [`Bundle::create_with_tap`](crate::bundle::Bundle::create_with_tap). It
+/// is called with the stage's key in the pipeline definition, the stage's
+/// command and the event, and its [`TapOutput`] says whether the value goes
+/// on. Only stages that keep the default
+/// [`CommandRunner::forward_stream`] call it.
 pub type TapFn = dyn Fn(&str, &Command, &PipelineEvent) -> Pin<Box<dyn Future<Output = TapOutput> + Send>>
     + Send
     + Sync;
 
+/// A [`TapFn`] together with the stage it is given to.
 #[derive(Clone)]
 pub struct Tap {
+    /// The stage's key in the pipeline definition.
     pub key: Arc<str>,
+    /// The stage's command, as the pipeline definition gives it.
     pub command: Arc<Command>,
+    /// The callback.
     pub tap: Arc<TapFn>,
 }
 
 // [spec:drt:sem:module.forward]
+/// A built command, which a pipeline runs as one of its stages.
+///
+/// A command implements [`forward`](Self::forward), which turns one value
+/// into the values it gives, and [`name`](Self::name). The default
+/// [`forward_stream`](Self::forward_stream) runs `forward` as a stage; a
+/// command that gives its values over time overrides it, as `debug::trickle`
+/// does.
 #[async_trait]
 pub trait CommandRunner: Any
 where
     Self: 'static,
 {
+    /// Runs the command on one value, and gives the values it makes of it.
+    /// `config` is the command's entry, by its key, in the configuration the
+    /// pipeline was created with, or `null` if there is none. An error fails
+    /// the value's input, and the stage carries on with the next. The
+    /// default gives `input` back unchanged.
     async fn forward(
         self: Arc<Self>,
         input: PipelineValue,
@@ -1361,6 +1582,15 @@ where
     // [spec:drt:req:pipeline.handle.cancel]
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
+    /// Spawns the task that runs the command as a stage. It reads events from
+    /// `input_rx`, runs [`forward`](Self::forward) on each value with
+    /// `config`, and sends what it gives to `output`, each value past `tap`
+    /// first. Every other event goes on as it came. A Cancel for an input
+    /// stops the work in flight for it and drops its values still to come; a
+    /// Close is passed on and ends the task.
+    ///
+    /// The task fails if `input_rx` falls behind or closes, or if `output`
+    /// has no receivers left.
     fn forward_stream(
         self: Arc<Self>,
         input_rx: PipelineValueRx,
@@ -1446,6 +1676,7 @@ where
         })
     }
 
+    /// The command's name, `module::command`, for logs.
     fn name(&self) -> &'static str;
 }
 

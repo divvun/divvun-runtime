@@ -1,0 +1,35 @@
++++
+title "Embedding"
+order 7
++++
+
+# Embedding the Runtime
+
+The CLI runs pipelines for development. An app runs them by embedding the
+runtime, through one of these:
+
+| Language | Package | Guide |
+| --- | --- | --- |
+| Rust | the `divvun-runtime` crate | [Rust](./rust.md) |
+| Swift | the `DivvunRuntime` package in `bindings/swift` | [Swift](./swift.md) |
+| Java and Kotlin | `no.divvun:divvun-runtime`, in `bindings/java` | [Java and Kotlin](./java.md) |
+| JavaScript and TypeScript | `@divvun/runtime`, in `js/runtime` | [JavaScript](./javascript.md) |
+
+Each works the same way:
+
+1. **Load a bundle**: a `.drb` archive, as `divvun-runtime bundle` writes
+   one, or an unpacked bundle directory, `pipeline.json` beside an
+   `assets` directory of the files it names. The bundle's default pipeline
+   is the one loaded.
+2. **Start its pipeline** with a configuration: a JSON object whose keys
+   name the pipeline's commands, each with that command's configuration,
+   as the [configuration reference](../reference/configuration.md)
+   describes. The same object is what the CLI's `-c` options build.
+3. **Forward input** through the pipeline, as many times as needed. A
+   running pipeline takes up to 16 inputs at a time, from any number of
+   threads, and a call beyond that waits for one of them to finish.
+
+Swift and Java call the runtime's shared library, `libdivvun_runtime`,
+which `crates/divvun-runtime-ffi` builds (`./x build-lib`), through its C
+ABI. The JavaScript package carries the runtime as WebAssembly, without
+speech.

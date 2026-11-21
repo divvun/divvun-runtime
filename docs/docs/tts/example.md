@@ -1,3 +1,7 @@
++++
+order 1
++++
+
 # Complete TTS Example
 
 Full text-to-speech pipeline from text to audio.

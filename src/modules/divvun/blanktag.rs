@@ -9,7 +9,17 @@ use crate::{ast, modules::Error};
 use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
 use crate::modules::cg3::{self, Output};
 
-/// Blank tag annotator for CG3 streams
+/// Tags each cohort of a CG3 stream with what a whitespace analyser makes of
+/// the blanks around it, and outputs the stream.
+///
+/// For each cohort it looks up, as one string, the blanks (`:` lines, as the
+/// stream escapes them) before it, its `"<form>"` and the blanks after it,
+/// with `__DIVVUN_BOS__` standing for the start of the input and
+/// `__DIVVUN_EOS__` for its end, and appends each result to every reading of
+/// the cohort as a tag. Readings removed under trace are left as they are.
+///
+/// `model_path` names the analyser, an optimized-lookup HFST transducer in the
+/// bundle's assets.
 #[derive(facet::Facet)]
 pub struct Blanktag {
     #[facet(opaque)]
@@ -33,6 +43,9 @@ pub struct Blanktag {
 impl Blanktag {
     // [spec:drt:req:divvun.blanktag.model-errors]
     // [spec:drt:def:divvun.blanktag.model]
+    /// Builds the command from its `model_path` argument, loading the analyser
+    /// or sharing one already loaded from the same file. Fails if the argument
+    /// is missing or the file is not an optimized-lookup transducer.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,

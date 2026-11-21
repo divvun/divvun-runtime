@@ -11,6 +11,8 @@ use unic_langid::LanguageIdentifier;
 
 use crate::modules::{Context, Error};
 
+/// Localised messages from a bundle's Fluent (`.ftl`) files, one file per
+/// locale. Clones share the parsed messages.
 #[derive(Clone)]
 pub struct FluentLoader {
     bundles: HashMap<String, Arc<FluentBundle<FluentResource>>>,
@@ -20,6 +22,16 @@ pub struct FluentLoader {
 impl FluentLoader {
     // [spec:drt:req:divvun.suggest.message-files-errors]
     // [spec:drt:def:divvun.suggest.message-files]
+    /// Loads every asset of the bundle that matches `pattern`, a glob such as
+    /// `errors-*.ftl`, and ends in `.ftl`, as the messages of the locale its
+    /// name gives after the first `-`: `errors-en.ftl` for `en`,
+    /// `errors-en-US.ftl` for `en-US`. A name without a `-` is skipped.
+    /// Messages that do not parse are skipped, with a warning, and the rest of
+    /// their file loads. `default_locale` is the locale lookups try after the
+    /// ones they ask for.
+    ///
+    /// Fails if a file cannot be read or is not UTF-8, or its locale is not a
+    /// valid language identifier. Finding no files is not an error.
     pub async fn new(
         context: Arc<Context>,
         pattern: &str,
