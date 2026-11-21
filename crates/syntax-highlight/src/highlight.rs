@@ -145,7 +145,7 @@ fn color_to_ansi_bg(color: Color) -> String {
     format!("\x1b[48;2;{};{};{}m", color.r, color.g, color.b)
 }
 
-// [spec:drt:sem:cli.repl]
+// [spec:drt:sem:cli.repl+1]
 pub fn extract_command_colors(theme: &Theme) -> (CommandColors, Color) {
     let highlighter = Highlighter::new(theme);
 

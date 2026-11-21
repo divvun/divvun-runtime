@@ -37,7 +37,7 @@ use crate::{
 use super::utils;
 
 // Themed helper for rustyline that applies background/foreground colors
-// [spec:drt:sem:cli.repl]
+// [spec:drt:sem:cli.repl+1]
 struct ThemedHelper {
     background: String,
     foreground: String,
@@ -213,13 +213,14 @@ struct PipelineRun {
     events: Vec<TapEvent>,
 }
 
-// [spec:drt:sem:cli.repl]
+// [spec:drt:sem:cli.repl+1]
 // [spec:drt:req:cli.repl.output]
-// [spec:drt:sem:cli.repl.commands]
+// [spec:drt:sem:cli.repl.commands+1]
 // [spec:drt:req:cli.repl.set]
 // [spec:drt:req:cli.repl.step]
 // [spec:drt:req:cli.repl.breakpoint]
 // [spec:drt:req:cli.repl.save]
+// [spec:drt:req:cli.repl.history-exit]
 // [spec:drt:req:cli.run+1]
 async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
     let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
@@ -413,11 +414,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
                     println!(":exit - Exit the REPL");
                     println!();
                 }
-                ":exit" => {
-                    print!("\x1b[0m");
-                    std::io::stdout().flush().ok();
-                    std::process::exit(0);
-                }
+                ":exit" => break,
                 ":list" => {
                     for (id, command) in bundle.definition().commands.iter() {
                         println!("{}: {}", id, command);

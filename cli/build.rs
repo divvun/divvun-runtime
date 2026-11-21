@@ -5,7 +5,8 @@ fn main() {
     // ICU linking is handled by cg3-rs and hfst-rs dependencies
 
     // The exported-symbol demands are only satisfiable when the ffi feature
-    // compiles the C-ABI surface into the library.
+    // compiles the C-ABI surface into the library, and only in the executable,
+    // whose main keeps it linked; a test binary drops it.
     let ffi = std::env::var_os("CARGO_FEATURE_FFI").is_some();
     if ffi && target_os == "macos" {
         const EXPORT: &[&str] = &[
@@ -26,7 +27,7 @@ fn main() {
         ];
 
         for exp in EXPORT {
-            println!("cargo:rustc-link-arg=-Wl,-exported_symbol,{exp}");
+            println!("cargo:rustc-link-arg-bins=-Wl,-exported_symbol,{exp}");
         }
     }
 }

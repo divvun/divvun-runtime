@@ -1,7 +1,7 @@
 platforms (
     {
         platform "rust"
-        files (src/**/*.rs cli/src/**/*.rs crates/**/*.rs macros/**/*.rs tests/**/*.rs examples/**/*.rs build.rs)
+        files (src/**/*.rs cli/src/**/*.rs cli/tests/**/*.rs crates/**/*.rs macros/**/*.rs tests/**/*.rs examples/**/*.rs build.rs)
         checks {
             format {
                 cmd "cargo fmt --all -- --check"

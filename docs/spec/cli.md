@@ -65,15 +65,15 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## The REPL
 
-> [spec:drt:sem:cli.repl]
+> [spec:drt:sem:cli.repl+1]
 > `run` without an input starts the REPL. It prints
 > `Divvun Runtime v<version> - type :help for commands`, starts the pipeline
 > with the `-c` configuration and a tap, and reads lines at the prompt `>> `,
 > keeping their history in `repl_history` in the user's data directory for
 > `Divvun Runtime`, which it creates; the history is read when the REPL
-> starts and written when it ends at the end of its input or at an
-> interrupt. A line that starts with `:` is a REPL command, and any other is
-> forwarded to the pipeline as a string. As each command gives a value, the
+> starts and written when it ends, at the end of its input, at an interrupt
+> or at `:exit`. A line that starts with `:` is a REPL command, and any other
+> is forwarded to the pipeline as a string. As each command gives a value, the
 > tap prints `[<id>] <command>`, the command as `module::command(args)`, and
 > then the value, highlighted as `run` highlights a result, and keeps both as
 > part of the line's run. Each value the pipeline gives is printed after a
@@ -88,10 +88,10 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > then run `<command> <path>` through `sh -c`, or `pwsh -c` on Windows, and
 > wait for it to end.
 
-> [spec:drt:sem:cli.repl.commands]
+> [spec:drt:sem:cli.repl.commands+1]
 > A REPL command is named by the first word of its line. `:help` lists the
-> commands. `:exit` ends the process with status 0. `:list` prints each
-> command of the pipeline, in the definition's order, as `<id>: <command>`.
+> commands. `:exit` ends the REPL, as the end of its input does. `:list` prints
+> each command of the pipeline, in the definition's order, as `<id>: <command>`.
 > `:ast` prints the pipeline's definition, and `:config` the configuration as
 > `:set` has left it, as JSON, highlighted. Any other name is reported as
 > `Unknown command: <name>`, and the REPL reads the next line.

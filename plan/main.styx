@@ -1277,6 +1277,14 @@ children (
                             main ([spec:drt:req:cli.repl.history-exit])
                         }
                         deps (cli)
+                        log (
+                            {
+                                at 2026-11-21T18:34:39.035097Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {
