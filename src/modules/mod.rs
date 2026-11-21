@@ -38,7 +38,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::ast::{self, Command, PipelineBundle, PipelineDefinition};
+use crate::ast::{self, Command, PipelineBundle};
 
 // Simple glob matching for patterns like "errors-*.ftl"
 // [spec:drt:req:bundle.assets.glob]
@@ -873,68 +873,6 @@ impl Context {
         };
 
         Ok(bundle)
-    }
-
-    // [spec:drt:req:bundle.load]
-    /// Loads the bundle's default pipeline, giving each command whose
-    /// definition has no `kind` the [`kind`](CommandDef::kind) its command
-    /// registered. Fails if `pipeline.json` cannot be read or its default
-    /// pipeline is not among its pipelines.
-    pub async fn load_pipeline_definition(&self) -> Result<PipelineDefinition, Error> {
-        let bundle = self.load_pipeline_bundle().await?;
-        self.enrich_pipeline(
-            bundle
-                .get_pipeline(None)
-                .ok_or_else(|| Error::msg("No default pipeline found").at_file("pipeline.json"))?
-                .clone(),
-        )
-    }
-
-    // [spec:drt:req:bundle.load]
-    /// Loads the pipeline `name`, as
-    /// [`load_pipeline_definition`](Self::load_pipeline_definition) loads
-    /// the default one. Fails if the bundle has no pipeline of that name.
-    pub async fn load_pipeline_definition_named(
-        &self,
-        name: &str,
-    ) -> Result<PipelineDefinition, Error> {
-        let bundle = self.load_pipeline_bundle().await?;
-        self.enrich_pipeline(
-            bundle
-                .get_pipeline(Some(name))
-                .ok_or_else(|| {
-                    Error::msg(format!("Pipeline '{}' not found", name)).at_file("pipeline.json")
-                })?
-                .clone(),
-        )
-    }
-
-    // [spec:drt:req:bundle.load]
-    fn enrich_pipeline(
-        &self,
-        mut pipeline: PipelineDefinition,
-    ) -> Result<PipelineDefinition, Error> {
-        let module_map = get_modules()
-            .iter()
-            .map(|x| x.commands.iter().map(|cmd| ((x.name, cmd.name), cmd)))
-            .flatten()
-            .collect::<HashMap<_, _>>();
-
-        // Enrich commands with metadata from CommandDefs
-        for (_key, command) in pipeline.commands.iter_mut() {
-            // If kind is not set in JSON, copy from CommandDef
-            if command.kind.is_none() {
-                if let Some(cmd_def) =
-                    module_map.get(&(command.module.as_str(), command.command.as_str()))
-                {
-                    if let Some(kind) = cmd_def.kind {
-                        command.kind = Some(kind.to_string());
-                    }
-                }
-            }
-        }
-
-        Ok(pipeline)
     }
 
     // [spec:drt:def:bundle.assets]

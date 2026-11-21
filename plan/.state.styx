@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T17:21:11.162292Z
+last_sync_at 2026-11-21T17:26:17.36542Z
 
 rule_versions (
     {id bundle, version 0}
@@ -340,6 +340,7 @@ assertions (
     {id docs.grammar-config, kind @complete, author "brendan@necessary.nu", at 2026-11-21T13:13:06.893872Z}
     {id hardening.cleanup.registry, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:02:00.199698Z}
     {id hardening.cleanup.lol-test, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:21:11.094791Z}
+    {id hardening.pipeline.parse-once, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:26:17.222164Z}
 )
 
 impl_evidence (

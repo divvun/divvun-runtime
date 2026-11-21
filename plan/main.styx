@@ -927,6 +927,22 @@ children (
                         title "Loading a bundle reads and parses pipeline.json twice"
                         kind @perf
                         deps (bundle hardening.pipeline.version)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T17:23:45.482482Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T17:26:17.222164Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {

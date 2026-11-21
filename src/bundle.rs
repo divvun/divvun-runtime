@@ -4,7 +4,7 @@
 
 #[cfg(feature = "fs")]
 use std::path::Path;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 #[cfg(feature = "fs")]
 use box_format::OpenError;
@@ -69,6 +69,43 @@ fn bundle_directory(path: &Path) -> Result<&Path, Error> {
     })
 }
 
+// [spec:drt:req:bundle.load]
+/// Takes the pipeline `name`, or else the default one, from `bundle`, giving
+/// each command whose definition has no `kind` the
+/// [`kind`](modules::CommandDef::kind) its command registered. Fails if the
+/// bundle has no such pipeline.
+fn pipeline_definition(
+    bundle: &PipelineBundle,
+    name: Option<&str>,
+) -> Result<PipelineDefinition, modules::Error> {
+    let mut pipeline = bundle
+        .get_pipeline(name)
+        .ok_or_else(|| {
+            match name {
+                Some(name) => modules::Error::msg(format!("Pipeline '{}' not found", name)),
+                None => modules::Error::msg("No default pipeline found"),
+            }
+            .at_file("pipeline.json")
+        })?
+        .clone();
+
+    let module_map = modules::get_modules()
+        .iter()
+        .flat_map(|x| x.commands.iter().map(|cmd| ((x.name, cmd.name), cmd)))
+        .collect::<HashMap<_, _>>();
+    for command in pipeline.commands.values_mut() {
+        if command.kind.is_none() {
+            if let Some(cmd_def) =
+                module_map.get(&(command.module.as_str(), command.command.as_str()))
+            {
+                command.kind = cmd_def.kind.map(str::to_string);
+            }
+        }
+    }
+
+    Ok(pipeline)
+}
+
 impl Bundle {
     // [spec:drt:req:bundle.metadata]
     /// The pipelines of the bundle archive `bytes` (a `.drb`), without
@@ -128,11 +165,7 @@ impl Bundle {
         pipeline_name: Option<&str>,
     ) -> Result<Bundle, Error> {
         let bundle = Arc::new(context.load_pipeline_bundle().await?);
-        let defn = if let Some(name) = pipeline_name {
-            context.load_pipeline_definition_named(name).await?
-        } else {
-            context.load_pipeline_definition().await?
-        };
+        let defn = pipeline_definition(&bundle, pipeline_name)?;
 
         // Update context with pipeline's dev flag
         context.dev = defn.dev;
