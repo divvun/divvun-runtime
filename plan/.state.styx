@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T17:04:57.397251Z
+last_sync_at 2026-11-21T17:07:41.830819Z
 
 rule_versions (
     {id bundle, version 0}
@@ -953,6 +953,11 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
+    )}
+    {id hardening.modules.trickle-args, covered_rules (
+        debug.trickle.args
+    ), covered_claims (
+        {impl_name main, rule debug.trickle.args}
     )}
 )
 

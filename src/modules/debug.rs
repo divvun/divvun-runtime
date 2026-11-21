@@ -38,8 +38,10 @@ pub struct Trickle {
     args = [count = "Int", delay_ms = "Int"]
 )]
 impl Trickle {
+    // [spec:drt:req:debug.trickle.args]
     /// Builds the command from its `count` and `delay_ms` arguments. Fails if
-    /// either is missing or not an integer.
+    /// either is missing, not an integer or negative, or if `count` is more
+    /// than `u32::MAX`, with an error at that argument.
     pub async fn new(
         _context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -48,14 +50,23 @@ impl Trickle {
             .get("count")
             .and_then(|x| x.value.as_ref())
             .and_then(|x| x.try_as_int())
-            .map(|x| x as u32)
             .ok_or_else(|| Error::msg("Missing count").at("pipeline.json", "/args/count"))?;
+        let count = u32::try_from(count).map_err(|_| {
+            Error::msg(format!(
+                "count is {count}, but must be from 0 to {}",
+                u32::MAX
+            ))
+            .at("pipeline.json", "/args/count")
+        })?;
         let delay_ms = kwargs
             .get("delay_ms")
             .and_then(|x| x.value.as_ref())
             .and_then(|x| x.try_as_int())
-            .map(|x| x as u64)
             .ok_or_else(|| Error::msg("Missing delay_ms").at("pipeline.json", "/args/delay_ms"))?;
+        let delay_ms = u64::try_from(delay_ms).map_err(|_| {
+            Error::msg(format!("delay_ms is {delay_ms}, but must not be negative"))
+                .at("pipeline.json", "/args/delay_ms")
+        })?;
         Ok(Arc::new(Self { count, delay_ms }))
     }
 }
