@@ -349,23 +349,36 @@ fn line_col(source: &str, byte_offset: usize) -> (usize, usize) {
 mod tests {
     use super::*;
 
-    // [spec:drt:req:bundle.path-errors/test]
-    #[cfg(all(unix, feature = "fs"))]
+    // [spec:drt:req:bundle.assets.glob-uniform/test]
+    // [spec:drt:def:divvun.suggest.message-files/test]
+    #[cfg(feature = "fs")]
     #[tokio::test]
-    async fn a_non_utf8_bundle_directory_is_an_error() {
-        use std::os::unix::ffi::OsStrExt;
-
-        let dir = std::ffi::OsStr::from_bytes(b"/nonexistent/bundle-\xff");
+    async fn message_files_load_from_the_assets_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let assets = dir.path().join("assets");
+        std::fs::create_dir_all(assets.join("errors-fi")).unwrap();
+        for (name, message) in [
+            ("errors-en.ftl", "hello = Hello"),
+            ("errors-se.ftl", "hello = Bures"),
+            ("errors.ftl", "hello = Nobody"),
+            ("errors-fi/errors-fi.ftl", "hello = Hei"),
+        ] {
+            std::fs::write(assets.join(name), message).unwrap();
+        }
         let context = Arc::new(Context {
-            data: crate::modules::DataRef::Path(dir.into()),
+            data: crate::modules::DataRef::Path(dir.path().into()),
             dev: false,
             base_path: None,
         });
-        let error = FluentLoader::new(context, "errors-*.ftl", "en")
+
+        let loader = FluentLoader::new(context, "errors-*.ftl", "en")
             .await
-            .err()
-            .expect("a glob cannot match under a non-UTF-8 path");
-        assert!(error.to_string().contains("not UTF-8"), "{error}");
+            .unwrap();
+        assert_eq!(loader.locales(), ["en", "se"]);
+        let (title, _) = loader
+            .get_message_localized(&["se"], "hello", None)
+            .unwrap();
+        assert_eq!(title, "Bures");
     }
 
     // [spec:drt:def:divvun.suggest.message-files/test]

@@ -45,14 +45,14 @@ fn upper_pipeline() -> Vec<u8> {
     .unwrap()
 }
 
-// [spec:drt:req:bundle.path-errors/test]
+// [spec:drt:req:bundle.path-errors+1/test]
 #[tokio::test]
 async fn an_empty_path_is_an_error() {
     assert!(Bundle::from_path("").await.is_err());
     assert!(Bundle::metadata_from_path("").await.is_err());
 }
 
-// [spec:drt:req:bundle.path-errors/test]
+// [spec:drt:req:bundle.path-errors+1/test]
 #[tokio::test]
 async fn a_pipeline_json_directory_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
@@ -68,7 +68,7 @@ async fn a_pipeline_json_directory_is_an_error() {
     }
 }
 
-// [spec:drt:req:bundle.path-errors/test]
+// [spec:drt:req:bundle.path-errors+1/test]
 #[tokio::test]
 async fn an_asset_directory_is_an_error() {
     let dir = tempfile::tempdir().unwrap();

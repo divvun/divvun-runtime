@@ -1,0 +1,357 @@
+//! Glob patterns over a bundle's asset paths, which match alike in an
+//! archive, in memory and in a directory.
+
+#[cfg(feature = "fs")]
+use std::{collections::HashSet, path::Path};
+
+#[cfg(feature = "fs")]
+use crate::modules::Error;
+
+// [spec:drt:req:bundle.assets.glob+1]
+// [spec:drt:req:bundle.assets.glob-uniform]
+/// A glob over asset paths. Its components are what `/` separates, empty
+/// ones and `.` left out. In a component, `*` matches any run of characters
+/// and `?` any one; a component that is `**` matches any number of
+/// components, none among them but at the end. Everything else matches
+/// itself.
+///
+/// A pattern that starts with `@` matches development paths, relative to the
+/// bundle's directory, as `@` paths name files.
+pub(crate) struct AssetGlob<'a> {
+    dev: bool,
+    components: Vec<&'a str>,
+    /// How many leading components hold no wildcard: the directory the
+    /// matches are under, which a walk of the file system starts from. The
+    /// last component is never counted, so that a walk has something to
+    /// match.
+    literal: usize,
+}
+
+// [spec:drt:req:bundle.assets.glob+1]
+// [spec:drt:req:bundle.assets.glob-uniform]
+impl<'a> AssetGlob<'a> {
+    pub(crate) fn new(pattern: &'a str) -> Self {
+        let dev = pattern.starts_with('@');
+        let pattern = pattern.strip_prefix('@').unwrap_or(pattern);
+        let components: Vec<&str> = pattern
+            .split('/')
+            .filter(|c| !c.is_empty() && *c != ".")
+            .collect();
+        let literal = components
+            .iter()
+            .take(components.len().saturating_sub(1))
+            .take_while(|c| !is_wild(c))
+            .count();
+        Self {
+            dev,
+            components,
+            literal,
+        }
+    }
+
+    /// Whether the pattern is of development paths, starting with `@`.
+    pub(crate) fn is_dev(&self) -> bool {
+        self.dev
+    }
+
+    /// The asset path of the directory every match is under: the pattern's
+    /// leading components that hold no wildcard, after the `@` of a
+    /// development pattern.
+    pub(crate) fn dir(&self) -> String {
+        let dir = self.components[..self.literal].join("/");
+        if self.dev { format!("@{dir}") } else { dir }
+    }
+
+    /// Whether `path`, an asset path with `/` between its components, matches.
+    pub(crate) fn matches(&self, path: &str) -> bool {
+        let path: Vec<&str> = path
+            .split('/')
+            .filter(|c| !c.is_empty() && *c != ".")
+            .collect();
+        match_components(&self.components, &path)
+    }
+
+    /// The asset paths, `@` paths for a development pattern, of the files
+    /// under `dir`, the host directory [`dir`](Self::dir) names, that match,
+    /// links followed. A `dir` that does not exist, or is not a directory,
+    /// has none; one that cannot be read fails, naming it. Names that are not
+    /// UTF-8 name no asset, and are passed over.
+    #[cfg(feature = "fs")]
+    pub(crate) fn walk(&self, dir: &Path) -> Result<Vec<String>, Error> {
+        let rest = &self.components[self.literal..];
+        let depth = (!rest.contains(&"**")).then_some(rest.len());
+        let mut found = Vec::new();
+        let mut seen = HashSet::new();
+        walk_dir(dir, &mut Vec::new(), depth, &mut seen, &mut |relative| {
+            if match_components(rest, relative) {
+                found.push(self.asset_path(relative));
+            }
+        })?;
+        Ok(found)
+    }
+
+    /// The asset path of the file at `relative` under [`dir`](Self::dir).
+    #[cfg(feature = "fs")]
+    fn asset_path(&self, relative: &[String]) -> String {
+        let components = self.components[..self.literal]
+            .iter()
+            .copied()
+            .chain(relative.iter().map(String::as_str));
+        let path = components.collect::<Vec<_>>().join("/");
+        if self.dev { format!("@{path}") } else { path }
+    }
+}
+
+fn is_wild(component: &str) -> bool {
+    component.contains(['*', '?'])
+}
+
+/// Whether the pattern's components match the path's, a `**` among them
+/// taking any number of the path's, and one at the end at least one: so
+/// `dir/**` is what is under `dir`, in an archive as in a directory.
+fn match_components<P: AsRef<str>>(pattern: &[&str], path: &[P]) -> bool {
+    match pattern.split_first() {
+        None => path.is_empty(),
+        Some((&"**", [])) => !path.is_empty(),
+        Some((&"**", rest)) => (0..=path.len()).any(|skip| match_components(rest, &path[skip..])),
+        Some((first, rest)) => match path.split_first() {
+            Some((name, path)) => {
+                match_component(first, name.as_ref()) && match_components(rest, path)
+            }
+            None => false,
+        },
+    }
+}
+
+/// Whether `name` matches `pattern`, a component in which `*` matches any
+/// run of characters and `?` any one.
+fn match_component(pattern: &str, name: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let name: Vec<char> = name.chars().collect();
+    let (mut p, mut n) = (0, 0);
+    // Where the last `*` is, and where in the name what it matches ends so
+    // far: on a mismatch it takes one character more.
+    let mut star: Option<(usize, usize)> = None;
+    while n < name.len() {
+        match pattern.get(p) {
+            Some('*') => {
+                star = Some((p, n));
+                p += 1;
+            }
+            Some(&c) if c == '?' || c == name[n] => {
+                p += 1;
+                n += 1;
+            }
+            _ => match star {
+                Some((star_p, star_n)) => {
+                    p = star_p + 1;
+                    n = star_n + 1;
+                    star = Some((star_p, star_n + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    pattern[p..].iter().all(|&c| c == '*')
+}
+
+/// Calls `found` with the path, relative to the walk's start, of each file
+/// under `dir`, `depth` levels down at most, every level when `None`. An
+/// unbounded walk enters each directory once, so a link that loops is not
+/// followed round.
+#[cfg(feature = "fs")]
+fn walk_dir(
+    dir: &Path,
+    relative: &mut Vec<String>,
+    depth: Option<usize>,
+    seen: &mut HashSet<std::path::PathBuf>,
+    found: &mut dyn FnMut(&[String]),
+) -> Result<(), Error> {
+    if depth == Some(0) {
+        return Ok(());
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e)
+            if relative.is_empty()
+                && matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+        {
+            return Ok(());
+        }
+        Err(e) => return Err(Error::wrap(e).at_file(dir.display().to_string())),
+    };
+    if depth.is_none() {
+        let canonical = std::fs::canonicalize(dir)
+            .map_err(|e| Error::wrap(e).at_file(dir.display().to_string()))?;
+        if !seen.insert(canonical) {
+            return Ok(());
+        }
+    }
+    for entry in entries {
+        let entry = entry.map_err(|e| Error::wrap(e).at_file(dir.display().to_string()))?;
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let path = entry.path();
+        relative.push(name);
+        if path.is_dir() {
+            walk_dir(&path, relative, depth.map(|d| d - 1), seen, found)?;
+        } else if path.is_file() {
+            found(relative);
+        }
+        relative.pop();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[test]
+    fn a_star_stays_within_its_component() {
+        let glob = AssetGlob::new("errors-*.ftl");
+        assert!(glob.matches("errors-en.ftl"));
+        assert!(glob.matches("errors-.ftl"));
+        assert!(!glob.matches("errors-x/y.ftl"));
+        assert!(!glob.matches("sub/errors-en.ftl"));
+        assert!(!glob.matches("errors-en.ftl.bak"));
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[test]
+    fn stars_and_question_marks_backtrack() {
+        assert!(match_component("a*b*c", "aXbYbZc"));
+        assert!(match_component("*.?", "x.y"));
+        assert!(match_component("**", "anything"));
+        assert!(!match_component("a*b", "aXc"));
+        assert!(!match_component("?", ""));
+        assert!(match_component("é?", "éü"));
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[test]
+    fn double_star_takes_any_number_of_components() {
+        let glob = AssetGlob::new("models/**/*.hfst");
+        assert!(glob.matches("models/a.hfst"));
+        assert!(glob.matches("models/x/y/a.hfst"));
+        assert!(!glob.matches("other/a.hfst"));
+        assert!(AssetGlob::new("**").matches("a/b/c"));
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[test]
+    fn a_trailing_double_star_takes_one_or_more() {
+        let glob = AssetGlob::new("models/**");
+        assert!(glob.matches("models/a.hfst"));
+        assert!(glob.matches("models/sub/b.hfst"));
+        assert!(!glob.matches("models"));
+        assert!(AssetGlob::new("a/**/b").matches("a/b"));
+        assert!(!AssetGlob::new("**").matches(""));
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[test]
+    fn the_literal_directory_is_where_walks_start() {
+        assert_eq!(AssetGlob::new("./models//sub/*.hfst").dir(), "models/sub");
+        assert_eq!(AssetGlob::new("@../data/*/x.ftl").dir(), "@../data");
+        assert_eq!(AssetGlob::new("a/b").dir(), "a");
+        assert_eq!(AssetGlob::new("*.ftl").dir(), "");
+        assert_eq!(AssetGlob::new("").dir(), "");
+        assert!(!AssetGlob::new("").matches("x"));
+    }
+
+    /// A new directory holding an empty file at each of `paths`.
+    #[cfg(feature = "fs")]
+    fn tree(paths: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for path in paths {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "").unwrap();
+        }
+        dir
+    }
+
+    /// What `pattern` matches under `root`, walked from the directory its
+    /// literal components name there, as `load_files_glob` walks it.
+    #[cfg(feature = "fs")]
+    fn walked(pattern: &str, root: &Path) -> Vec<String> {
+        let glob = AssetGlob::new(pattern);
+        let dir = root.join(glob.dir().trim_start_matches('@'));
+        let mut found = glob.walk(&dir).unwrap();
+        found.sort();
+        found
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[cfg(feature = "fs")]
+    #[test]
+    fn a_walk_gives_asset_paths_from_its_root() {
+        let dir = tree(&["x.ftl", "m/a.hfst", "m/s/b.hfst", "m/s/t/c.hfst"]);
+        let root = dir.path();
+
+        assert_eq!(walked("m/*.hfst", root), ["m/a.hfst"]);
+        assert_eq!(walked("m/*/*.hfst", root), ["m/s/b.hfst"]);
+        assert_eq!(walked("*/s/?.hfst", root), ["m/s/b.hfst"]);
+        assert_eq!(
+            walked("m/**/*.hfst", root),
+            ["m/a.hfst", "m/s/b.hfst", "m/s/t/c.hfst"]
+        );
+        assert_eq!(walked("m/s/**", root), ["m/s/b.hfst", "m/s/t/c.hfst"]);
+        assert_eq!(walked("**/x.ftl", root), ["x.ftl"]);
+        assert_eq!(walked("@./m/s/*.hfst", root), ["@m/s/b.hfst"]);
+        assert_eq!(walked("x.ftl", root), ["x.ftl"]);
+        assert!(walked("nowhere/*", root).is_empty());
+        assert!(walked("nowhere/**", root).is_empty());
+        assert!(walked("x.ftl/*", root).is_empty());
+        assert!(walked("m", root).is_empty());
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[cfg(all(unix, feature = "fs"))]
+    #[test]
+    fn walks_go_only_as_deep_as_the_pattern() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tree(&["m/a.hfst", "m/locked/b.hfst"]);
+        let locked = dir.path().join("m/locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable = std::fs::read_dir(&locked).is_ok();
+        let shallow = AssetGlob::new("m/*.hfst").walk(&dir.path().join("m"));
+        let deep = AssetGlob::new("m/**/*.hfst").walk(&dir.path().join("m"));
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(shallow.unwrap(), ["m/a.hfst"]);
+        if !readable {
+            let error = deep.unwrap_err();
+            assert!(format!("{error:?}").contains("locked"), "{error:?}");
+        }
+    }
+
+    // [spec:drt:req:bundle.assets.glob+1/test]
+    #[cfg(all(unix, feature = "fs"))]
+    #[test]
+    fn links_are_followed_but_not_round_loops() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        std::fs::write(dir.path().join("x.ftl"), "").unwrap();
+        std::fs::write(outside.path().join("y.ftl"), "").unwrap();
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("sub/back")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("sub/out")).unwrap();
+
+        let mut found = AssetGlob::new("**/*.ftl").walk(dir.path()).unwrap();
+        found.sort();
+        assert_eq!(found, ["sub/out/y.ftl", "x.ftl"]);
+        let mut found = AssetGlob::new("sub/*/*.ftl")
+            .walk(&dir.path().join("sub"))
+            .unwrap();
+        found.sort();
+        assert_eq!(found, ["sub/back/x.ftl", "sub/out/y.ftl"]);
+    }
+}

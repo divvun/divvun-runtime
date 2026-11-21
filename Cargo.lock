@@ -1579,7 +1579,6 @@ dependencies = [
  "fluent-bundle",
  "fluent-syntax",
  "futures-util",
- "glob",
  "gloo-timers",
  "heck 0.5.0",
  "hfst",

@@ -53,7 +53,7 @@ impl Drop for Bundle {
     }
 }
 
-// [spec:drt:req:bundle.path-errors]
+// [spec:drt:req:bundle.path-errors+1]
 /// The bundle directory `path` names: `path` itself, or the directory of the
 /// file it names. Fails for an empty path, which names neither.
 #[cfg(feature = "fs")]

@@ -37,19 +37,6 @@ use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::ast::{self, Command, PipelineBundle};
 
-// Simple glob matching for patterns like "errors-*.ftl"
-// [spec:drt:req:bundle.assets.glob]
-fn glob_match(pattern: &str, text: &str) -> bool {
-    // Simple implementation for patterns like "errors-*.ftl"
-    if let Some(star_pos) = pattern.find('*') {
-        let prefix = &pattern[..star_pos];
-        let suffix = &pattern[star_pos + 1..];
-        text.starts_with(prefix) && text.ends_with(suffix)
-    } else {
-        pattern == text
-    }
-}
-
 /// The `debug` module: `trickle`, which gives its values one at a time with
 /// a delay between them, for testing cancellation.
 pub mod debug;
@@ -847,7 +834,7 @@ pub struct Context {
 
 impl Context {
     // [spec:drt:req:bundle.load]
-    // [spec:drt:req:bundle.path-errors]
+    // [spec:drt:req:bundle.path-errors+1]
     /// Reads and parses the bundle's `pipeline.json`. Fails if it is missing,
     /// is a directory, or does not describe a bundle's pipelines.
     pub async fn load_pipeline_bundle(&self) -> Result<PipelineBundle, Error> {
@@ -1001,7 +988,7 @@ impl Context {
     }
 
     // [spec:drt:req:bundle.assets.read]
-    // [spec:drt:req:bundle.path-errors]
+    // [spec:drt:req:bundle.path-errors+1]
     /// Reads the whole of the asset at `path`. Fails if there is none, if it
     /// is a directory, or if `path` is not valid UTF-8.
     pub async fn load_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, Error> {
@@ -1096,79 +1083,53 @@ impl Context {
         }
     }
 
-    // [spec:drt:req:bundle.assets.glob]
-    // [spec:drt:req:bundle.path-errors]
-    /// Reads every asset whose path matches `pattern`, each with its path, in
-    /// no particular order. `pattern` takes no `@` prefix.
+    // [spec:drt:req:bundle.assets.glob+1]
+    // [spec:drt:req:bundle.assets.glob-uniform]
+    /// Reads every asset whose path matches `pattern`, each with its asset
+    /// path, relative to the assets, sorted by path.
     ///
-    /// In a bundle archive, `pattern` may hold one `*`, which matches any run
-    /// of characters, `/` included, and the paths given are the archive's.
-    /// In a bundle's directory, `pattern` is a glob pattern under `assets`,
-    /// and the paths given are the files' paths on the host; it fails if the
-    /// directory's path is not UTF-8, which a glob pattern must be.
+    /// `pattern` is a glob of `/`-separated components, empty ones and `.`
+    /// left out. In a component, `*` matches any run of characters and `?`
+    /// any one; a component that is `**` matches any number of components. It
+    /// matches alike in a bundle archive, in a file or in memory, and in a
+    /// bundle's directory, links followed there. A pattern that starts with
+    /// `@` matches the files a dev pipeline's `@` paths name, and gives `@`
+    /// paths; it fails as any other `@` path does outside a dev pipeline.
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
-        match &self.data {
-            DataRef::Memory(bundle) => {
-                let mut files = Vec::new();
-                for path in bundle
-                    .files
-                    .paths()
-                    .filter(|path| glob_match(pattern, path))
-                {
-                    let path = PathBuf::from(path);
-                    let contents = bundle.read(&path)?.to_vec();
-                    files.push((path, contents));
-                }
-                Ok(files)
-            }
+        let glob = crate::util::asset_glob::AssetGlob::new(pattern);
+        let mut paths: Vec<String> = match &self.data {
+            DataRef::Memory(bundle) if !glob.is_dev() => bundle
+                .files
+                .paths()
+                .filter(|path| glob.matches(path))
+                .map(str::to_owned)
+                .collect(),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) => {
-                // For box files, we need to iterate through entries and match the pattern
-                let mut files = Vec::new();
-                for entry in bf.metadata().iter() {
-                    let path_str = entry.path.to_string();
-                    if glob_match(pattern, &path_str) {
-                        if let Some(file_record) = entry.record.as_file() {
-                            let mut reader = bf
-                                .read_bytes(file_record)
-                                .await
-                                .map_err(|e| Error::wrap(e).at_file(&path_str))?;
-                            let mut buf = Vec::new();
-                            reader
-                                .read_to_end(&mut buf)
-                                .await
-                                .map_err(|e| Error::wrap(e).at_file(&path_str))?;
-                            files.push((PathBuf::from(path_str), buf));
-                        }
-                    }
-                }
-                Ok(files)
-            }
-            #[cfg(feature = "fs")]
-            DataRef::Path(p) => {
-                // For regular paths, use filesystem globbing
-                let assets_dir = p.join("assets");
-                let full_pattern = assets_dir.join(pattern);
-                let mut files = Vec::new();
-
-                let full_pattern = full_pattern.to_str().ok_or_else(|| {
-                    Error::msg("a glob cannot match in a directory whose path is not UTF-8")
-                        .at_file(assets_dir.display().to_string())
-                })?;
-                for entry in
-                    glob::glob(full_pattern).map_err(|e| Error::wrap(e).at_file(pattern))?
+            DataRef::BoxFile(bf) if !glob.is_dev() => bf
+                .metadata()
+                .iter()
+                .filter(|entry| entry.record.as_file().is_some())
+                .map(|entry| entry.path.iter().collect::<Vec<_>>().join("/"))
+                .filter(|path| glob.matches(path))
+                .collect(),
+            _ => {
+                let dir = self.resolve_path(&glob.dir())?;
+                #[cfg(feature = "fs")]
                 {
-                    let path = entry.map_err(Error::wrap)?;
-                    if path.is_file() {
-                        let contents = tokio::fs::read(&path)
-                            .await
-                            .map_err(|e| Error::wrap(e).at_file(path.display().to_string()))?;
-                        files.push((path, contents));
-                    }
+                    glob.walk(&dir)?
                 }
-                Ok(files)
+                #[cfg(not(feature = "fs"))]
+                return Err(Error::msg("no file system to match a glob in")
+                    .at_file(dir.display().to_string()));
             }
+        };
+        paths.sort();
+        let mut files = Vec::with_capacity(paths.len());
+        for path in paths {
+            let contents = self.load_file(&path).await?;
+            files.push((PathBuf::from(path), contents));
         }
+        Ok(files)
     }
 
     // [spec:drt:req:bundle.assets.read]

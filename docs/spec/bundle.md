@@ -109,13 +109,16 @@ commands read the bundle's assets.
 > context`, neither naming a file; every other failure names the file, as its
 > error's file.
 
-> [spec:drt:req:bundle.assets.glob]
+> [spec:drt:req:bundle.assets.glob+1]
 > `Context::load_files_glob(pattern)` MUST give every asset whose path matches
-> `pattern`, each with its path, in no fixed order. In an archive, in a file or
-> in memory, `pattern` holds at most one `*`, which matches any run of
-> characters, `/` among them, and the paths given are the archive's. In an
-> unpacked bundle, `pattern` is a glob pattern under `assets`, and the paths
-> given are the files' paths on the host. `pattern` takes no `@`.
+> `pattern`, each with its asset path, sorted by path. `pattern` is a glob of
+> the components `/` separates, empty ones and `.` left out: in a component,
+> `*` matches any run of characters and `?` any one, a component that is `**`
+> matches any number of components, none among them, and everything else
+> matches itself. A pattern that starts with `@` matches, in the same way, the
+> files that `@` paths name, and gives each as an `@` path; it fails where an
+> `@` path does (`bundle.assets.dev-paths`). In a bundle's directory, links
+> are followed.
 
 > [spec:drt:sem:bundle.assets.identity]
 > Each asset has a process-wide identity, `Context::file_identity`, that the
@@ -127,12 +130,11 @@ commands read the bundle's assets.
 
 ## Defects to fix
 
-> [spec:drt:req:bundle.path-errors]
+> [spec:drt:req:bundle.path-errors+1]
 > A path that cannot name a bundle, or a member of one, MUST make loading fail
 > with an error, never panic: an empty path given to `Bundle::from_path` or
-> `Bundle::metadata_from_path`; a bundle directory whose path is not UTF-8,
-> when its assets are matched by a glob; and a `.drb` whose `pipeline.json`
-> or asset path names a directory where a file is expected.
+> `Bundle::metadata_from_path`, and a `.drb` whose `pipeline.json` or asset
+> path names a directory where a file is expected.
 
 ## More defects to fix
 

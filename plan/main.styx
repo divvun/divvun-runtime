@@ -960,6 +960,14 @@ children (
                             main ([spec:drt:req:bundle.assets.glob-uniform])
                         }
                         deps (bundle fixes.bundle-paths)
+                        log (
+                            {
+                                at 2026-11-21T19:26:25.301359Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }
