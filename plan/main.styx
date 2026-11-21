@@ -1162,6 +1162,14 @@ children (
                                     main ([spec:drt:req:divvun.suggest.relations-multi])
                                 }
                                 deps (hardening.modules.suggest.harness)
+                                log (
+                                    {
+                                        at 2026-11-21T20:17:33.405109Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
                             }
 
                             {

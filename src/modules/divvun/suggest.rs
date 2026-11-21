@@ -384,6 +384,7 @@ static LEFT_RIGHT_DELETE_REL: Lazy<Regex> =
 // $1 is always the error cohort's own form.
 static MSG_TEMPLATE_REL: Lazy<Regex> = Lazy::new(|| Regex::new(r#"^\$[0-9]+$"#).unwrap());
 
+// [spec:drt:req:divvun.suggest.relations-multi]
 #[derive(Debug, Default, Clone)]
 struct Reading {
     suggest: bool,
@@ -391,9 +392,10 @@ struct Reading {
     errtypes: HashSet<String>,   // the error tag(s) (without leading ampersand)
     coerrtypes: HashSet<String>, // the COERROR error tag(s) (without leading ampersand)
     sforms: Vec<String>,
-    rels: HashMap<String, u32>, // rels[relname] = target.id
-    id: u32,                    // id is 0 if unset, otherwise the relation id of this word
-    wf: String,                 // tag of type "wordform"S for use with &SUGGESTWF
+    // (relname, target.id), each pair once: a name can have several targets.
+    rels: Vec<(String, u32)>,
+    id: u32,    // id is 0 if unset, otherwise the relation id of this word
+    wf: String, // tag of type "wordform"S for use with &SUGGESTWF
     suggestwf: bool,
     coerror: bool, // cohorts that are not the "core" of the underline never become Err's; message template offsets refer to the cohort of the Err
     added: AddedStatus,
@@ -483,7 +485,7 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
             let parts: Vec<&str> = tag[2..].split(':').collect();
             if parts.len() >= 2 {
                 if let Ok(target) = parts[1].parse::<u32>() {
-                    r.rels.insert(parts[0].to_string(), target);
+                    r.rels.push((parts[0].to_string(), target));
                 } else {
                     tracing::warn!("Couldn't parse relation target integer: {}", tag);
                 }
@@ -558,7 +560,7 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
     }
 
     if delete_self {
-        r.rels.insert("DELETE".to_string(), r.id);
+        r.rels.push(("DELETE".to_string(), r.id));
     }
 
     let tagsplus = gentags.join("+");
@@ -574,6 +576,7 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
 // [spec:drt:def:divvun.suggest.error-tags+1]
 // [spec:drt:req:divvun.suggest.suggestions+1]
 // [spec:drt:req:divvun.suggest.per-reading]
+// [spec:drt:req:divvun.suggest.relations-multi]
 /// One analysis of a cohort, the readings `group` indexes (a depth-1 reading
 /// and its compound parts, `subs` holding what each says), as one `Reading`
 /// with the tags and forms of the parts that are kept, deepest first, and the
@@ -596,7 +599,11 @@ fn proc_reading(
         let sub = &subs[i];
         r.errtypes.extend(sub.errtypes.iter().cloned());
         r.coerrtypes.extend(sub.coerrtypes.iter().cloned());
-        r.rels.extend(sub.rels.clone());
+        for rel in &sub.rels {
+            if !r.rels.contains(rel) {
+                r.rels.push(rel.clone());
+            }
+        }
         if r.id == 0 {
             r.id = sub.id;
         }
@@ -729,7 +736,7 @@ fn default_delimiters() -> HashSet<String> {
     crate::modules::cg3_util::default_sentence_breakers()
 }
 
-fn rel_on_match<F>(rels: &HashMap<String, u32>, name: &Regex, sentence: &Sentence, mut fn_: F)
+fn rel_on_match<F>(rels: &[(String, u32)], name: &Regex, sentence: &Sentence, mut fn_: F)
 where
     F: FnMut(&str, usize, &Cohort),
 {
@@ -761,7 +768,7 @@ where
  * Calculate the left/right bounds of the error underline, as indices into sentence.
  */
 fn squiggle_bounds(
-    rels: &HashMap<String, u32>,
+    rels: &[(String, u32)],
     sentence: &Sentence,
     i_fallback: usize,
 ) -> (usize, usize) {
@@ -1517,9 +1524,9 @@ impl<'a> Suggester<'a> {
         let mut targets_to_demote = Vec::new();
         for i_c in 0..sentence.cohorts.len() {
             for reading in &sentence.cohorts[i_c].readings {
-                for (rel_name, &target_id) in &reading.rels {
+                for (rel_name, target_id) in &reading.rels {
                     if LEFT_RIGHT_DELETE_REL.is_match(rel_name) {
-                        if let Some(&i_t) = sentence.ids_cohorts.get(&target_id) {
+                        if let Some(&i_t) = sentence.ids_cohorts.get(target_id) {
                             if i_t < sentence.cohorts.len() && i_t != i_c {
                                 targets_to_demote.push((i_t, i_c));
                             }
@@ -1830,6 +1837,9 @@ mod fixture_tests;
 
 #[cfg(test)]
 mod ignore_tests;
+
+#[cfg(test)]
+mod relations_tests;
 
 #[cfg(test)]
 mod span_tests;

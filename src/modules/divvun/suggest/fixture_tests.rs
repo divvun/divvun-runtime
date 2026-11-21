@@ -44,6 +44,7 @@ const AGREEING: &[&str] = &[
     "multiple-alternatives-crossing",
     "multiple-errtags",
     "relations",
+    "relations-multi",
     "same-as-form",
     "semroles",
     "subreadings",
@@ -183,6 +184,7 @@ fn expected_errs(name: &str, errors: &serde_json::Map<String, Value>) -> Vec<Val
 }
 
 // [spec:drt:req:divvun.suggest.per-reading/test]
+// [spec:drt:req:divvun.suggest.relations-multi/test]
 // [spec:drt:def:divvun.suggest.error-tags+1/test]
 // [spec:drt:req:divvun.suggest.messages+1/test]
 // [spec:drt:req:divvun.suggest.span+1/test]
