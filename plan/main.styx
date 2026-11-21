@@ -346,6 +346,14 @@ children (
                     main ([spec:drt:req:cg3.parse-advances])
                 }
                 deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:29:11.273712Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

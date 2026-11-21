@@ -627,8 +627,10 @@ impl<'a> Output<'a> {
 
     // [spec:drt:req:cg3.stream.iter]
     // [spec:drt:syn:cg3.stream.reading]
+    // [spec:drt:req:cg3.parse-advances]
     /// Iterates the stream's blocks in order, skipping empty lines. A line
-    /// that does not parse gives an error.
+    /// that does not parse gives an error, once, and reading goes on with the
+    /// line after it.
     pub fn iter(&'a self) -> impl Iterator<Item = Result<Block<'a>, ParseError>> {
         let mut lines = self.lines().peekable();
         let mut cohort = None;
@@ -658,10 +660,11 @@ impl<'a> Output<'a> {
                             }
 
                             let (Some(start), Some(end)) = (x.find("\"<"), x.find(">\"")) else {
-                                return Some(Err(ParseError::InvalidLine(x.to_string())));
+                                break Some(Err(ParseError::InvalidLine(x.to_string())));
                             };
-
-                            let word_form = &x[start + 2..end];
+                            let Some(word_form) = x.get(start + 2..end) else {
+                                break Some(Err(ParseError::InvalidLine(x.to_string())));
+                            };
 
                             cohort = Some(Cohort {
                                 word_form,
@@ -692,7 +695,10 @@ impl<'a> Output<'a> {
                                 Err(e) => break Some(Err(e)),
                             };
 
-                            if !(base_form.starts_with('"') && base_form.ends_with('"')) {
+                            if !(base_form.len() >= 2
+                                && base_form.starts_with('"')
+                                && base_form.ends_with('"'))
+                            {
                                 break Some(Err(ParseError::InvalidReading(x.to_string())));
                             }
                             let base_form = &base_form[1..base_form.len() - 1];
@@ -757,6 +763,7 @@ enum TokenizeState {
 }
 
 // [spec:drt:syn:cg3.stream.reading]
+// [spec:drt:req:cg3.parse-advances]
 fn tokenize_tags(input: &str) -> Vec<&str> {
     let mut tokens = Vec::new();
     let mut state = TokenizeState::None;
@@ -773,20 +780,23 @@ fn tokenize_tags(input: &str) -> Vec<&str> {
             continue;
         }
 
+        // Whitespace such as U+00A0 is more than one byte long.
+        let next = i + c.len_utf8();
+
         if matches!(state, TokenizeState::EndOfString) && c.is_whitespace() {
             state = TokenizeState::None;
             tokens.push(&input[cur..i]);
-            cur = i + 1;
+            cur = next;
             continue;
         }
 
         if c.is_whitespace() {
             if matches!(state, TokenizeState::None) {
-                cur = i + 1;
+                cur = next;
             }
             if matches!(state, TokenizeState::Token) {
                 tokens.push(&input[cur..i]);
-                cur = i + 1;
+                cur = next;
                 state = TokenizeState::None;
             }
             continue;
