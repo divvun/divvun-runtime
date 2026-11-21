@@ -10,7 +10,7 @@ pub mod thread;
 pub mod time;
 pub mod worker;
 
-pub(crate) use thread::spawn_blocking;
+pub(crate) use thread::{spawn_blocking, spawn_blocking_for};
 
 /// The languages of an HTTP `Accept-Language` header, each with its quality
 /// (`q`, 1.0 when absent, clamped to 0.0 to 1.0), the highest first. Entries

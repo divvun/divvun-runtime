@@ -107,3 +107,99 @@ where
 {
     Ok(f())
 }
+
+// [spec:drt:req:module.blocking-errors]
+/// Run `f`, which blocks, for the command named `command`, as
+/// [`spawn_blocking`] does. If `f` panics or cannot be started, the error
+/// names the command, to fail the input it was working on: a panic in the
+/// command's `forward` would end its stage, and every input after.
+pub(crate) async fn spawn_blocking_for<F, R>(
+    command: &str,
+    f: F,
+) -> Result<R, crate::modules::Error>
+where
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
+{
+    spawn_blocking(f)
+        .await
+        .map_err(|e| crate::modules::Error::msg(format!("{command}: {e}")))
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use std::sync::Arc;
+
+    use crate::modules::{
+        CommandRunner, Envelope, Error, PipelineEvent, PipelineValue, PipelineValues,
+    };
+
+    /// Upper-cases its input on a blocking task, which panics on `panic`.
+    struct Fragile;
+
+    #[async_trait::async_trait]
+    impl CommandRunner for Fragile {
+        async fn forward(
+            self: Arc<Self>,
+            input: PipelineValue,
+            _config: Arc<serde_json::Value>,
+        ) -> Result<PipelineValues, Error> {
+            let input = input.try_into_string()?;
+            let output = super::spawn_blocking_for("test::fragile", move || {
+                assert_ne!(input, "panic", "the blocking work panics");
+                input.to_uppercase()
+            })
+            .await?;
+            Ok(output.into())
+        }
+
+        fn name(&self) -> &'static str {
+            "test::fragile"
+        }
+    }
+
+    fn value(input: u64, text: &str) -> Envelope {
+        Envelope {
+            input,
+            event: PipelineEvent::Value(PipelineValue::String(text.into())),
+        }
+    }
+
+    // [spec:drt:req:module.blocking-errors/test]
+    #[tokio::test]
+    async fn a_blocking_panic_fails_only_its_input() {
+        let (input_tx, input_rx) = tokio::sync::broadcast::channel(16);
+        let (output_tx, mut output_rx) = tokio::sync::broadcast::channel(16);
+        let stage = Arc::new(Fragile).forward_stream(
+            input_rx,
+            output_tx,
+            None,
+            Arc::new(serde_json::Value::Null),
+        );
+
+        input_tx.send(value(1, "panic")).unwrap();
+        let failed = output_rx.recv().await.unwrap();
+        assert_eq!(failed.input, 1);
+        match failed.event {
+            PipelineEvent::Error(e) => {
+                assert!(e.to_string().starts_with("test::fragile: "), "{e}")
+            }
+            other => panic!("the panicking input fails, not {other}"),
+        }
+
+        input_tx.send(value(2, "fine")).unwrap();
+        let fine = output_rx.recv().await.unwrap();
+        assert_eq!(fine.input, 2);
+        match fine.event {
+            PipelineEvent::Value(PipelineValue::String(s)) => assert_eq!(s, "FINE"),
+            other => panic!("the next input gets its value, not {other}"),
+        }
+
+        input_tx.send(Envelope::close()).unwrap();
+        assert!(matches!(
+            output_rx.recv().await.unwrap().event,
+            PipelineEvent::Close
+        ));
+        stage.await.unwrap().unwrap();
+    }
+}

@@ -305,6 +305,7 @@ impl Suggest {
 
 // [spec:drt:sem:divvun.suggest]
 // [spec:drt:def:divvun.suggest.config]
+// [spec:drt:req:module.blocking-errors]
 #[async_trait]
 impl CommandRunner for Suggest {
     async fn forward(
@@ -328,7 +329,7 @@ impl CommandRunner for Suggest {
         let ignore_tags = config.ignore.clone();
         let cg_output = config.format.as_deref() == Some("cg");
 
-        let output = crate::util::spawn_blocking(move || {
+        let output = crate::util::spawn_blocking_for("divvun::suggest", move || {
             let ignores = if let Some(ignore_list) = ignore_tags {
                 let ignore_tags = ignore_list
                     .iter()
@@ -356,8 +357,7 @@ impl CommandRunner for Suggest {
                 SuggestOutput::Json(suggester.run(&input, encoding.as_deref()))
             }
         })
-        .await
-        .unwrap();
+        .await?;
 
         match output {
             SuggestOutput::Cg(s) => Ok(s.into()),

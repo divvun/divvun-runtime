@@ -319,6 +319,7 @@ struct SsmlFrame {
 
 // [spec:drt:req:hfst.tokenize.ssml]
 // [spec:drt:req:hfst.tokenize.ssml.break]
+// [spec:drt:req:module.blocking-errors]
 #[cfg(feature = "mod-ssml")]
 impl Tokenize {
     async fn forward_ssml(
@@ -328,13 +329,13 @@ impl Tokenize {
         use ssml_parser::ParserEvent;
         use ssml_parser::elements::ParsedElement;
 
-        let events: Vec<ParserEvent> = crate::util::spawn_blocking(move || {
-            ssml_parser::parse_ssml(&input)
-                .map(|s| s.event_iter().collect::<Vec<_>>())
-                .map_err(|e| crate::modules::Error::msg(e.to_string()))
-        })
-        .await
-        .unwrap()?;
+        let events: Vec<ParserEvent> =
+            crate::util::spawn_blocking_for("hfst::tokenize", move || {
+                ssml_parser::parse_ssml(&input)
+                    .map(|s| s.event_iter().collect::<Vec<_>>())
+                    .map_err(|e| crate::modules::Error::msg(e.to_string()))
+            })
+            .await??;
 
         let mut fragments: Vec<String> = Vec::new();
         let mut pending_break_ms: u32 = 0;

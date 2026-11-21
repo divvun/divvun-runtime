@@ -562,6 +562,14 @@ children (
                     main ([spec:drt:req:module.blocking-errors])
                 }
                 deps (modules.registry)
+                log (
+                    {
+                        at 2026-11-21T11:13:29.087136Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
