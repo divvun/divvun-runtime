@@ -10,8 +10,8 @@
 //! which is valid only during the call. It then returns null, an empty
 //! slice with null data, or false.
 //!
-//! Each calling thread drives the runtime on a Tokio runtime of its own,
-//! which every call blocks on.
+//! Every call blocks on one Tokio runtime that all calling threads share, so
+//! a pipeline goes on running when the thread that created it exits.
 
 #![allow(non_snake_case)]
 // `#[marshal]` writes each function it wraps anew, without its attributes,
@@ -19,7 +19,7 @@
 #![allow(missing_docs)]
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use cffi::{FromForeign, ToForeign, marshal};
 use futures_util::StreamExt;
@@ -91,12 +91,16 @@ fn failure(error: impl miette::Diagnostic) -> Box<dyn std::error::Error> {
     Box::new(Failure(message))
 }
 
-thread_local! {
-    static RT: tokio::runtime::Runtime = tokio::runtime::Builder::new_multi_thread()
+// [spec:drt:req:ffi.threads]
+/// The Tokio runtime every C-ABI call blocks on, whichever thread makes it.
+/// A pipeline's stages are tasks on it, so they live on after the thread that
+/// created the pipeline exits.
+static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .expect("Failed building the Runtime");
-}
+        .expect("Failed building the Runtime")
+});
 
 // [spec:drt:def:ffi.abi]
 /// Force every C-ABI export into the final binary. Nothing in the CLI calls
@@ -128,13 +132,11 @@ pub fn DRT_Bundle_fromBundle(
     #[marshal(cffi::StrMarshaler)] bundle_path: &str,
 ) -> Result<Arc<Bundle>> {
     let bundle_path = bundle_path.to_string();
-    RT.with(|rt| {
-        rt.block_on(async move {
-            Bundle::from_bundle(&bundle_path)
-                .await
-                .map(Arc::new)
-                .map_err(failure)
-        })
+    RT.block_on(async move {
+        Bundle::from_bundle(&bundle_path)
+            .await
+            .map(Arc::new)
+            .map_err(failure)
     })
 }
 
@@ -146,13 +148,11 @@ pub fn DRT_Bundle_fromBundle(
 #[marshal(return_marshaler = BundleArcMarshaler)]
 pub fn DRT_Bundle_fromPath(#[marshal(cffi::StrMarshaler)] path: &str) -> Result<Arc<Bundle>> {
     let path = path.to_string();
-    RT.with(|rt| {
-        rt.block_on(async move {
-            Bundle::from_path(&path)
-                .await
-                .map(Arc::new)
-                .map_err(failure)
-        })
+    RT.block_on(async move {
+        Bundle::from_path(&path)
+            .await
+            .map(Arc::new)
+            .map_err(failure)
     })
 }
 
@@ -189,7 +189,7 @@ pub fn DRT_Bundle_create(
     let config = serde_json::from_str::<serde_json::Value>(config.unwrap_or("{}"))
         .map_err(|e| failure(Message::new(format!("the configuration is not JSON: {e}"))))?;
 
-    RT.with(|rt| rt.block_on(async move { bundle.create(config).await }))
+    RT.block_on(async move { bundle.create(config).await })
         .map(Box::new)
         .map_err(failure)
 }
@@ -223,7 +223,7 @@ pub unsafe extern "C" fn DRT_PipelineHandle_drop(handle: *mut PipelineHandle) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DRT_PipelineHandle_cancel(handle: *const PipelineHandle) {
     if let Some(pipe) = unsafe { handle.as_ref() } {
-        RT.with(|rt| rt.block_on(pipe.cancel()));
+        RT.block_on(pipe.cancel());
     }
 }
 
@@ -274,7 +274,7 @@ pub fn DRT_PipelineHandle_forward(
     #[marshal(cffi::StrMarshaler)] input: &str,
 ) -> Result<Vec<u8>> {
     let input = input.to_string();
-    RT.with(|rt| rt.block_on(first_output(pipe, input)))
+    RT.block_on(first_output(pipe, input))
 }
 
 // [spec:drt:sem:ffi.pipeline]
@@ -292,11 +292,9 @@ pub fn DRT_Bundle_runPipeline(
     let config = serde_json::from_str::<serde_json::Value>(config.unwrap_or("{}"))
         .map_err(|e| failure(Message::new(format!("the configuration is not JSON: {e}"))))?;
 
-    RT.with(|rt| {
-        rt.block_on(async move {
-            let pipe = bundle.create(config).await.map_err(failure)?;
-            first_output(&pipe, input).await
-        })
+    RT.block_on(async move {
+        let pipe = bundle.create(config).await.map_err(failure)?;
+        first_output(&pipe, input).await
     })
 }
 
@@ -312,17 +310,15 @@ pub fn DRT_Bundle_metadataAttr(
 ) -> Result<Vec<u8>> {
     let bundle_path = bundle_path.to_string();
     let key = key.to_string();
-    RT.with(|rt| {
-        rt.block_on(async move {
-            let box_file = box_format::BoxFileReader::open(&bundle_path)
-                .await
-                .map_err(|e| failure(Message::new(e.to_string())))?;
-            Ok(box_file
-                .metadata()
-                .file_attr(&key)
-                .map(<[u8]>::to_vec)
-                .unwrap_or_default())
-        })
+    RT.block_on(async move {
+        let box_file = box_format::BoxFileReader::open(&bundle_path)
+            .await
+            .map_err(|e| failure(Message::new(e.to_string())))?;
+        Ok(box_file
+            .metadata()
+            .file_attr(&key)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default())
     })
 }
 
@@ -334,14 +330,12 @@ pub fn DRT_Bundle_metadataKeys(
     #[marshal(cffi::StrMarshaler)] bundle_path: &str,
 ) -> Result<Vec<u8>> {
     let bundle_path = bundle_path.to_string();
-    RT.with(|rt| {
-        rt.block_on(async move {
-            let box_file = box_format::BoxFileReader::open(&bundle_path)
-                .await
-                .map_err(|e| failure(Message::new(e.to_string())))?;
-            serde_json::to_vec(&box_file.metadata().attr_keys())
-                .map_err(|e| failure(Message::new(e.to_string())))
-        })
+    RT.block_on(async move {
+        let box_file = box_format::BoxFileReader::open(&bundle_path)
+            .await
+            .map_err(|e| failure(Message::new(e.to_string())))?;
+        serde_json::to_vec(&box_file.metadata().attr_keys())
+            .map_err(|e| failure(Message::new(e.to_string())))
     })
 }
 
@@ -423,5 +417,68 @@ mod tests {
         assert_eq!(error.to_string(), "it broke (at pipeline.json)");
         let plain = failure(Message::new("it broke"));
         assert_eq!(format!("{plain:?}"), "it broke");
+    }
+
+    fn slice(s: &str) -> cffi::Slice<u8> {
+        cffi::Slice {
+            data: s.as_ptr().cast_mut(),
+            len: s.len(),
+        }
+    }
+
+    thread_local! {
+        static ERROR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// Keeps the message for [`take_error`] on the calling thread.
+    extern "C" fn keep_error(data: *const u8, len: usize) {
+        let message = unsafe { std::slice::from_raw_parts(data, len) };
+        ERROR.set(Some(String::from_utf8_lossy(message).into_owned()));
+    }
+
+    fn take_error() -> Option<String> {
+        ERROR.take()
+    }
+
+    // [spec:drt:req:ffi.threads/test]
+    #[test]
+    fn a_pipeline_outlives_the_thread_that_created_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let pipeline = serde_json::json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "rev" },
+            "commands": {
+                "rev": {
+                    "module": "example",
+                    "command": "reverse",
+                    "args": {},
+                    "input": { "ref": "#/entry" },
+                    "returns": "string"
+                }
+            }
+        });
+        std::fs::write(dir.path().join("pipeline.json"), pipeline.to_string()).unwrap();
+        let path = dir.path().to_str().unwrap().to_string();
+
+        let (bundle, pipe) = std::thread::spawn(move || {
+            let bundle = DRT_Bundle_fromPath(slice(&path), Some(keep_error));
+            assert!(!bundle.is_null(), "{:?}", take_error());
+            let pipe = DRT_Bundle_create(bundle, slice("{}"), Some(keep_error));
+            assert!(!pipe.is_null(), "{:?}", take_error());
+            (bundle as usize, pipe as usize)
+        })
+        .join()
+        .unwrap();
+
+        let output =
+            DRT_PipelineHandle_forward(pipe as *mut PipelineHandle, slice("abc"), Some(keep_error));
+        assert_eq!(take_error(), None);
+        let bytes = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
+        assert_eq!(bytes, b"cba");
+
+        unsafe {
+            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+            DRT_Bundle_drop(bundle as *const Bundle);
+        }
     }
 }

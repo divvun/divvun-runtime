@@ -501,6 +501,14 @@ children (
                     main ([spec:drt:req:ffi.threads])
                 }
                 deps (ffi)
+                log (
+                    {
+                        at 2026-11-21T12:28:39.542552Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
