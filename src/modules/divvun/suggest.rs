@@ -1012,6 +1012,7 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
 }
 
 // [spec:drt:req:divvun.suggest.span]
+// [spec:drt:req:divvun.suggest-span-cohorts]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1124,22 +1125,12 @@ fn build_squiggle_replacement(
                 clean_blank(&format!("{}{}", prev_added_before_blank, trg.raw_pre_blank))
             };
             if rep_this_trg.is_empty() {
-                // Check if the current rep already contains this form to avoid duplication
-                let would_append =
-                    format!("{}{}{}", rep, pre_blank, trg.form.trim_end_matches('"'));
-                tracing::debug!(
-                    "Trg form: '{}', Would append: '{}'",
-                    trg.form.trim_end_matches('"'),
-                    would_append
-                );
-
-                let already_contains = rep.contains(&trg.form.trim_end_matches('"'));
-
-                if !already_contains {
-                    reps_next.push(would_append);
-                } else {
-                    reps_next.push(rep.clone());
-                }
+                reps_next.push(format!(
+                    "{}{}{}",
+                    rep,
+                    pre_blank,
+                    trg.form.trim_end_matches('"')
+                ));
             } else {
                 for form in &rep_this_trg {
                     // Check if the suggestion already starts with the accumulated text
@@ -1868,3 +1859,6 @@ mod encoding_tests;
 
 #[cfg(test)]
 mod ignore_tests;
+
+#[cfg(test)]
+mod span_tests;

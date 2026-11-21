@@ -628,6 +628,14 @@ children (
                     main ([spec:drt:req:divvun.suggest-span-cohorts])
                 }
                 deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T13:02:26.138125Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {
