@@ -586,6 +586,14 @@ children (
                     java ([spec:drt:req:java.close-cancels])
                 }
                 deps (bindings.java)
+                log (
+                    {
+                        at 2026-11-21T12:39:38.739995Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

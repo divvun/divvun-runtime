@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -211,6 +212,48 @@ class BundleTest {
         assertTrue(pipeline.isClosed());
         assertThrows(IllegalStateException.class, () -> pipeline.forward(INPUT));
         assertThrows(IllegalStateException.class, pipeline::cancel);
+    }
+
+    // [spec:drt:req:java.close-cancels/test]
+    @Test
+    void closeCancelsTheForwardsInFlight() throws Exception {
+        ExecutorService thread = Executors.newSingleThreadExecutor();
+        try (Bundle bundle = Bundle.fromPath(fixture("trickle"))) {
+            PipelineHandle pipeline = bundle.create();
+            Future<PipelineResponse> waiting = thread.submit(() -> pipeline.forward("input"));
+            Thread.sleep(500);
+            assertTimeoutPreemptively(Duration.ofSeconds(5), pipeline::close);
+            assertTrue(pipeline.isClosed());
+            Exception thrown = assertThrows(Exception.class, () -> waiting.get(5, TimeUnit.SECONDS));
+            assertTrue(thrown.getCause() instanceof DivvunRuntimeException, thrown.toString());
+        } finally {
+            thread.shutdownNow();
+        }
+    }
+
+    // [spec:drt:req:java.close-cancels/test]
+    @Test
+    void aCloseBlocksNeitherCancelNorForward() throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try (Bundle bundle = Bundle.fromPath(fixture("trickle"))) {
+            PipelineHandle pipeline = bundle.create();
+            threads.submit(() -> pipeline.forward("input"));
+            Thread.sleep(500);
+            Future<?> closing = threads.submit(pipeline::close);
+            Thread.sleep(200);
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                try {
+                    pipeline.cancel();
+                } catch (IllegalStateException closed) {
+                    // The close finished first.
+                }
+            });
+            assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> assertThrows(IllegalStateException.class, () -> pipeline.forward("input")));
+            closing.get(5, TimeUnit.SECONDS);
+        } finally {
+            threads.shutdownNow();
+        }
     }
 
     // [spec:drt:def:java.pipeline/test]

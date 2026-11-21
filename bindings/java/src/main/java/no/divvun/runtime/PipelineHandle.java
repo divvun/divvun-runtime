@@ -13,8 +13,9 @@ import no.divvun.runtime.internal.RustSlice;
  * <p>Any number of threads may forward through one pipeline at once, and
  * {@link #cancel()} may be called while they do. The pipeline takes up to
  * 16 inputs at a time; a forward beyond that waits for one of them to
- * finish. {@link #close()} waits until no other thread is using the
- * pipeline.
+ * finish. {@link #close()} cancels the inputs in flight and waits until no
+ * other thread is using the pipeline; neither it nor {@link #cancel()}
+ * waits for the other.
  */
 public final class PipelineHandle implements AutoCloseable {
     private final Handle handle;
@@ -33,7 +34,7 @@ public final class PipelineHandle implements AutoCloseable {
      * @return the pipeline's output
      * @throws DivvunRuntimeException if the pipeline fails on the input, or
      *     the input is cancelled
-     * @throws IllegalStateException if the pipeline is closed
+     * @throws IllegalStateException if the pipeline is closed, or closing
      */
     public PipelineResponse forward(String input) {
         Objects.requireNonNull(input, "input");
@@ -42,28 +43,31 @@ public final class PipelineHandle implements AutoCloseable {
     }
 
     // [spec:drt:sem:java.concurrency]
+    // [spec:drt:req:java.close-cancels]
     /**
      * Cancels every input in flight, so that each {@link #forward(String)}
      * still waiting for one throws. The pipeline stays open for the next
-     * input.
+     * input. While the pipeline is closing, this cancels them too.
      *
      * @throws IllegalStateException if the pipeline is closed
      */
     public void cancel() {
-        handle.use(pointer -> {
-            Calls.LIB.DRT_PipelineHandle_cancel(pointer);
-            return null;
-        });
+        if (!handle.tryUse(Calls.LIB::DRT_PipelineHandle_cancel)) {
+            throw handle.closed();
+        }
     }
 
     // [spec:drt:req:java.close]
+    // [spec:drt:req:java.close-cancels]
     /**
-     * Stops the pipeline and frees it, once no other thread is using it.
-     * Closing it again does nothing.
+     * Cancels every input in flight, as {@link #cancel()} does, then stops
+     * the pipeline and frees it once their forwards have returned. A forward
+     * that begins once closing has begun throws
+     * {@link IllegalStateException}. Closing it again does nothing.
      */
     @Override
     public void close() {
-        handle.close();
+        handle.close(Calls.LIB::DRT_PipelineHandle_cancel);
     }
 
     /**
