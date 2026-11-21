@@ -28,7 +28,7 @@ pub use pool::start;
 #[cfg(web_threads)]
 pub(crate) use web::sleep as sleep_on_host;
 #[cfg(web_threads)]
-pub use web::start_host;
+pub use web::{start_host, thread_number};
 
 /// A blocking task that ended without an answer: it panicked, or no thread
 /// could be started to run it.

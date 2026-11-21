@@ -10,7 +10,7 @@
 //! runs on a thread of its own, where each call the host makes does its
 //! work, and every call that waits for that work returns a promise.
 
-// [spec:drt:def:wasm]
+// [spec:drt:def:wasm+1]
 #[cfg(all(target_family = "wasm", not(target_feature = "atomics")))]
 compile_error!(
     "divvun-runtime-wasm is the threaded module, and needs shared memory: build it with js/build.mjs"
@@ -18,10 +18,12 @@ compile_error!(
 
 use wasm_bindgen::prelude::wasm_bindgen;
 
-// Only the error's codes and conversions are tested natively; the rest of
-// the module needs a Web Worker.
+// Only the error's codes and conversions, and the panics the sink holds, are
+// tested natively; the rest of the module needs a Web Worker.
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 mod error;
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+mod panics;
 
 #[cfg(target_family = "wasm")]
 mod bundle;
@@ -34,7 +36,7 @@ mod sink;
 #[cfg(all(target_family = "wasm", feature = "test-hooks"))]
 mod test_hooks;
 
-// [spec:drt:def:wasm]
+// [spec:drt:def:wasm+1]
 /// The version of the npm package, which this crate carries as its own.
 #[wasm_bindgen]
 pub fn version() -> String {
@@ -43,7 +45,7 @@ pub fn version() -> String {
 
 #[cfg(test)]
 mod tests {
-    // [spec:drt:def:wasm/test]
+    // [spec:drt:def:wasm+1/test]
     #[test]
     fn the_package_is_at_the_crates_version() {
         assert_eq!(super::version(), env!("CARGO_PKG_VERSION"));

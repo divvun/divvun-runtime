@@ -1196,6 +1196,14 @@ children (
                             main ([spec:drt:req:wasm.sink.panics])
                         }
                         deps (wasm)
+                        log (
+                            {
+                                at 2026-11-21T18:18:15.979718Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }

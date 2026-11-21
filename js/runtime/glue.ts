@@ -69,7 +69,7 @@ export interface BundleGlue extends GlueObject {
 }
 
 // [spec:drt:def:wasm.package.glue]
-// [spec:drt:def:wasm]
+// [spec:drt:def:wasm+1]
 /** The generated module's exports, as the wrapper uses them. */
 export interface Glue {
   default(input: { module_or_path: GlueInitInput }): Promise<unknown>;

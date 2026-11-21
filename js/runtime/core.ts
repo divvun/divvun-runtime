@@ -15,8 +15,10 @@ import {
  */
 export type InitSource = string | URL | Response | BufferSource | WebAssembly.Module;
 
+const SINK_TARGET = "divvun_runtime_wasm::sink";
+
 // [spec:drt:def:wasm.package]
-// [spec:drt:req:wasm.package.poison]
+// [spec:drt:req:wasm.package.poison+1]
 /**
  * The WebAssembly module instance and the state the wrapper keeps about it.
  * The package makes exactly one, in binding.ts, and every call into the
@@ -40,7 +42,7 @@ export class Core<G extends Glue = Glue> {
   /** Rejects each call in flight, for a trap that happens while it waits. */
   readonly #pending = new Set<(error: DivvunRuntimeError) => void>();
   #logger: Logger = consoleLogger;
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   /**
    * Glue objects held for the life of the worker once the instance is
    * poisoned. Unreachable, wasm-bindgen's own registry would free them by
@@ -54,13 +56,13 @@ export class Core<G extends Glue = Glue> {
    * never frees it first.
    */
   readonly #registry = new FinalizationRegistry<GlueObject>((glue) => this.#free(glue, false));
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   readonly #sink: GlueSink = {
     log: (level, target, message) => this.#deliver(level, target, message),
     // Every panic aborts into a trap, which may surface far from any call: a
     // panic in a task the host runs traps in a microtask of its own.
-    panic: (message) => this.#poisonWith(`the module panicked: ${message}`),
-    trap: (message) => this.#poisonWith(message),
+    panic: (message) => this.#reported(`the module panicked on the host: ${message}`),
+    trap: (message) => this.#reported(message),
   };
 
   /**
@@ -117,7 +119,7 @@ export class Core<G extends Glue = Glue> {
   }
 
   // [spec:drt:req:wasm.package.init]
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   /**
    * Runs `f` against the glue once `init()` has resolved, and turns whatever
    * it throws into a `DivvunRuntimeError`. After a trap it throws `poisoned`
@@ -128,7 +130,7 @@ export class Core<G extends Glue = Glue> {
     return this.#enter(() => f(this.#glue));
   }
 
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   /**
    * `call` for glue that returns a promise: the result rejects with a
    * `DivvunRuntimeError`, and with `poisoned` when the module traps first,
@@ -143,7 +145,7 @@ export class Core<G extends Glue = Glue> {
     }
   }
 
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   #settle<T>(promise: Promise<T>): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const fail = (error: DivvunRuntimeError) => {
@@ -166,7 +168,7 @@ export class Core<G extends Glue = Glue> {
   }
 
   // [spec:drt:req:wasm.package.init]
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   #check(): void {
     if (this.#poison !== null) throw this.#poisoned();
     if (!this.#ready) {
@@ -177,7 +179,7 @@ export class Core<G extends Glue = Glue> {
     }
   }
 
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   #enter<T>(f: () => T): T {
     let result: T;
     try {
@@ -192,7 +194,7 @@ export class Core<G extends Glue = Glue> {
     return result;
   }
 
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   // [spec:drt:def:wasm.package.errors]
   #translate(error: unknown): unknown {
     if (error instanceof DivvunRuntimeError) return error;
@@ -203,7 +205,19 @@ export class Core<G extends Glue = Glue> {
     return fromGlue(error) ?? error;
   }
 
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
+  /**
+   * A panic or trap the sink reports. The first poisons the instance, and
+   * each after it goes to the logger as an error, so that none is lost. A
+   * trap out of a call does not come here: after a panic on the host it is
+   * the abort the sink has already reported.
+   */
+  #reported(message: string): void {
+    if (this.#poison === null) this.#poisonWith(message);
+    else this.#deliver(levelNumber("error"), SINK_TARGET, message);
+  }
+
+  // [spec:drt:req:wasm.package.poison+1]
   #poisonWith(message: string, cause?: unknown): void {
     if (this.#poison !== null) return;
     this.#poison = { message, cause };
@@ -212,7 +226,7 @@ export class Core<G extends Glue = Glue> {
     for (const fail of pending) fail(this.#poisoned());
   }
 
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   #poisoned(): DivvunRuntimeError {
     const message = this.#poison?.message ?? "the module trapped";
     return new DivvunRuntimeError("poisoned", `${message}. Start the worker again to recover.`, {
@@ -264,7 +278,7 @@ export class Core<G extends Glue = Glue> {
   }
 
   // [spec:drt:req:wasm.package.free+1]
-  // [spec:drt:req:wasm.package.poison]
+  // [spec:drt:req:wasm.package.poison+1]
   #free(glue: GlueObject, explicit: boolean): void {
     if (this.#poison !== null) {
       this.#kept.push(glue);

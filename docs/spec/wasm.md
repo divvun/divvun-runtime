@@ -7,7 +7,7 @@ wraps them.
 
 ## The module
 
-> [spec:drt:def:wasm]
+> [spec:drt:def:wasm+1]
 > `divvun-runtime-wasm` is the cdylib behind `@divvun/runtime`, and is never
 > published itself. It builds the runtime with `mod-hfst`, `mod-cg3`,
 > `mod-divvun`, `mod-ssml` and `mod-jq`, without speech and without a file
@@ -17,22 +17,25 @@ wraps them.
 > (`forwardString`, `forwardBytes`, `forwardJson`) and the class `Output`
 > (`next`). They are not a public API: only the wrapper in `js/runtime` calls
 > them. A build with the `test-hooks` feature, which only `js/build.mjs --test`
-> turns on, adds `testPanic`, `testThreadPanic`, `testLog` and `testThreadLog`
-> (`wasm.test-hooks`). The module has threads, so it needs shared memory: built for wasm without the
-> `atomics` target feature, the crate does not compile. `version()` gives the
+> turns on, adds `testPanic`, `testThreadPanics`, `testLog` and
+> `testThreadLog` (`wasm.test-hooks`). The module has threads, so it needs
+> shared memory: built for wasm without the `atomics` target feature, the crate
+> does not compile. `version()` gives the
 > crate's version, which is the npm package's: `js/runtime/package.json` has
 > the same.
 
-> [spec:drt:sem:wasm.test-hooks]
+> [spec:drt:sem:wasm.test-hooks+1]
 > The `test-hooks` exports let the package's tests make the module panic and
 > log, and the published package never carries them: `js/build.mjs --test`
 > writes its build to `target/js-test`, and the release build fails if its
 > glue has them. `testPanic(message)` panics with `message` on the thread that
-> calls it, the host. `testThreadPanic(message)` panics with it on a thread of
-> its own, whose trap the host learns of afterwards, and fails with
-> `thread-failed` when no thread can be started. `testLog(level, message)`
-> logs `message` on the host, and `testThreadLog(level, message)` on a thread
-> of its own (failing as `testThreadPanic` does), under the target
+> calls it, the host. `testThreadPanics(messages)` starts a thread of its own
+> for each of `messages`, and each, once every one of them is running, panics
+> with its message, so that they panic together; the host learns of their traps
+> afterwards. It fails with `thread-failed` when a thread cannot be started.
+> `testLog(level, message)` logs `message` on the host, and
+> `testThreadLog(level, message)` on a thread of its own (failing as
+> `testThreadPanics` does), under the target
 > `divvun_runtime_wasm::test_hooks`, at `level` in the wrapper's numbering:
 > 1 or less is error, 2 warn, 3 info, 4 debug, and 5 and up trace. The
 > testing entry module, `js/runtime/testing.ts`, gives them to the tests as
@@ -105,16 +108,19 @@ wraps them.
 > channel close and drops the input's stream, which cancels the input in every
 > stage.
 
-> [spec:drt:req:wasm.sink]
+> [spec:drt:req:wasm.sink+1]
 > Only the host may call into JavaScript unasked: each thread imports its own
 > copy of `sink.js`, and only the host's is given the wrapper's sink.
 > `install(sink, level)` MUST run on the host, once (a second call fails with
 > `internal`): it makes its thread the host, sets the log level, and installs a
 > panic hook and a global tracing subscriber. A panic on the host MUST reach
-> `sink.panic` before it aborts into a trap. A panic on another thread is held
-> until that thread traps, and the host then reports the two together through
-> `sink.trap` (`a thread panicked: …`); a trap with no panic behind it is
-> reported with the browser's message (`a thread trapped: …`). Tracing events
+> `sink.panic` before it aborts into a trap. Every other thread is a Web Worker
+> the host numbered as it created it, from 1 (`util::thread::thread_number`),
+> and `worker.js` hands the worker its number. A panic on another thread is
+> held under that thread's number until the thread traps, and the host then
+> reports the two together through `sink.trap` (`thread N panicked: …`); a trap
+> with no panic behind it is reported with the browser's message
+> (`thread N trapped: …`). Tracing events
 > at or above the level, in the wrapper's numbering (0 is off, then 1 error to 5
 > trace), MUST reach `sink.log(level, target, message)`: from the host at once,
 > and from other threads through a channel the host drains. The message is the
@@ -178,13 +184,16 @@ wraps them.
 > message, and one whose code the package does not know becomes `internal`, its
 > message naming the code.
 
-> [spec:drt:req:wasm.package.poison]
+> [spec:drt:req:wasm.package.poison+1]
 > The first trap on any thread MUST poison the instance for good: a
-> `WebAssembly.RuntimeError` out of a call, a panic the sink reports, or a trap
-> the sink reports from another thread. Every call in flight MUST then reject
-> with `poisoned`, and every later call MUST throw `poisoned` without entering
-> the module, its message naming the first trap and saying to start the worker
-> again. A call during which the instance was poisoned, as by a logger that
+> `WebAssembly.RuntimeError` out of a call, a panic the sink reports
+> (`the module panicked on the host: …`), or a trap the sink reports from
+> another thread. Every call in flight MUST then reject with `poisoned`, and
+> every later call MUST throw `poisoned` without entering the module, its
+> message naming the first trap and saying to start the worker again. Each
+> panic or trap the sink reports after the first MUST reach the logger as an
+> `error` event under the target `divvun_runtime_wasm::sink`, so that none is
+> lost. A call during which the instance was poisoned, as by a logger that
 > called back in, MUST NOT give its result. Once the instance is poisoned no
 > glue object is freed: each is kept for the life of the worker, so that
 > wasm-bindgen's finalizers never enter the module.

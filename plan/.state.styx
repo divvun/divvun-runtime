@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T18:13:14.747861Z
+last_sync_at 2026-11-21T18:27:06.167506Z
 
 rule_versions (
     {id bundle, version 0}
@@ -231,7 +231,7 @@ rule_versions (
     {id ts-api.generate.no-annotations, version 0}
     {id ts-api.jsdoc, version 0}
     {id ts-api.package, version 0}
-    {id wasm, version 0}
+    {id wasm, version 1}
     {id wasm.errors, version 0}
     {id wasm.host, version 0}
     {id wasm.output, version 0}
@@ -243,12 +243,12 @@ rule_versions (
     {id wasm.package.init, version 0}
     {id wasm.package.logging, version 0}
     {id wasm.package.outputs-done, version 0}
-    {id wasm.package.poison, version 0}
+    {id wasm.package.poison, version 1}
     {id wasm.runtime-thread, version 0}
-    {id wasm.sink, version 0}
+    {id wasm.sink, version 1}
     {id wasm.sink.panics, version 0}
     {id wasm.sleep, version 0}
-    {id wasm.test-hooks, version 0}
+    {id wasm.test-hooks, version 1}
 )
 
 derived_priorities (
@@ -678,6 +678,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id java.response-pure, version 0}
     )}
+    {id hardening.bindings.swift-names, covered_rules (
+        swift.names
+    ), covered_claims (
+        {impl_name swift, rule swift.names}
+    ), rule_versions_seen (
+        {id swift.names, version 0}
+    )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output
         runtime.forward.reuse
@@ -1011,10 +1018,10 @@ impl_evidence (
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
     )}
-    {id hardening.bindings.swift-names, covered_rules (
-        swift.names
+    {id hardening.bindings.wasm-panics, covered_rules (
+        wasm.sink.panics
     ), covered_claims (
-        {impl_name swift, rule swift.names}
+        {impl_name main, rule wasm.sink.panics}
     )}
 )
 

@@ -6,6 +6,7 @@
 //! host: the thread that called [`start_host`], which must never block. Any
 //! thread may ask for one; the request waits in a queue the host serves.
 
+use std::cell::Cell;
 use std::io;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -32,6 +33,18 @@ static TIMERS: OnceLock<UnboundedSender<(Duration, oneshot::Sender<()>)>> = Once
 
 const WORKER_JS: &str = include_str!("worker.js");
 
+thread_local! {
+    static NUMBER: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+// [spec:drt:req:wasm.sink.panics]
+/// The number the host gave this thread's Web Worker when it created it,
+/// counting from 1 in the order it created them, or None on a thread it did
+/// not create, the host itself.
+pub fn thread_number() -> Option<u32> {
+    NUMBER.get()
+}
+
 // [spec:drt:req:wasm.host]
 // [spec:drt:req:wasm.sleep]
 /// Make this thread the host, the one that creates every Web Worker, which
@@ -39,18 +52,20 @@ const WORKER_JS: &str = include_str!("worker.js");
 /// The host must never wait for another thread, and must be a Web Worker
 /// itself: it still takes locks other threads hold, and a page's main thread
 /// traps waiting even for one of those. `on_trap` runs on the host when
-/// another thread traps, with the browser's message: the module's memory
-/// cannot be trusted after that.
-pub fn start_host(glue_url: String, on_trap: impl Fn(String) + 'static) -> io::Result<()> {
+/// another thread traps, with that thread's [`thread_number`] and the
+/// browser's message: the module's memory cannot be trusted after that.
+pub fn start_host(glue_url: String, on_trap: impl Fn(u32, String) + 'static) -> io::Result<()> {
     let (tx, mut rx) = unbounded_channel::<Request>();
     QUEUE
         .set(tx)
         .map_err(|_| io::Error::new(io::ErrorKind::AlreadyExists, "the host is started"))?;
     let script = script_url().map_err(js_error)?;
-    let on_trap: Rc<dyn Fn(String)> = Rc::new(on_trap);
+    let on_trap: Rc<dyn Fn(u32, String)> = Rc::new(on_trap);
     wasm_bindgen_futures::spawn_local(async move {
+        let mut created: u32 = 0;
         while let Some(request) = rx.recv().await {
-            if let Err(e) = start_worker(&script, &glue_url, &request, &on_trap) {
+            created = created.wrapping_add(1);
+            if let Err(e) = start_worker(&script, &glue_url, &request, created, &on_trap) {
                 // SAFETY: the worker that would have taken `job` never started.
                 drop(unsafe { Box::from_raw(request.job as *mut Job) });
                 tracing::error!("thread {} failed to start: {e:?}", request.name);
@@ -85,10 +100,11 @@ pub(crate) async fn sleep(duration: Duration) {
 }
 
 // [spec:drt:req:wasm.host]
-/// Run the closure at `job` on this thread. Only `worker.js` calls this,
-/// once, with what [`spawn`] queued.
+/// Run the closure at `job` on this thread, the worker the host numbered
+/// `number`. Only `worker.js` calls this, once, with what [`spawn`] queued.
 #[wasm_bindgen(js_name = "__divvun_runtime_thread_start")]
-pub fn thread_start(job: usize) {
+pub fn thread_start(job: usize, number: u32) {
+    NUMBER.set(Some(number));
     // SAFETY: `job` is the `Box<Job>` that `spawn` leaked for this worker,
     // and the worker hands it here exactly once.
     let job = unsafe { Box::from_raw(job as *mut Job) };
@@ -122,12 +138,13 @@ where
 }
 
 // [spec:drt:req:wasm.host]
-// [spec:drt:req:wasm.sink]
+// [spec:drt:req:wasm.sink+1]
 fn start_worker(
     script: &str,
     glue_url: &str,
     request: &Request,
-    on_trap: &Rc<dyn Fn(String)>,
+    number: u32,
+    on_trap: &Rc<dyn Fn(u32, String)>,
 ) -> Result<(), JsValue> {
     let options = web_sys::WorkerOptions::new();
     options.set_type(web_sys::WorkerType::Module);
@@ -148,7 +165,7 @@ fn start_worker(
                 .and_then(|value| value.as_string())
         };
         if let Some(message) = field("trapped") {
-            trapped(message);
+            trapped(number, message);
         } else {
             // SAFETY: the worker never took `job`; nothing else holds it.
             drop(unsafe { Box::from_raw(job as *mut Job) });
@@ -165,16 +182,17 @@ fn start_worker(
     let on_error =
         Closure::<dyn FnMut(web_sys::ErrorEvent)>::new(move |event: web_sys::ErrorEvent| {
             event.prevent_default();
-            on_trap(event.message());
+            on_trap(number, event.message());
         })
         .into_js_value();
     worker.set_onerror(Some(on_error.unchecked_ref()));
 
-    let message = js_sys::Array::of4(
+    let message = js_sys::Array::of5(
         &JsValue::from_str(glue_url),
         &wasm_bindgen::module(),
         &wasm_bindgen::memory(),
         &JsValue::from(job),
+        &JsValue::from(number),
     );
     if let Err(e) = worker.post_message(&message) {
         worker.terminate();

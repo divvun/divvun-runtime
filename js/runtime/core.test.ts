@@ -76,7 +76,7 @@ Deno.test("a glue error object becomes a DivvunRuntimeError with its code", asyn
   assert(error.code === "invalid-bundle" && error.message === "not a box archive", `${error}`);
 });
 
-// [spec:drt:req:wasm.package.poison/test]
+// [spec:drt:req:wasm.package.poison+1/test]
 Deno.test("a trap on another thread rejects calls in flight and poisons every later call", async () => {
   const { core, glue } = await started();
   const pending = new Deferred<never>();
@@ -94,14 +94,35 @@ Deno.test("a trap on another thread rejects calls in flight and poisons every la
   assert(message.includes("out of luck"), `a later call says why: ${message}`);
 });
 
-// [spec:drt:req:wasm.package.poison/test]
+// [spec:drt:req:wasm.package.poison+1/test]
+Deno.test("each trap after the first reaches the logger as an error", async () => {
+  const { core, glue } = await started();
+  const events: LogEvent[] = [];
+  core.setLogger((event) => events.push(event));
+  glue.sink?.trap("thread 2 panicked: first");
+  glue.sink?.trap("thread 3 panicked: second");
+  glue.sink?.panic("third");
+  let message = "";
+  try {
+    core.call((g) => g.version());
+  } catch (error) {
+    message = error instanceof Error ? error.message : "";
+  }
+  assert(message.includes("thread 2 panicked: first"), `the first poisons: ${message}`);
+  assert(JSON.stringify(events) === JSON.stringify([
+    { level: "error", target: "divvun_runtime_wasm::sink", message: "thread 3 panicked: second" },
+    { level: "error", target: "divvun_runtime_wasm::sink", message: "the module panicked on the host: third" },
+  ]), JSON.stringify(events));
+});
+
+// [spec:drt:req:wasm.package.poison+1/test]
 Deno.test("a panic on the host poisons the instance", async () => {
   const { core, glue } = await started();
   glue.sink?.panic("index out of bounds");
   assert(thrownCode(() => core.call((g) => g.version())) === "poisoned", "the next call");
 });
 
-// [spec:drt:req:wasm.package.poison/test]
+// [spec:drt:req:wasm.package.poison+1/test]
 Deno.test("a trap the glue throws poisons the instance", async () => {
   const { core } = await started();
   const thrown = thrownCode(() =>
