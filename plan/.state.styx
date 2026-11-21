@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-11-21T10:54:15.710247Z
+last_sync_at 2026-11-21T10:59:53.309085Z
 
 rule_versions (
     {id bundle, version 0}
@@ -299,20 +299,6 @@ impl_evidence (
         {impl_name main, rule bundle.memory}
         {impl_name main, rule bundle.metadata}
         {impl_name main, rule bundle.pipelines}
-    ), rule_versions_seen (
-        {id bundle, version 0}
-        {id bundle.archive, version 0}
-        {id bundle.assets, version 0}
-        {id bundle.assets.dev-paths, version 0}
-        {id bundle.assets.glob, version 0}
-        {id bundle.assets.identity, version 0}
-        {id bundle.assets.read, version 0}
-        {id bundle.context, version 0}
-        {id bundle.directory, version 0}
-        {id bundle.load, version 0}
-        {id bundle.memory, version 0}
-        {id bundle.metadata, version 0}
-        {id bundle.pipelines, version 0}
     )}
     {id cli, covered_rules (
         cli
@@ -352,25 +338,6 @@ impl_evidence (
         {impl_name main, rule cli.run.break-after}
         {impl_name main, rule cli.run.config}
         {impl_name main, rule cli.sync}
-    ), rule_versions_seen (
-        {id cli, version 0}
-        {id cli.ast, version 0}
-        {id cli.bundle, version 0}
-        {id cli.external, version 0}
-        {id cli.highlight, version 0}
-        {id cli.list, version 0}
-        {id cli.no-command, version 0}
-        {id cli.repl, version 0}
-        {id cli.repl.breakpoint, version 0}
-        {id cli.repl.commands, version 0}
-        {id cli.repl.output, version 0}
-        {id cli.repl.save, version 0}
-        {id cli.repl.set, version 0}
-        {id cli.repl.step, version 0}
-        {id cli.run, version 0}
-        {id cli.run.break-after, version 0}
-        {id cli.run.config, version 0}
-        {id cli.sync, version 0}
     )}
     {id modules.cg3, covered_rules (
         cg3.mwesplit
@@ -404,22 +371,6 @@ impl_evidence (
         {impl_name main, rule cg3.vislcg3}
         {impl_name main, rule cg3.vislcg3.model}
         {impl_name main, rule cg3.vislcg3.trace}
-    ), rule_versions_seen (
-        {id cg3.mwesplit, version 0}
-        {id cg3.sentences, version 0}
-        {id cg3.sentences.drt, version 0}
-        {id cg3.sentences.mode, version 0}
-        {id cg3.stream, version 0}
-        {id cg3.stream.blocks, version 0}
-        {id cg3.stream.display, version 0}
-        {id cg3.stream.iter, version 0}
-        {id cg3.stream.reading, version 0}
-        {id cg3.stream.text, version 0}
-        {id cg3.streamcmd, version 0}
-        {id cg3.streamcmd.vars, version 0}
-        {id cg3.vislcg3, version 0}
-        {id cg3.vislcg3.model, version 0}
-        {id cg3.vislcg3.trace, version 0}
     )}
     {id modules.divvun, covered_rules (
         divvun.blanktag
@@ -473,32 +424,6 @@ impl_evidence (
         {impl_name main, rule divvun.suggest.report}
         {impl_name main, rule divvun.suggest.span}
         {impl_name main, rule divvun.suggest.suggestions}
-    ), rule_versions_seen (
-        {id divvun.blanktag, version 0}
-        {id divvun.blanktag.model, version 0}
-        {id divvun.blanktag.model-errors, version 0}
-        {id divvun.blanktag.stream, version 0}
-        {id divvun.cgspell, version 0}
-        {id divvun.cgspell.config, version 0}
-        {id divvun.cgspell.config-errors, version 0}
-        {id divvun.cgspell.is-correct, version 0}
-        {id divvun.cgspell.models, version 0}
-        {id divvun.cgspell.models-errors, version 0}
-        {id divvun.cgspell.readings, version 0}
-        {id divvun.suggest, version 0}
-        {id divvun.suggest.cg-format, version 0}
-        {id divvun.suggest.config, version 0}
-        {id divvun.suggest.error-tags, version 0}
-        {id divvun.suggest.errors-json, version 0}
-        {id divvun.suggest.locale-fallback, version 0}
-        {id divvun.suggest.message-files, version 0}
-        {id divvun.suggest.message-files-errors, version 0}
-        {id divvun.suggest.messages, version 0}
-        {id divvun.suggest.overlap, version 0}
-        {id divvun.suggest.preferences, version 0}
-        {id divvun.suggest.report, version 0}
-        {id divvun.suggest.span, version 0}
-        {id divvun.suggest.suggestions, version 0}
     )}
     {id modules.hfst, covered_rules (
         hfst.tokenize
@@ -510,11 +435,6 @@ impl_evidence (
         {impl_name main, rule hfst.tokenize.model}
         {impl_name main, rule hfst.tokenize.ssml}
         {impl_name main, rule hfst.tokenize.ssml.break}
-    ), rule_versions_seen (
-        {id hfst.tokenize, version 0}
-        {id hfst.tokenize.model, version 0}
-        {id hfst.tokenize.ssml, version 0}
-        {id hfst.tokenize.ssml.break, version 0}
     )}
     {id modules.registry, covered_rules (
         module
@@ -560,28 +480,6 @@ impl_evidence (
         {impl_name main, rule module.worker.in-place}
         {impl_name main, rule module.worker.reply}
         {impl_name main, rule module.worker.serial}
-    ), rule_versions_seen (
-        {id module, version 0}
-        {id module.arg, version 0}
-        {id module.asset-cache, version 0}
-        {id module.asset-cache.retry, version 0}
-        {id module.asset-cache.single-flight, version 0}
-        {id module.asset-cache.weak, version 0}
-        {id module.command, version 0}
-        {id module.error, version 0}
-        {id module.error.location, version 0}
-        {id module.features, version 0}
-        {id module.forward, version 0}
-        {id module.init, version 0}
-        {id module.register, version 0}
-        {id module.struct, version 0}
-        {id module.ty, version 0}
-        {id module.ty.tag, version 0}
-        {id module.worker, version 0}
-        {id module.worker.gone, version 0}
-        {id module.worker.in-place, version 0}
-        {id module.worker.reply, version 0}
-        {id module.worker.serial, version 0}
     )}
     {id modules.speech, covered_rules (
         speech.normalize
@@ -603,16 +501,6 @@ impl_evidence (
         {impl_name main, rule speech.tts.args}
         {impl_name main, rule speech.tts.args-errors}
         {impl_name main, rule speech.tts.ssml}
-    ), rule_versions_seen (
-        {id speech.normalize, version 0}
-        {id speech.normalize.expansion, version 0}
-        {id speech.phon, version 0}
-        {id speech.phon.models, version 0}
-        {id speech.phon.models-errors, version 0}
-        {id speech.tts, version 0}
-        {id speech.tts.args, version 0}
-        {id speech.tts.args-errors, version 0}
-        {id speech.tts.ssml, version 0}
     )}
     {id modules.spell, covered_rules (
         spell.suggest
@@ -620,9 +508,6 @@ impl_evidence (
     ), covered_claims (
         {impl_name main, rule spell.suggest}
         {impl_name main, rule spell.suggest.models}
-    ), rule_versions_seen (
-        {id spell.suggest, version 0}
-        {id spell.suggest.models, version 0}
     )}
     {id modules.utility, covered_rules (
         debug.trickle
@@ -638,13 +523,6 @@ impl_evidence (
         {impl_name main, rule jq.filter}
         {impl_name main, rule jq.filter.results}
         {impl_name main, rule ssml.strip}
-    ), rule_versions_seen (
-        {id debug.trickle, version 0}
-        {id debug.trickle.cancel, version 0}
-        {id example.text, version 0}
-        {id jq.filter, version 0}
-        {id jq.filter.results, version 0}
-        {id ssml.strip, version 0}
     )}
     {id pipeline.definition, covered_rules (
         pipeline.definition
@@ -664,15 +542,6 @@ impl_evidence (
         {impl_name main, rule pipeline.definition.dev}
         {impl_name main, rule pipeline.definition.legacy}
         {impl_name main, rule pipeline.definition.lookup}
-    ), rule_versions_seen (
-        {id pipeline.definition, version 0}
-        {id pipeline.definition.arg, version 0}
-        {id pipeline.definition.assets, version 0}
-        {id pipeline.definition.bundle, version 0}
-        {id pipeline.definition.command, version 0}
-        {id pipeline.definition.dev, version 0}
-        {id pipeline.definition.legacy, version 0}
-        {id pipeline.definition.lookup, version 0}
     )}
     {id wasm, covered_rules (
         wasm
@@ -708,23 +577,121 @@ impl_evidence (
         {impl_name ts, rule wasm.package.init}
         {impl_name ts, rule wasm.package.logging}
         {impl_name ts, rule wasm.package.poison}
-    ), rule_versions_seen (
-        {id wasm, version 0}
-        {id wasm.errors, version 0}
-        {id wasm.host, version 0}
-        {id wasm.output, version 0}
-        {id wasm.package, version 0}
-        {id wasm.package.errors, version 0}
-        {id wasm.package.forward, version 0}
-        {id wasm.package.free, version 0}
-        {id wasm.package.glue, version 0}
-        {id wasm.package.init, version 0}
-        {id wasm.package.logging, version 0}
-        {id wasm.package.poison, version 0}
-        {id wasm.runtime-thread, version 0}
-        {id wasm.sink, version 0}
-        {id wasm.sleep, version 0}
-        {id wasm.test-hooks, version 0}
+    )}
+    {id pipeline.run, covered_rules (
+        pipeline.config
+        pipeline.config.tap
+        pipeline.handle
+        pipeline.handle.cancel
+        pipeline.handle.drop
+        pipeline.handle.drop-stream
+        pipeline.handle.envelope
+        pipeline.handle.failure
+        pipeline.handle.forward
+        pipeline.handle.in-flight
+        pipeline.handle.stage
+        pipeline.handle.wiring
+    ), covered_claims (
+        {impl_name main, rule pipeline.config}
+        {impl_name main, rule pipeline.config.tap}
+        {impl_name main, rule pipeline.handle}
+        {impl_name main, rule pipeline.handle.cancel}
+        {impl_name main, rule pipeline.handle.drop}
+        {impl_name main, rule pipeline.handle.drop-stream}
+        {impl_name main, rule pipeline.handle.envelope}
+        {impl_name main, rule pipeline.handle.failure}
+        {impl_name main, rule pipeline.handle.forward}
+        {impl_name main, rule pipeline.handle.in-flight}
+        {impl_name main, rule pipeline.handle.stage}
+        {impl_name main, rule pipeline.handle.wiring}
+    )}
+    {id ffi, covered_rules (
+        ffi.abi
+        ffi.abi.handles
+        ffi.abi.strings
+        ffi.bundle
+        ffi.bundle.commands
+        ffi.bundle.metadata
+        ffi.errors
+        ffi.memory
+        ffi.memory.drop
+        ffi.pipeline
+        ffi.pipeline.cancel
+        ffi.pipeline.first-value
+    ), covered_claims (
+        {impl_name main, rule ffi.abi}
+        {impl_name main, rule ffi.abi.handles}
+        {impl_name main, rule ffi.abi.strings}
+        {impl_name main, rule ffi.bundle}
+        {impl_name main, rule ffi.bundle.commands}
+        {impl_name main, rule ffi.bundle.metadata}
+        {impl_name main, rule ffi.errors}
+        {impl_name main, rule ffi.memory}
+        {impl_name main, rule ffi.memory.drop}
+        {impl_name main, rule ffi.pipeline}
+        {impl_name main, rule ffi.pipeline.cancel}
+        {impl_name main, rule ffi.pipeline.first-value}
+    )}
+    {id bindings.java, covered_rules (
+        java
+        java.bundle
+        java.bundle.null-arguments
+        java.close
+        java.concurrency
+        java.errors
+        java.library
+        java.memory
+        java.pipeline
+    ), covered_claims (
+        {impl_name java, rule java}
+        {impl_name java, rule java.bundle}
+        {impl_name java, rule java.bundle.null-arguments}
+        {impl_name java, rule java.close}
+        {impl_name java, rule java.concurrency}
+        {impl_name java, rule java.errors}
+        {impl_name java, rule java.library}
+        {impl_name java, rule java.memory}
+        {impl_name java, rule java.pipeline}
+    )}
+    {id bindings.swift, covered_rules (
+        swift
+        swift.bundle
+        swift.c-module
+        swift.concurrency
+        swift.errors
+        swift.lifetime
+        swift.memory
+        swift.pipeline
+    ), covered_claims (
+        {impl_name swift, rule swift}
+        {impl_name swift, rule swift.bundle}
+        {impl_name swift, rule swift.c-module}
+        {impl_name swift, rule swift.concurrency}
+        {impl_name swift, rule swift.errors}
+        {impl_name swift, rule swift.lifetime}
+        {impl_name swift, rule swift.memory}
+        {impl_name swift, rule swift.pipeline}
+    )}
+    {id ts-api, covered_rules (
+        ts-api
+        ts-api.command-fn
+        ts-api.core
+        ts-api.core.ref
+        ts-api.core.registry
+        ts-api.core.to-json
+        ts-api.generate
+        ts-api.jsdoc
+        ts-api.package
+    ), covered_claims (
+        {impl_name main, rule ts-api}
+        {impl_name main, rule ts-api.command-fn}
+        {impl_name main, rule ts-api.generate}
+        {impl_name main, rule ts-api.jsdoc}
+        {impl_name main, rule ts-api.package}
+        {impl_name ts, rule ts-api.core}
+        {impl_name ts, rule ts-api.core.ref}
+        {impl_name ts, rule ts-api.core.registry}
+        {impl_name ts, rule ts-api.core.to-json}
     )}
 )
 
