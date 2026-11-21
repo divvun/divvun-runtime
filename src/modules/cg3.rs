@@ -628,6 +628,7 @@ impl<'a> Output<'a> {
     // [spec:drt:req:cg3.stream.iter]
     // [spec:drt:syn:cg3.stream.reading]
     // [spec:drt:req:cg3.parse-advances]
+    // [spec:drt:req:cg3.reading-depth]
     /// Iterates the stream's blocks in order, skipping empty lines. A line
     /// that does not parse gives an error, once, and reading goes on with the
     /// line after it.
@@ -680,11 +681,12 @@ impl<'a> Output<'a> {
                                 break Some(Err(ParseError::InvalidReading(x.to_string())));
                             };
 
-                            let Some(depth) = x.rfind('\t') else {
+                            let depth = x.len() - x.trim_start_matches('\t').len();
+                            if depth == 0 {
                                 break Some(Err(ParseError::InvalidReading(x.to_string())));
-                            };
+                            }
 
-                            let x = &x[depth + 1..];
+                            let x = &x[depth..];
                             let mut chunks = tokenize_tags(x).into_iter();
 
                             let base_form = match chunks
@@ -707,7 +709,7 @@ impl<'a> Output<'a> {
                                 raw_line: x,
                                 base_form,
                                 tags: chunks.collect(),
-                                depth: depth + 1,
+                                depth,
                                 removed,
                             });
 

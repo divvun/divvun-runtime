@@ -559,6 +559,14 @@ children (
                     main ([spec:drt:req:cg3.reading-depth])
                 }
                 deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:32:44.189045Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

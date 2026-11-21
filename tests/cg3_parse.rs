@@ -58,3 +58,26 @@ fn sentences_reach_the_end_past_bad_lines() {
         [Err(()), Ok("dat.".to_string()), Ok("ja".to_string())]
     );
 }
+
+// [spec:drt:req:cg3.reading-depth/test]
+#[test]
+fn a_later_tab_leaves_depth_and_base_form() {
+    let stream = "\"<viessu>\"\n\t\"viessu\" N\tSg\n\t\t\"sub\"\tV\n";
+    let output = Output::new(stream);
+    let blocks: Vec<_> = output.iter().take(4).collect();
+    let [Ok(Block::Cohort(cohort))] = blocks.as_slice() else {
+        panic!("one cohort, not {blocks:?}");
+    };
+    let readings: Vec<_> = cohort
+        .readings
+        .iter()
+        .map(|r| (r.depth, r.base_form, r.tags.clone(), r.raw_line))
+        .collect();
+    assert_eq!(
+        readings,
+        [
+            (1, "viessu", vec!["N", "Sg"], "\"viessu\" N\tSg"),
+            (2, "sub", vec!["V"], "\"sub\"\tV"),
+        ]
+    );
+}
