@@ -561,6 +561,14 @@ children (
                     main ([spec:drt:req:cli.run-errors])
                 }
                 deps (cli)
+                log (
+                    {
+                        at 2026-11-21T12:25:59.345778Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
 
             {

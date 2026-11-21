@@ -718,10 +718,79 @@ fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> 
     Ok(())
 }
 
+// [spec:drt:req:cli.run.break-after]
+// [spec:drt:req:cli.run-errors]
+/// Runs `input` once through the pipeline of `bundle`, started with `config`,
+/// and prints each value it gives, or with `break_after`, only the first value
+/// that step gives. Fails with the pipeline's error if the input fails.
+async fn run_once(
+    shell: &mut Shell,
+    bundle: &Bundle,
+    config: serde_json::Value,
+    input: String,
+    break_after: Option<&str>,
+) -> miette::Result<()> {
+    let captured: Arc<Mutex<Option<(PipelineValue, Command)>>> = Arc::new(Mutex::new(None));
+
+    let pipe = if let Some(step) = break_after {
+        let step = step.to_string();
+        let captured = captured.clone();
+        let tap = Arc::new(move |key: &str, cmd: &Command, event: &PipelineEvent| {
+            let stop = key == step.as_str();
+            if stop {
+                if let PipelineEvent::Value(v) = event {
+                    *captured.lock().unwrap() = Some((v.clone(), cmd.clone()));
+                }
+            }
+            async move {
+                if stop {
+                    TapOutput::Stop
+                } else {
+                    TapOutput::Continue
+                }
+            }
+            .boxed()
+        });
+        bundle
+            .create_with_tap(config, tap)
+            .await
+            .into_diagnostic()?
+    } else {
+        bundle.create(config).await.into_diagnostic()?
+    };
+
+    let mut stream = pipe.forward(PipelineValue::String(input)).await;
+
+    if let Some(step) = break_after {
+        // Drain so the pipeline runs up to the breakpoint; the tap captured
+        // the step's output and stopped the run there.
+        while let Some(value) = stream.next().await {
+            value?;
+        }
+        match captured.lock().unwrap().take() {
+            Some((value, cmd)) => print_input_highlighted(shell, &value, Some(&cmd))?,
+            None => {
+                return Err(miette::miette!(
+                    "pipeline produced no output at step '{step}'"
+                ));
+            }
+        }
+    } else {
+        let output_cmd = bundle.definition().output.resolve(bundle.definition());
+
+        while let Some(value) = stream.next().await {
+            print_input_highlighted(shell, &value?, output_cmd)?;
+        }
+    }
+
+    Ok(())
+}
+
 // [spec:drt:req:cli.run]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]
 // [spec:drt:req:cli.pipeline-json]
+// [spec:drt:req:cli.run-errors]
 pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     let path = args
         .path
@@ -773,56 +842,8 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
         }
     }
 
-    let captured: Arc<Mutex<Option<(PipelineValue, Command)>>> = Arc::new(Mutex::new(None));
-
-    let pipe = if let Some(step) = args.break_after.clone() {
-        let captured = captured.clone();
-        let tap = Arc::new(move |key: &str, cmd: &Command, event: &PipelineEvent| {
-            let stop = key == step.as_str();
-            if stop {
-                if let PipelineEvent::Value(v) = event {
-                    *captured.lock().unwrap() = Some((v.clone(), cmd.clone()));
-                }
-            }
-            async move {
-                if stop {
-                    TapOutput::Stop
-                } else {
-                    TapOutput::Continue
-                }
-            }
-            .boxed()
-        });
-        bundle
-            .create_with_tap(config, tap)
-            .await
-            .into_diagnostic()?
-    } else {
-        bundle.create(config).await.into_diagnostic()?
-    };
-
-    if let Some(input) = args.input {
-        let mut stream = pipe.forward(PipelineValue::String(input)).await;
-
-        if let Some(step) = args.break_after.as_deref() {
-            // Drain so the pipeline runs up to the breakpoint; the tap captured
-            // the step's output and stopped the run there.
-            while stream.next().await.is_some() {}
-            match captured.lock().unwrap().take() {
-                Some((value, cmd)) => print_input_highlighted(shell, &value, Some(&cmd))?,
-                None => {
-                    return Err(miette::miette!(
-                        "pipeline produced no output at step '{step}'"
-                    ));
-                }
-            }
-        } else {
-            let output_cmd = bundle.definition().output.resolve(bundle.definition());
-
-            while let Some(Ok(input)) = stream.next().await {
-                print_input_highlighted(shell, &input, output_cmd)?;
-            }
-        }
+    if let Some(input) = args.input.take() {
+        run_once(shell, &bundle, config, input, args.break_after.as_deref()).await?;
 
         // if let Some(path) = args.output_path.as_deref() {
         //     match result {
@@ -863,4 +884,76 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An unpacked bundle whose `rev` step fails every input, as
+    /// `example.reverse` takes a string and `cg3.to_json` gives it JSON.
+    async fn failing_bundle(dir: &std::path::Path) -> Bundle {
+        let pipeline = serde_json::json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "rev" },
+            "commands": {
+                "json": {
+                    "module": "cg3",
+                    "command": "to_json",
+                    "args": {},
+                    "input": { "ref": "#/entry" },
+                    "returns": "json"
+                },
+                "rev": {
+                    "module": "example",
+                    "command": "reverse",
+                    "args": {},
+                    "input": { "ref": "json" },
+                    "returns": "string"
+                }
+            }
+        });
+        std::fs::write(dir.join("pipeline.json"), pipeline.to_string()).unwrap();
+        Bundle::from_path(dir).await.unwrap()
+    }
+
+    // [spec:drt:req:cli.run-errors/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_failing_input_fails_with_its_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = failing_bundle(dir.path()).await;
+        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+
+        let error = run_once(
+            &mut shell,
+            &bundle,
+            serde_json::json!({}),
+            "viessu".into(),
+            None,
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(error.to_string(), "Could not convert input to string");
+    }
+
+    // [spec:drt:req:cli.run-errors/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn breaking_after_a_failing_step_gives_its_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = failing_bundle(dir.path()).await;
+        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+
+        let error = run_once(
+            &mut shell,
+            &bundle,
+            serde_json::json!({}),
+            "viessu".into(),
+            Some("rev"),
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(error.to_string(), "Could not convert input to string");
+    }
 }
