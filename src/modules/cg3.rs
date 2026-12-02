@@ -1712,6 +1712,7 @@ mod worker_attribution_tests {
     fn test_context() -> Arc<Context> {
         Arc::new(Context {
             data: DataRef::Path(std::path::PathBuf::from(".")),
+            pipeline_bundle: None,
             dev: false,
             base_path: None,
         })

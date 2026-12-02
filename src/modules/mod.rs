@@ -585,12 +585,16 @@ impl<T> FstLoader for T where
 
 pub struct Context {
     pub(crate) data: DataRef,
+    pub(crate) pipeline_bundle: Option<PipelineBundle>,
     pub dev: bool,
     pub base_path: Option<PathBuf>,
 }
 
 impl Context {
     pub async fn load_pipeline_bundle(&self) -> Result<PipelineBundle, Error> {
+        if let Some(bundle) = &self.pipeline_bundle {
+            return Ok(bundle.clone());
+        }
         let bundle: PipelineBundle = match &self.data {
             DataRef::Memory(bundle) => {
                 let bytes = bundle.read(Path::new("pipeline.json"))?;
@@ -1339,6 +1343,7 @@ mod context_tests {
 
         let context = Context {
             data: DataRef::Path(temp.path().to_path_buf()),
+            pipeline_bundle: None,
             dev: true,
             base_path: Some(temp.path().to_path_buf()),
         };
