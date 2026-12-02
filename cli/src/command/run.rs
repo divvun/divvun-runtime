@@ -727,12 +727,12 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
         };
 
         if pipeline_path.exists() {
-            let pipeline_path = std::fs::canonicalize(pipeline_path).into_diagnostic()?;
-            let ast = {
-                let _lock = utils::lock_pipeline_dir(utils::pipeline_dir(&pipeline_path))?;
-                utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
-                crate::deno_rt::dump_ast_prepared(&pipeline_path)?
-            };
+            let ast = utils::with_prepared_pipeline(
+                shell,
+                &pipeline_path,
+                args.skip_check,
+                |pipeline_path| crate::deno_rt::dump_ast_prepared(pipeline_path).into_diagnostic(),
+            )?;
             let pipeline = PipelineBundle::from_json(ast).into_diagnostic()?;
             Bundle::from_path_with_pipeline(&path, pipeline, args.pipeline.as_deref()).await?
         } else if let Some(ref pipeline_name) = args.pipeline {

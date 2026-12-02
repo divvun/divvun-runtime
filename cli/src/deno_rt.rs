@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use miette::IntoDiagnostic;
 use tempfile::tempdir;
 
 use crate::command::utils;
@@ -100,16 +101,10 @@ fn file_url(path: &Path) -> String {
 }
 
 pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> miette::Result<serde_json::Value> {
-    let path = pipeline_path.as_ref();
-    let path = if path.is_dir() {
-        path.join("pipeline.ts")
-    } else {
-        path.to_path_buf()
-    };
-    let path = std::fs::canonicalize(path).map_err(Error::Io)?;
-    let _lock = utils::lock_pipeline_dir(utils::pipeline_dir(&path))?;
-    utils::generate_bindings(utils::pipeline_dir(&path))?;
-    Ok(dump_ast_prepared(&path)?)
+    utils::with_pipeline_lock(pipeline_path.as_ref(), |path| {
+        utils::generate_bindings(utils::pipeline_dir(path))?;
+        dump_ast_prepared(path).into_diagnostic()
+    })
 }
 
 pub fn dump_ast_prepared(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Error> {

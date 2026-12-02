@@ -19,6 +19,32 @@ pub fn lock_pipeline_dir(dir: &Path) -> miette::Result<File> {
     Ok(file)
 }
 
+pub fn with_pipeline_lock<T>(
+    path: &Path,
+    operation: impl FnOnce(&Path) -> miette::Result<T>,
+) -> miette::Result<T> {
+    let path = if path.is_dir() {
+        path.join("pipeline.ts")
+    } else {
+        path.to_path_buf()
+    };
+    let path = std::fs::canonicalize(path).into_diagnostic()?;
+    let _lock = lock_pipeline_dir(pipeline_dir(&path))?;
+    operation(&path)
+}
+
+pub fn with_prepared_pipeline<T>(
+    shell: &mut Shell,
+    pipeline_path: &Path,
+    skip_check: bool,
+    operation: impl FnOnce(&Path) -> miette::Result<T>,
+) -> miette::Result<T> {
+    with_pipeline_lock(pipeline_path, |pipeline_path| {
+        prepare_typescript_pipeline(shell, pipeline_path, skip_check)?;
+        operation(pipeline_path)
+    })
+}
+
 pub fn pipeline_dir(path: &Path) -> &Path {
     if path.is_dir() {
         path

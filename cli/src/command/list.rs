@@ -51,20 +51,21 @@ pub async fn list(shell: &mut Shell, args: ListArgs) -> miette::Result<()> {
         };
 
         if pipeline_path.exists() && !pipeline_json_path.exists() {
-            let pipeline_path = std::fs::canonicalize(pipeline_path).into_diagnostic()?;
-            let _lock = utils::lock_pipeline_dir(utils::pipeline_dir(&pipeline_path))?;
-            if !pipeline_json_path.exists() {
-                shell
-                    .status("Generating", "pipeline.json from TypeScript")
-                    .into_diagnostic()?;
-                utils::prepare_typescript_pipeline(shell, &pipeline_path, false)?;
-                let ast = crate::deno_rt::dump_ast_prepared(&pipeline_path)?;
-                let mut temp =
-                    tempfile::NamedTempFile::new_in(utils::pipeline_dir(&pipeline_json_path))
+            utils::with_pipeline_lock(&pipeline_path, |pipeline_path| {
+                if !pipeline_json_path.exists() {
+                    shell
+                        .status("Generating", "pipeline.json from TypeScript")
                         .into_diagnostic()?;
-                serde_json::to_writer(&mut temp, &ast).into_diagnostic()?;
-                temp.persist(&pipeline_json_path).into_diagnostic()?;
-            }
+                    utils::prepare_typescript_pipeline(shell, pipeline_path, false)?;
+                    let ast = crate::deno_rt::dump_ast_prepared(pipeline_path)?;
+                    let mut temp =
+                        tempfile::NamedTempFile::new_in(utils::pipeline_dir(&pipeline_json_path))
+                            .into_diagnostic()?;
+                    serde_json::to_writer(&mut temp, &ast).into_diagnostic()?;
+                    temp.persist(&pipeline_json_path).into_diagnostic()?;
+                }
+                Ok(())
+            })?;
         }
 
         Bundle::metadata_from_path(&path).await.into_diagnostic()?

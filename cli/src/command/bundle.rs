@@ -74,12 +74,11 @@ pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
     shell
         .status("Processing", &pipeline_path.display())
         .into_diagnostic()?;
-    let value = {
-        let _lock = utils::lock_pipeline_dir(utils::pipeline_dir(&pipeline_path))?;
-        utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
-        crate::deno_rt::dump_ast_prepared(&pipeline_path)
-            .map_err(|e| miette::miette!("Error while processing pipeline file: {}", e))?
-    };
+    let value =
+        utils::with_prepared_pipeline(shell, &pipeline_path, args.skip_check, |pipeline_path| {
+            crate::deno_rt::dump_ast_prepared(pipeline_path)
+                .map_err(|e| miette::miette!("Error while processing pipeline file: {}", e))
+        })?;
 
     let mut bundle: PipelineBundle = PipelineBundle::from_json(value).into_diagnostic()?;
 
