@@ -45,6 +45,7 @@ impl Bundle {
     pub async fn metadata_from_bytes(bytes: Vec<u8>) -> Result<Arc<PipelineBundle>, Error> {
         let context = Context {
             data: modules::DataRef::Memory(MemoryBundle::new(bytes)?),
+            pipeline_bundle: None,
             dev: false,
             base_path: None,
         };
@@ -67,6 +68,7 @@ impl Bundle {
     ) -> Result<Bundle, Error> {
         let context = Context {
             data: modules::DataRef::Memory(MemoryBundle::new(bytes)?),
+            pipeline_bundle: None,
             dev: false,
             base_path: None,
         };
@@ -104,6 +106,7 @@ impl Bundle {
         let box_file = box_format::BoxFileReader::open(bundle_path).await?;
         let context = Context {
             data: modules::DataRef::BoxFile(Box::new(box_file)),
+            pipeline_bundle: None,
             dev: false,
             base_path: None,
         };
@@ -122,6 +125,7 @@ impl Bundle {
 
         let context = Context {
             data: modules::DataRef::Path(base.to_path_buf()),
+            pipeline_bundle: None,
             dev: false,
             base_path: None,
         };
@@ -142,6 +146,7 @@ impl Bundle {
         let box_file = box_format::BoxFileReader::open(bundle_path).await?;
         let context = Context {
             data: modules::DataRef::BoxFile(Box::new(box_file)),
+            pipeline_bundle: None,
             dev: false,
             base_path: None,
         };
@@ -179,6 +184,7 @@ impl Bundle {
 
         let context = Context {
             data: modules::DataRef::Path(base.to_path_buf()),
+            pipeline_bundle: None,
             dev: false,
             base_path: Some(base.to_path_buf()),
         };
@@ -191,6 +197,27 @@ impl Bundle {
         pipeline_name: &str,
     ) -> Result<Bundle, Error> {
         Self::_from_path_named(contents_path, Some(pipeline_name)).await
+    }
+
+    #[cfg(feature = "fs")]
+    pub async fn from_path_with_pipeline<P: AsRef<Path>>(
+        contents_path: P,
+        pipeline: PipelineBundle,
+        pipeline_name: Option<&str>,
+    ) -> Result<Bundle, Error> {
+        let path = contents_path.as_ref();
+        let base = if path.is_dir() {
+            path
+        } else {
+            path.parent().unwrap_or_else(|| Path::new("."))
+        };
+        let context = Context {
+            data: modules::DataRef::Path(base.to_path_buf()),
+            pipeline_bundle: Some(pipeline),
+            dev: false,
+            base_path: Some(base.to_path_buf()),
+        };
+        Self::from_context(context, pipeline_name).await
     }
 
     pub async fn create(&self, config: serde_json::Value) -> Result<PipelineHandle, Error> {

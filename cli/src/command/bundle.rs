@@ -57,8 +57,6 @@ pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
         .pipeline_path
         .unwrap_or_else(|| PathBuf::from("./pipeline.ts"));
 
-    // Prepare TypeScript environment (sync + type check)
-    utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
     let assets_path = args
         .assets_path
         .as_ref()
@@ -72,11 +70,15 @@ pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
         ));
     }
 
+    let pipeline_path = std::fs::canonicalize(pipeline_path).into_diagnostic()?;
     shell
         .status("Processing", &pipeline_path.display())
         .into_diagnostic()?;
-    let value = crate::deno_rt::dump_ast(&pipeline_path)
-        .map_err(|e| miette::miette!("Error while processing pipeline file: {}", e))?;
+    let value =
+        utils::with_prepared_pipeline(shell, &pipeline_path, args.skip_check, |pipeline_path| {
+            crate::deno_rt::dump_ast_prepared(pipeline_path)
+                .map_err(|e| miette::miette!("Error while processing pipeline file: {}", e))
+        })?;
 
     let mut bundle: PipelineBundle = PipelineBundle::from_json(value).into_diagnostic()?;
 

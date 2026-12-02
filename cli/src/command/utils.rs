@@ -1,8 +1,74 @@
+use std::fs::{File, OpenOptions};
 use std::path::Path;
 
 use miette::IntoDiagnostic;
 
 use crate::shell::Shell;
+
+pub fn lock_pipeline_dir(dir: &Path) -> miette::Result<File> {
+    let dir = dir.canonicalize().into_diagnostic()?;
+    let path = dir.join(".divvun-rt.lock");
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .into_diagnostic()?;
+    file.lock().into_diagnostic()?;
+    Ok(file)
+}
+
+pub fn with_pipeline_lock<T>(
+    path: &Path,
+    operation: impl FnOnce(&Path) -> miette::Result<T>,
+) -> miette::Result<T> {
+    let path = if path.is_dir() {
+        path.join("pipeline.ts")
+    } else {
+        path.to_path_buf()
+    };
+    let path = std::fs::canonicalize(path).into_diagnostic()?;
+    let _lock = lock_pipeline_dir(pipeline_dir(&path))?;
+    operation(&path)
+}
+
+pub fn with_prepared_pipeline<T>(
+    shell: &mut Shell,
+    pipeline_path: &Path,
+    skip_check: bool,
+    operation: impl FnOnce(&Path) -> miette::Result<T>,
+) -> miette::Result<T> {
+    with_pipeline_lock(pipeline_path, |pipeline_path| {
+        prepare_typescript_pipeline(shell, pipeline_path, skip_check)?;
+        operation(pipeline_path)
+    })
+}
+
+pub fn pipeline_dir(path: &Path) -> &Path {
+    if path.is_dir() {
+        path
+    } else {
+        path.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+    }
+}
+
+pub fn generate_bindings(dir: &Path) -> miette::Result<()> {
+    let path = dir.join(".divvun-rt");
+    match std::fs::remove_dir_all(&path) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(miette::miette!(
+                "Failed to remove .divvun-rt directory: {}",
+                e
+            ));
+        }
+    }
+    divvun_runtime::ts::generate(&path).into_diagnostic()
+}
 
 /// Prepares a TypeScript pipeline for execution by:
 /// 1. Generating/updating .divvun-rt directory with TypeScript bindings
@@ -13,27 +79,10 @@ pub fn prepare_typescript_pipeline(
     skip_check: bool,
 ) -> miette::Result<()> {
     // Generate/update .divvun-rt directory with TypeScript bindings
-    let divvun_rt_path = pipeline_path
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("./"))
-        .join(".divvun-rt");
-
-    // Remove existing .divvun-rt directory
-    match std::fs::remove_dir_all(&divvun_rt_path) {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            return Err(miette::miette!(
-                "Failed to remove .divvun-rt directory: {}",
-                e
-            ));
-        }
-    }
-
     shell
         .status("Generating", "Divvun Runtime TypeScript bindings")
         .into_diagnostic()?;
-    divvun_runtime::ts::generate(&divvun_rt_path).into_diagnostic()?;
+    generate_bindings(pipeline_dir(pipeline_path))?;
 
     // Type check pipeline file unless skipped
     if !skip_check {

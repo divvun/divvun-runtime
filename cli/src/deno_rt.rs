@@ -1,7 +1,10 @@
 use std::path::Path;
 use std::process::Command;
 
+use miette::IntoDiagnostic;
 use tempfile::tempdir;
+
+use crate::command::utils;
 
 #[derive(Debug, thiserror::Error, miette::Diagnostic)]
 pub enum Error {
@@ -97,7 +100,14 @@ fn file_url(path: &Path) -> String {
     }
 }
 
-pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Error> {
+pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> miette::Result<serde_json::Value> {
+    utils::with_pipeline_lock(pipeline_path.as_ref(), |path| {
+        utils::generate_bindings(utils::pipeline_dir(path))?;
+        dump_ast_prepared(path).into_diagnostic()
+    })
+}
+
+pub fn dump_ast_prepared(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Error> {
     // The pipeline runs IN PLACE, not from a tempdir copy, so its own
     // relative imports resolve - a JSON config beside it, a sibling helper
     // module. Copying the source text into a tempdir made every such import
@@ -116,23 +126,8 @@ pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Er
         })?
         .to_path_buf();
 
-    // Regenerate the runtime bindings beside the pipeline, where its own
-    // `./.divvun-rt/` imports resolve. The wrapper below must import the SAME
-    // mod.ts module instance the pipeline imports - a second copy would have
-    // its own empty `_current` registry - so both import from here.
+    // Both imports must use the same mod.ts instance to share its registry.
     let rt_dir = pipeline_dir.join(".divvun-rt");
-    match std::fs::remove_dir_all(&rt_dir) {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(Error::Io(e)),
-    }
-    match divvun_runtime::ts::generate(&rt_dir) {
-        Ok(_) => {}
-        Err(e) => {
-            eprintln!("Failed to generate TypeScript modules: {:?}", e);
-            return Err(Error::Io(e));
-        }
-    }
 
     // The wrapper still lives in a tempdir so nothing is written next to the
     // user's pipeline beyond the bindings; it reaches both real files by URL.
@@ -164,14 +159,4 @@ pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Er
     let json_value: serde_json::Value = serde_json::from_str(&stdout)?;
 
     Ok(json_value)
-}
-
-pub fn save_ast(path: impl AsRef<Path>, output: impl AsRef<Path>) -> Result<(), Error> {
-    let mut path = path.as_ref().to_path_buf();
-    if path.is_dir() {
-        path = path.join("pipeline.ts");
-    }
-    let res = dump_ast(&path)?;
-    std::fs::write(output, serde_json::to_string(&res)?)?;
-    Ok(())
 }
