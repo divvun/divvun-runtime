@@ -55,15 +55,17 @@ every generated module file imports as `mod.ts`.
 > the JSDoc of its interface and of their properties. Nothing without a doc
 > comment gets JSDoc.
 
-> [spec:drt:req:ts-api.package]
+> [spec:drt:req:ts-api.package+1]
 > `generate_package(dir, version)` MUST write the API as a package that
-> documentation tools can read: `mod.ts`; a file per module, in the order of
-> the modules' names, that declares `export namespace <module>` around what
-> `generate` writes for the module, indented four spaces, because two modules
-> export the same names (`divvun` and `spell` both have `suggest`); an
-> `index.ts` with a module JSDoc that exports `mod.ts` and every module file; a
-> `tsconfig.json` (ES2022, strict, `noEmit`, over `index.ts`); and a private
-> `package.json` named `@divvun/runtime-pipeline` at `version`.
+> documentation tools can read: `mod.ts` and the module files, each as
+> `generate` writes it; an `index.ts` with a module JSDoc that exports what
+> `mod.ts` exports, `export * from "./mod.ts"`, and then, in the order of the
+> modules' names, each module file as a namespace of the module's name, with a
+> JSDoc of its own, `export * as <module> from "./<module>.ts"`, as a pipeline
+> imports it; a `tsconfig.json` (ES2022, strict, `noEmit`, over `index.ts`);
+> and a private `package.json` named `@divvun/runtime-pipeline` at `version`.
+> `index.ts` MUST NOT also `export *` a module file, because two modules export
+> the same names (`divvun` and `spell` both have `suggest`).
 
 ## The core
 

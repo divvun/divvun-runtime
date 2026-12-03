@@ -139,42 +139,23 @@ fn pending_path(dir: &Path, name: &str) -> std::path::PathBuf {
     ))
 }
 
-// [spec:drt:req:ts-api.package]
+// [spec:drt:req:ts-api.package+1]
 /// Writes the pipeline-authoring API as a TypeScript package that
-/// documentation tools read: `mod.ts`, a file per module that exports one
-/// namespace of the module's name holding what [`generate`] writes for it,
-/// an `index.ts` that exports all of them, a `tsconfig.json`, and a
+/// documentation tools read: the files [`generate`] writes, an `index.ts`
+/// that exports what `mod.ts` exports and each module file as a namespace of
+/// the module's name, as a pipeline imports it, a `tsconfig.json`, and a
 /// `package.json` at `version`.
 ///
-/// A pipeline imports each module file as a namespace of its own. One
-/// entry cannot re-export the files [`generate`] writes that way for every
-/// documentation tool, and two modules export the same names (`divvun` and
-/// `spell` both have `suggest`), so here each file declares its namespace
-/// itself.
+/// Two modules export the same names (`divvun` and `spell` both have
+/// `suggest`), so `index.ts` exports a module file's names only within its
+/// namespace.
 pub fn generate_package<P: AsRef<Path>>(output_path: P, version: &str) -> std::io::Result<()> {
     let output_path = output_path.as_ref();
     std::fs::create_dir_all(output_path)?;
-    std::fs::write(output_path.join("mod.ts"), &*MOD_TS)?;
-
-    let mut modules: Vec<&Module> = crate::modules::get_modules().iter().collect();
-    modules.sort_unstable_by_key(|module| module.name);
-    let mut index = String::from(PACKAGE_INDEX_HEADER);
-    index.push_str("export * from \"./mod.ts\";\n");
-    for module in modules {
-        let body = generate_body(module).map_err(|_| std::io::Error::other("format failed"))?;
-        let mut file = format!("{TS_HEADER}export namespace {} {{\n", module.name);
-        for line in body.trim_end().lines() {
-            if !line.is_empty() {
-                file.push_str("    ");
-            }
-            file.push_str(line);
-            file.push('\n');
-        }
-        file.push_str("}\n");
-        std::fs::write(output_path.join(module.name).with_extension("ts"), file)?;
-        index.push_str(&format!("export * from \"./{}.ts\";\n", module.name));
+    for (name, content) in generated_files()? {
+        std::fs::write(output_path.join(name), content)?;
     }
-    std::fs::write(output_path.join("index.ts"), index)?;
+    std::fs::write(output_path.join("index.ts"), package_index())?;
     std::fs::write(output_path.join("tsconfig.json"), PACKAGE_TSCONFIG)?;
     std::fs::write(
         output_path.join("package.json"),
@@ -204,6 +185,22 @@ const PACKAGE_INDEX_HEADER: &str = r#"/**
  * @module
  */
 "#;
+
+// [spec:drt:req:ts-api.package+1]
+/// The package's `index.ts`, whose namespaces come in the order of the
+/// modules' names because [`get_modules`](crate::modules::get_modules) gives
+/// the modules in that order.
+fn package_index() -> String {
+    let mut index = String::from(PACKAGE_INDEX_HEADER);
+    index.push_str("export * from \"./mod.ts\";\n");
+    for module in crate::modules::get_modules() {
+        let name = module.name;
+        index.push_str(&format!(
+            "\n/**\n * The `{name}` module's commands and types, which a pipeline imports with\n * `import * as {name} from \"./.divvun-rt/{name}.ts\"`.\n */\nexport * as {name} from \"./{name}.ts\";\n"
+        ));
+    }
+    index
+}
 
 const PACKAGE_TSCONFIG: &str = r#"{
   "compilerOptions": {
@@ -588,28 +585,34 @@ fn header_imports_are_exported_by_mod_ts() {
     }
 }
 
-// [spec:drt:req:ts-api.package/test]
+// [spec:drt:req:ts-api.package+1/test]
 #[test]
 fn a_package_exports_every_module_as_a_namespace() {
     let dir = tempfile::tempdir().unwrap();
     generate_package(dir.path(), "1.2.3").unwrap();
     let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
 
-    let index = read("index.ts");
-    assert!(index.contains("export * from \"./mod.ts\";"), "{index}");
-    for module in crate::modules::get_modules().iter() {
-        let file = format!("{}.ts", module.name);
-        assert!(
-            index.contains(&format!("export * from \"./{file}\";")),
-            "{index}"
-        );
-        let namespace = format!("export namespace {} {{", module.name);
-        assert!(
-            read(&file).contains(&namespace),
-            "{file} declares no namespace"
-        );
+    for (name, content) in generated_files().unwrap() {
+        assert_eq!(read(&name), content, "{name} is not as generate writes it");
     }
-    assert_eq!(read("mod.ts"), *MOD_TS);
+    let index = read("index.ts");
+    assert!(index.starts_with(PACKAGE_INDEX_HEADER), "{index}");
+    let star_exports: Vec<&str> = index
+        .lines()
+        .filter(|line| line.starts_with("export * from"))
+        .collect();
+    assert_eq!(star_exports, ["export * from \"./mod.ts\";"], "{index}");
+    let mut last = 0;
+    for module in crate::modules::get_modules() {
+        let name = module.name;
+        assert!(!read(&format!("{name}.ts")).contains("export namespace"));
+        let export = format!(" */\nexport * as {name} from \"./{name}.ts\";\n");
+        let at = index
+            .find(&export)
+            .unwrap_or_else(|| panic!("{name} is not exported as a documented namespace: {index}"));
+        assert!(at > last, "{name} is out of order: {index}");
+        last = at;
+    }
     assert!(read("package.json").contains("\"version\": \"1.2.3\""));
 }
 

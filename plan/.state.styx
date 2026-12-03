@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T12:04:43.151191Z
+last_sync_at 2026-12-03T12:08:20.180799Z
 
 rule_versions (
     {id bundle, version 0}
@@ -237,7 +237,7 @@ rule_versions (
     {id ts-api.generate, version 1}
     {id ts-api.generate.no-annotations, version 0}
     {id ts-api.jsdoc, version 0}
-    {id ts-api.package, version 0}
+    {id ts-api.package, version 1}
     {id wasm, version 1}
     {id wasm.errors, version 0}
     {id wasm.host, version 0}
@@ -383,6 +383,7 @@ assertions (
     {id docs.mkdocs, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:02:21.025474Z}
     {id hardening.cleanup.untracked, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:09:37.105542Z}
     {id docs.fieldbook-gaps.swift-modulemaps, kind @complete, author "brendan@necessary.nu", at 2026-12-03T12:04:43.050934Z}
+    {id docs.fieldbook-gaps.ts-namespaces, kind @complete, author "brendan@necessary.nu", at 2026-12-03T12:08:19.947979Z}
 )
 
 impl_evidence (

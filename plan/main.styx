@@ -441,6 +441,22 @@ children (
                     {
                         id docs.fieldbook-gaps.ts-namespaces
                         title "The generated TypeScript package wraps each module in a namespace because Fieldbook can't lower export * as ns"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T12:04:55.978176Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T12:08:19.947979Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {
