@@ -56,6 +56,7 @@ pub(crate) fn cache_peek<T>(map: &AssetCache<T>, key: &str) -> Option<Arc<T>> {
 /// the key, so the next caller retries. The wait blocks the thread, so call
 /// this where the load itself would be acceptable — a `spawn_blocking`
 /// closure, or a constructor already loading synchronously.
+#[cfg(feature = "mod-hfst")]
 pub(crate) fn cache_get_or_load<T, E>(
     map: &AssetCache<T>,
     key: String,
@@ -88,7 +89,7 @@ pub(crate) fn cache_get_current_or_load<T, E>(
     Ok(fresh)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "mod-hfst"))]
 mod tests {
     use super::{AssetCache, cache_get_current_or_load, cache_get_or_load};
     use std::convert::Infallible;

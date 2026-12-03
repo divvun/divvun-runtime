@@ -2,6 +2,7 @@
 //! work on every target, timers, and workers that keep a model on a thread
 //! of its own.
 
+#[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
 pub(crate) mod asset_cache;
 pub(crate) mod asset_glob;
 pub(crate) mod asset_path;
@@ -12,7 +13,10 @@ pub mod thread;
 pub mod time;
 pub mod worker;
 
-pub(crate) use thread::{spawn_blocking, spawn_blocking_for};
+#[cfg(any(feature = "fs", feature = "mod-hfst", feature = "mod-cg3"))]
+pub(crate) use thread::spawn_blocking;
+#[cfg(any(feature = "mod-ssml", feature = "mod-divvun", feature = "mod-speech"))]
+pub(crate) use thread::spawn_blocking_for;
 
 /// The languages of an HTTP `Accept-Language` header, each with its quality
 /// (`q`, 1.0 when absent, clamped to 0.0 to 1.0), the highest first. Entries

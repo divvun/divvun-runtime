@@ -2372,12 +2372,27 @@ children (
                 title "The library warns about dead code when built with no modules or with one, and no check builds those feature sets"
                 kind @chore
                 deps (hardening.warnings)
+                sealed true
                 log (
                     {
                         at 2026-12-03T17:10:46.677501Z
                         author "brendan@necessary.nu"
                         kind @note
                         text "Found in batch 6: `cargo clippy -p divvun-runtime --no-default-features` and single-module builds such as `--features fs` warn about dead code: src/util/asset_cache.rs, src/util/thread spawn_blocking*, Context::file_identity, MemoryBundle.id. Gate each on the features that use it, then decide whether the lint should cover these feature sets (budget permitting) or whether they should be documented as unsupported. Also: unused dependencies come from cargo, not rustc, so `-D warnings` misses them; consider cargo-machete or cargo-udeps in CI (docs.fieldbook-ci's workflow, not the commit check)."
+                    }
+
+                    {
+                        at 2026-12-03T23:40:23.972824Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T23:47:09.445328Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }

@@ -17,10 +17,7 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     pin::Pin,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
 };
 
 use once_cell::sync::Lazy;
@@ -686,6 +683,7 @@ pub enum DataRef {
 pub struct MemoryBundle {
     /// Tells the bundle's assets apart from another's in the process-wide
     /// asset caches, which key them by [`Context::file_identity`].
+    #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
     id: u64,
     files: divvun_fst::vfs::bytes::Filesystem,
 }
@@ -695,11 +693,13 @@ impl MemoryBundle {
     /// Opens the box archive `bytes`. Fails if they are not one; a member
     /// stored compressed fails only when it is read.
     pub fn new(bytes: Vec<u8>) -> Result<MemoryBundle, Error> {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
+        static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let files = divvun_fst::vfs::bytes::Filesystem::from_box(bytes)
             .map_err(|e| Error::wrap(e).at_file("bundle"))?;
         Ok(MemoryBundle {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
+            id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             files,
         })
     }
@@ -947,6 +947,7 @@ impl Context {
     /// host, and an archive file for its members, is known by its length and
     /// mtime as well as its path, so that an edited model, or an archive
     /// rebuilt at the same path, reads as a different file.
+    #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
     pub(crate) fn file_identity(&self, path: &str) -> Result<String, Error> {
         let resolved = self.resolve_path(path)?;
         #[cfg(feature = "fs")]
