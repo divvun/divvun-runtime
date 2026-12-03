@@ -1851,6 +1851,17 @@ children (
                         id hardening.cli.entry-types
                         title "run forwards every input as a string, whatever type the pipeline's entry takes"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:cli.run.entry-type])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T15:18:31.298943Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }

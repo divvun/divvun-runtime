@@ -11,7 +11,7 @@ use std::{
 use miette::IntoDiagnostic;
 
 use divvun_runtime::{
-    ast::Command,
+    ast::{Command, ValueType},
     bundle::Bundle,
     modules::{PipelineEvent, PipelineValue, TapOutput},
 };
@@ -37,7 +37,7 @@ use crate::{
 use super::utils;
 
 // Themed helper for rustyline that applies background/foreground colors
-// [spec:drt:sem:cli.repl+1]
+// [spec:drt:sem:cli.repl+2]
 struct ThemedHelper {
     background: String,
     foreground: String,
@@ -97,7 +97,7 @@ impl Highlighter for ThemedHelper {
 
 impl Helper for ThemedHelper {}
 
-// [spec:drt:req:cli.run+1]
+// [spec:drt:req:cli.run+2]
 fn format_input_highlighted(
     input: &PipelineValue,
     command: Option<&Command>,
@@ -133,7 +133,7 @@ fn format_input_highlighted(
     }
 }
 
-// [spec:drt:req:cli.run+1]
+// [spec:drt:req:cli.run+2]
 fn print_input_highlighted(
     shell: &mut Shell,
     input: &PipelineValue,
@@ -213,7 +213,7 @@ struct PipelineRun {
     events: Vec<TapEvent>,
 }
 
-// [spec:drt:sem:cli.repl+1]
+// [spec:drt:sem:cli.repl+2]
 // [spec:drt:req:cli.repl.output]
 // [spec:drt:sem:cli.repl.commands+1]
 // [spec:drt:req:cli.repl.set]
@@ -222,7 +222,8 @@ struct PipelineRun {
 // [spec:drt:req:cli.repl.save]
 // [spec:drt:req:cli.repl.history-exit]
 // [spec:drt:req:cli.repl.help]
-// [spec:drt:req:cli.run+1]
+// [spec:drt:req:cli.run+2]
+// [spec:drt:req:cli.run.entry-type]
 async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
     let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
     std::fs::create_dir_all(dirs.data_dir()).into_diagnostic()?;
@@ -520,6 +521,15 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
             continue;
         }
 
+        let entry = bundle.definition().entry.value_type;
+        let input = match entry_value(entry, line.clone().into_bytes()) {
+            Ok(input) => input,
+            Err(e) => {
+                shell.error(e).into_diagnostic()?;
+                continue;
+            }
+        };
+
         // Clear the events for the new run
         if let Ok(mut events) = current_events.lock() {
             events.clear();
@@ -540,7 +550,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         //         .await
         //         .map_err(|e| Arc::new(e.into()))?
         // };
-        let mut stream = pipe.forward(PipelineValue::String(line.to_string())).await;
+        let mut stream = pipe.forward(input).await;
 
         let output_cmd = bundle.definition().output.resolve(bundle.definition());
 
@@ -594,6 +604,25 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
     rl.save_history(&history_path).into_diagnostic()?;
 
     Ok(())
+}
+
+// [spec:drt:req:cli.run.entry-type]
+/// `input` as a value of the type `entry` takes: text, which must be UTF-8;
+/// the bytes as they are; or the JSON they hold.
+fn entry_value(entry: ValueType, input: Vec<u8>) -> miette::Result<PipelineValue> {
+    match entry {
+        ValueType::String => String::from_utf8(input)
+            .map(PipelineValue::String)
+            .map_err(|e| {
+                miette::miette!("the pipeline takes a string, but the input is not UTF-8: {e}")
+            }),
+        ValueType::Bytes => Ok(PipelineValue::Bytes(input)),
+        ValueType::Json => serde_json::from_slice(&input)
+            .map(PipelineValue::Json)
+            .map_err(|e| {
+                miette::miette!("the pipeline takes JSON, but the input is not JSON: {e}")
+            }),
+    }
 }
 
 // [spec:drt:req:cli.run.config]
@@ -739,7 +768,7 @@ async fn run_once(
     shell: &mut Shell,
     bundle: &Bundle,
     config: serde_json::Value,
-    input: String,
+    input: PipelineValue,
     break_after: Option<&str>,
     output: Option<OutputFile<'_>>,
 ) -> miette::Result<()> {
@@ -772,7 +801,7 @@ async fn run_once(
         bundle.create(config).await.into_diagnostic()?
     };
 
-    let mut stream = pipe.forward(PipelineValue::String(input)).await;
+    let mut stream = pipe.forward(input).await;
 
     if let Some(step) = break_after {
         // Drain so the pipeline runs up to the breakpoint; the tap captured
@@ -808,7 +837,8 @@ async fn run_once(
     Ok(())
 }
 
-// [spec:drt:req:cli.run+1]
+// [spec:drt:req:cli.run+2]
+// [spec:drt:req:cli.run.entry-type]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]
 // [spec:drt:req:cli.pipeline-json+1]
@@ -840,11 +870,13 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
 
     let config = parse_config(&args.config)?;
 
-    if !std::io::stdin().is_terminal() {
-        let mut s = String::new();
-        std::io::stdin().read_to_string(&mut s).into_diagnostic()?;
-        args.input = Some(s);
-    }
+    let input = if std::io::stdin().is_terminal() {
+        args.input.take().map(String::into_bytes)
+    } else {
+        let mut bytes = Vec::new();
+        std::io::stdin().read_to_end(&mut bytes).into_diagnostic()?;
+        Some(bytes)
+    };
 
     // --break-after <step>: run the pipeline up to the named step, print that
     // step's raw output, and stop — for inspecting an intermediate stage
@@ -865,7 +897,8 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
         }
     }
 
-    if let Some(input) = args.input.take() {
+    if let Some(input) = input {
+        let input = entry_value(bundle.definition().entry.value_type, input)?;
         run_once(
             shell,
             &bundle,
@@ -947,7 +980,7 @@ mod tests {
             &mut shell,
             &bundle,
             serde_json::json!({}),
-            "viessu".into(),
+            PipelineValue::String("viessu".into()),
             None,
             Some(OutputFile {
                 path: &path,
@@ -961,6 +994,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "usseiv");
     }
 
+    // [spec:drt:req:cli.run.entry-type/test]
+    #[test]
+    fn each_entry_type_takes_its_value() {
+        let text = entry_value(ValueType::String, "viessu\n".into()).unwrap();
+        assert!(matches!(text, PipelineValue::String(s) if s == "viessu\n"));
+        let error = entry_value(ValueType::String, vec![0xff]).unwrap_err();
+        assert!(error.to_string().contains("not UTF-8"), "{error}");
+
+        let bytes = entry_value(ValueType::Bytes, vec![0xff, 0x00]).unwrap();
+        assert!(matches!(bytes, PipelineValue::Bytes(b) if b == [0xff, 0x00]));
+
+        let json = entry_value(ValueType::Json, br#"{"a": [1]}"#.to_vec()).unwrap();
+        let expected = serde_json::json!({ "a": [1] });
+        assert!(matches!(json, PipelineValue::Json(j) if j == expected));
+        for input in [&b"viessu"[..], b"", b"{\"a\":"] {
+            let error = entry_value(ValueType::Json, input.to_vec()).unwrap_err();
+            assert!(error.to_string().contains("not JSON"), "{error}");
+        }
+    }
+
     // [spec:drt:req:cli.run-errors/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_failing_input_fails_with_its_error() {
@@ -972,7 +1025,7 @@ mod tests {
             &mut shell,
             &bundle,
             serde_json::json!({}),
-            "viessu".into(),
+            PipelineValue::String("viessu".into()),
             None,
             None,
         )
@@ -993,7 +1046,7 @@ mod tests {
             &mut shell,
             &bundle,
             serde_json::json!({}),
-            "viessu".into(),
+            PipelineValue::String("viessu".into()),
             Some("rev"),
             None,
         )

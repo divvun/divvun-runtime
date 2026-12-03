@@ -36,7 +36,7 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## Running a pipeline
 
-> [spec:drt:req:cli.run+1]
+> [spec:drt:req:cli.run+2]
 > `run` MUST load `--path`, by default the current directory, as an archive when
 > it ends in `.drb`, and otherwise as a TypeScript pipeline, a directory's
 > `pipeline.ts`: it regenerates `.divvun-rt` beside the pipeline, runs
@@ -45,12 +45,23 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > reads it from is not settled here: see `cli.pipeline-json`.) `--pipeline`
 > picks a pipeline other than the default. When standard input is not a terminal, `run`
 > MUST read all of it as the input, in place of the positional input. Given an
-> input, it forwards it once, as a string, and prints each value the pipeline
+> input, it forwards it once, as a value of the type the pipeline's entry
+> takes (`cli.run.entry-type`), and prints each value the pipeline
 > gives until it ends or fails, highlighted only when standard output is a
 > terminal or `FORCE_COLOR` is set, and ending each with a newline unless it
 > ends in one already. Given none, it starts the REPL (`cli.repl`). Either way,
 > each result it prints is written to `--output-path`, and `--command` is run on
 > it, as `cli.repl.output` describes.
+
+> [spec:drt:req:cli.run.entry-type]
+> `run` and the REPL MUST forward an input as a value of the type the
+> pipeline's entry takes (`pipeline.entry-type`): for `string`, the input as
+> text, which fails when it is not UTF-8; for `bytes`, the input's bytes as
+> they are, those of standard input never decoded as text; and for `json`, the
+> input parsed as JSON. An input that is not JSON, for an entry that takes
+> JSON, MUST fail `run` with an error that says the input is not JSON, and the
+> REPL MUST report that error and read the next line. The REPL's input is
+> each line, without its line ending.
 
 > [spec:drt:req:cli.run.config]
 > Each `-c key=value` MUST set the configuration of the command whose id is
@@ -67,7 +78,7 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## The REPL
 
-> [spec:drt:sem:cli.repl+1]
+> [spec:drt:sem:cli.repl+2]
 > `run` without an input starts the REPL. It prints
 > `Divvun Runtime v<version> - type :help for commands`, starts the pipeline
 > with the `-c` configuration and a tap, and reads lines at the prompt `>> `,
@@ -75,7 +86,8 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > `Divvun Runtime`, which it creates; the history is read when the REPL
 > starts and written when it ends, at the end of its input, at an interrupt
 > or at `:exit`. A line that starts with `:` is a REPL command, and any other
-> is forwarded to the pipeline as a string. As each command gives a value, the
+> is forwarded to the pipeline as a value of the type its entry takes
+> (`cli.run.entry-type`). As each command gives a value, the
 > tap prints `[<id>] <command>`, the command as `module::command(args)`, and
 > then the value, highlighted as `run` highlights a result, and keeps both as
 > part of the line's run. Each value the pipeline gives is printed after a

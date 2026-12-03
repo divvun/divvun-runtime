@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T15:15:11.814499Z
+last_sync_at 2026-12-03T15:24:39.617018Z
 
 rule_versions (
     {id bundle, version 0}
@@ -55,7 +55,7 @@ rule_versions (
     {id cli.list, version 1}
     {id cli.no-command, version 0}
     {id cli.pipeline-json, version 1}
-    {id cli.repl, version 1}
+    {id cli.repl, version 2}
     {id cli.repl.breakpoint, version 0}
     {id cli.repl.commands, version 1}
     {id cli.repl.help, version 0}
@@ -64,10 +64,11 @@ rule_versions (
     {id cli.repl.save, version 0}
     {id cli.repl.set, version 0}
     {id cli.repl.step, version 0}
-    {id cli.run, version 1}
+    {id cli.run, version 2}
     {id cli.run-errors, version 0}
     {id cli.run.break-after, version 0}
     {id cli.run.config, version 0}
+    {id cli.run.entry-type, version 0}
     {id cli.run.output-command, version 0}
     {id cli.sync, version 1}
     {id debug.trickle, version 0}
@@ -793,6 +794,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id bundle.definition, version 0}
         {id cli.concurrent, version 0}
+    )}
+    {id hardening.cli.entry-types, covered_rules (
+        cli.run.entry-type
+    ), covered_claims (
+        {impl_name main, rule cli.run.entry-type}
+    ), rule_versions_seen (
+        {id cli.run.entry-type, version 0}
     )}
     {id hardening.cli.one-shot-flags, covered_rules (
         cli.run.output-command

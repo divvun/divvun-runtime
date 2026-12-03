@@ -26,6 +26,7 @@ const REVERSING_PIPELINE: &str = r##"{
 
 struct Session {
     stdout: String,
+    stderr: String,
     history: Option<String>,
 }
 
@@ -54,12 +55,18 @@ fn open_pty() -> (std::fs::File, OwnedFd) {
 /// for it to end of itself: the terminal stays open, so the REPL never sees
 /// the end of its input.
 fn session(lines: &[&str]) -> Session {
+    session_on(REVERSING_PIPELINE, lines)
+}
+
+/// Starts the REPL on the pipeline whose `pipeline.json` is `pipeline`, as
+/// [`session`] does.
+fn session_on(pipeline: &str, lines: &[&str]) -> Session {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let bundle = dir.path().join("bundle");
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&bundle).unwrap();
-    std::fs::write(bundle.join("pipeline.json"), REVERSING_PIPELINE).unwrap();
+    std::fs::write(bundle.join("pipeline.json"), pipeline).unwrap();
 
     let (mut controller, terminal) = open_pty();
     let mut child = Command::new(env!("CARGO_BIN_EXE_divvun-runtime"))
@@ -76,7 +83,7 @@ fn session(lines: &[&str]) -> Session {
         .env("XDG_DATA_HOME", &home)
         .stdin(Stdio::from(terminal))
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
 
@@ -101,6 +108,7 @@ fn session(lines: &[&str]) -> Session {
 
     Session {
         stdout: String::from_utf8(output.stdout).unwrap(),
+        stderr: String::from_utf8(output.stderr).unwrap(),
         history: find_history(&home),
     }
 }
@@ -149,4 +157,33 @@ fn help_says_list_lists_the_pipelines_commands() {
         "{}",
         session.stdout
     );
+}
+
+/// A pipeline that gives back what its entry, of type `entry`, takes.
+fn echoing_pipeline(entry: &str) -> String {
+    serde_json::json!({
+        "entry": { "value_type": entry },
+        "output": { "ref": "#/entry" },
+        "commands": {}
+    })
+    .to_string()
+}
+
+// [spec:drt:req:cli.run.entry-type/test]
+#[test]
+fn a_line_goes_in_as_the_entry_type() {
+    let bytes = session_on(&echoing_pipeline("bytes"), &["viessu", ":exit"]);
+    assert!(bytes.stdout.contains("<<6 bytes>>"), "{}", bytes.stdout);
+
+    let json = session_on(
+        &echoing_pipeline("json"),
+        &[r#"{"viessu": [1]}"#, "viessu", "[2]", ":exit"],
+    );
+    assert!(
+        json.stdout.contains("{\n  \"viessu\": [\n    1\n  ]\n}"),
+        "{}",
+        json.stdout
+    );
+    assert!(json.stdout.contains("[\n  2\n]"), "{}", json.stdout);
+    assert!(json.stderr.contains("not JSON"), "{}", json.stderr);
 }
