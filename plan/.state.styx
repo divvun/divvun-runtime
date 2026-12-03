@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T23:25:20.36794Z
+last_sync_at 2026-12-03T23:31:38.697879Z
 
 rule_versions (
     {id bundle, version 0}
@@ -223,7 +223,8 @@ rule_versions (
     {id runtime.forward.output, version 0}
     {id runtime.forward.reuse, version 1}
     {id runtime.forward.run, version 0}
-    {id speech.normalize, version 0}
+    {id speech.normalize, version 1}
+    {id speech.normalize.drt-tags, version 0}
     {id speech.normalize.expansion, version 0}
     {id speech.phon, version 0}
     {id speech.phon.models, version 0}
@@ -905,6 +906,13 @@ impl_evidence (
         {impl_name main, rule divvun.cgspell.is-correct-input}
     ), rule_versions_seen (
         {id divvun.cgspell.is-correct-input, version 0}
+    )}
+    {id hardening.modules.normalize-tags, covered_rules (
+        speech.normalize.drt-tags
+    ), covered_claims (
+        {impl_name main, rule speech.normalize.drt-tags}
+    ), rule_versions_seen (
+        {id speech.normalize.drt-tags, version 0}
     )}
     {id hardening.modules.runtime-forward, covered_rules (
         runtime.forward.output

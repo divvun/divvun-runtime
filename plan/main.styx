@@ -1737,12 +1737,22 @@ children (
                         id hardening.modules.normalize-tags
                         title "speech.normalize drops the DRT tags of a reading it expands, losing its breaks and rate"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:speech.normalize.drt-tags])
+                        }
                         log (
                             {
                                 at 2026-12-03T17:10:46.460939Z
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "Found in batch 6: src/modules/speech.rs ≈387-399 and ≈486-499. When speech.normalize expands a reading (a number or abbreviation into words), it writes the new readings without the original's `<DRT-…>` tags, so a break or prosody rate on that word is lost; docs/docs/tts/index.md currently documents the loss. Carry the tags onto the expansion (break-before on the first word, break-after on the last, prosody on all), state it in the speech.normalize rule, test it, and remove the caveat from the guide."
+                            }
+
+                            {
+                                at 2026-12-03T23:27:33.45748Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
                             }
                         )
                     }

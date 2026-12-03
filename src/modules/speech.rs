@@ -279,7 +279,7 @@ impl NormalizedCohort {
     args = [normalizers = "MapPath", generator = "Path", analyzer = "Path"]
 )]
 impl Normalize {
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -648,7 +648,7 @@ impl Normalize {
         None
     }
 
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
         tracing::debug!("Processing whole cohort");
 
@@ -659,7 +659,7 @@ impl Normalize {
         self.process_reading_hierarchy(cohort, &mut reading_hierarchy)
     }
 
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
     fn build_reading_hierarchy(&self, readings: &[Reading]) -> Vec<ReadingNode> {
         let mut hierarchy: Vec<ReadingNode> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
@@ -725,7 +725,8 @@ impl Normalize {
         None
     }
 
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
+    // [spec:drt:req:speech.normalize.drt-tags]
     fn process_reading_node(
         &self,
         cohort: &Cohort,
@@ -743,6 +744,10 @@ impl Normalize {
         );
 
         let mut all_readings = Vec::new();
+        let drt_tags = |reading: &Reading| -> Vec<String> {
+            let drt = reading.tags.iter().filter(|tag| tag.starts_with("<DRT-"));
+            drt.map(|tag| tag.to_string()).collect()
+        };
 
         // Build prefix from all subreadings
         let mut prefix = String::new();
@@ -767,6 +772,7 @@ impl Normalize {
                     .replace("+", " ")
                     .split_whitespace()
                     .map(|s| s.to_string())
+                    .chain(drt_tags(subreading_reading))
                     .collect(),
                 phonological_form: subreading_reading.base_form.trim_matches('"').to_string(), // Temporary
                 old_lemma: subreading_reading.base_form.trim_matches('"').to_string(),
@@ -794,6 +800,7 @@ impl Normalize {
 
         // Process the main reading
         if let Some(mut main) = result {
+            main.tags.extend(drt_tags(reading));
             // Combine prefix with result if we have both
             if !prefix.is_empty() {
                 main = self.combine_prefix_with_main(&prefix, main);
@@ -816,7 +823,7 @@ impl Normalize {
         None
     }
 
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
     fn process_subreading_for_prefix(
         &self,
         cohort: &Cohort,
@@ -863,7 +870,7 @@ impl Normalize {
         Some(prefix)
     }
 
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
     // [spec:drt:req:speech.stream-blanks]
     fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
@@ -905,7 +912,7 @@ impl Normalize {
         result
     }
 
-    // [spec:drt:sem:speech.normalize]
+    // [spec:drt:sem:speech.normalize+1]
     fn combine_prefix_with_main(
         &self,
         prefix: &str,
@@ -1306,3 +1313,6 @@ mod stream_blank_tests;
 
 #[cfg(test)]
 mod recover_tests;
+
+#[cfg(test)]
+mod drt_tag_tests;

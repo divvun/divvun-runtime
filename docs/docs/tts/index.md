@@ -151,8 +151,8 @@ is tokenized on its own. These elements change what `speech.tts` gives:
 The other settings of `<prosody>`, `<voice>`, `<lang>`, `<emphasis>`,
 `<say-as>` and `<phoneme>` are carried on the readings as `<DRT-...>` tags,
 such as `<DRT-LANG:se>`, which `speech.tts` ignores.
-`speech.normalize` writes the readings it expands without these tags, so a
-break or rate that falls on a word it expands is lost.
+`speech.normalize` keeps these tags on the words it expands, so a break or
+rate on `12` applies to the words it is spoken as.
 
 ## Supported Languages
 

@@ -41,7 +41,7 @@ module is in builds with `mod-speech`.
 
 ## speech.normalize
 
-> [spec:drt:sem:speech.normalize]
+> [spec:drt:sem:speech.normalize+1]
 > Running `speech.normalize` on a CG-3 stream outputs the stream with the
 > readings that need another form to be spoken expanded. For each cohort it
 > tries its kept depth-1 readings in order and uses the first that gives a
@@ -52,14 +52,24 @@ module is in builds with `mod-speech`.
 > written as its `"<form>"` line, the result as
 > `"base" tags "phon"phon "old"oldlemma` at the reading's depth, and one line
 > for each direct compound part of the reading, with its own base form, its
-> regeneration tags, the result's `phon` and its base form as `oldlemma`;
-> every other reading is dropped. The result's `phon` is preceded by the
+> regeneration tags, the result's `phon` and its base form as `oldlemma`,
+> each line's tags followed by the `<DRT-…>` tags of the reading it comes
+> from (`speech.normalize.drt-tags`); every other reading is dropped. The result's `phon` is preceded by the
 > forms of its compound parts, deeper parts first, each part's form being
 > its expansion when it has a normalizer tag and expands, and its text
 > otherwise. A cohort with no result is written as it came; other lines are
 > written as `speech.phon` writes them. `normalizers` (a map from tags to
 > transducers), `generator` and `analyzer` are required arguments, each an
 > optimized-lookup HFST transducer in the bundle's assets.
+
+> [spec:drt:req:speech.normalize.drt-tags]
+> `speech.normalize` MUST write, after the tags of each line it writes for an
+> expanded or regenerated reading, the `<DRT-…>` tags of the reading that
+> line comes from, in their order: the result's line those of the depth-1
+> reading, and each compound part's line its own. An expansion is a single
+> cohort, so an SSML break before or after the word it expands, and its
+> prosody and other settings, reach `cg3.sentences` on that cohort as they
+> would have on the word.
 
 > [spec:drt:req:speech.normalize.expansion]
 > Expanding a reading MUST look up its text, the value of its first
