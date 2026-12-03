@@ -1089,6 +1089,12 @@ children (
                         title "A test hook's barrier hangs when one of its threads fails to start"
                         kind @test
                     }
+
+                    {
+                        id hardening.pipeline.asset-paths
+                        title "A directory bundle's asset paths can name any file on the host"
+                        kind @fix
+                    }
                 )
             }
 
@@ -1445,6 +1451,9 @@ children (
                         id hardening.modules.cg3-external
                         title "A bundle's grammar can run any shell command through an EXTERNAL rule"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:cg3.vislcg3.external])
+                        }
                         deps (hardening.modules.cg3-include)
                         log (
                             {
@@ -1453,7 +1462,20 @@ children (
                                 kind @note
                                 text "cg3-rs main bdae5cd2: cg3::embed::LoadOptions::allow_external (default false) makes CompiledGrammar::from_text/from_cg3b refuse a grammar with an EXTERNAL rule: Cg3Error::Grammar(GrammarError::ExternalRefused { name, line, file, command }). The low-level TextualParser/BinaryGrammar path skips that load check, but EngineConfig::allow_external also defaults to false, so a run refuses (RunError::ExternalRefused). divvun-runtime should load through cg3::embed and leave the option at its default."
                             }
+
+                            {
+                                at 2026-12-03T11:01:37.68531Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
                         )
+                    }
+
+                    {
+                        id hardening.modules.cg3-cache
+                        title "The grammar cache keys on the root grammar alone, so an edited INCLUDEd file is missed"
+                        kind @fix
                     }
                 )
             }
@@ -1528,6 +1550,12 @@ children (
                                 text "Todo → Doing (nplan start)"
                             }
                         )
+                    }
+
+                    {
+                        id hardening.bindings.panic-abort
+                        title "Release builds abort on panic, so a panic inside a C ABI call kills the host app"
+                        kind @fix
                     }
                 )
             }

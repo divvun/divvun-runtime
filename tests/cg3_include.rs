@@ -175,3 +175,72 @@ async fn the_working_directory_is_never_searched() {
         );
     }
 }
+
+/// A grammar whose `EXTERNAL` rule, on line 3, would run a program.
+const EXTERNAL: &str =
+    "DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE /nonexistent/cg3-external (*) ;\n";
+
+/// Why `assets` would not load in any kind of bundle, which each must refuse.
+async fn refusals(assets: &[(&str, Vec<u8>)]) -> Vec<(String, &'static str)> {
+    let dir = tempfile::tempdir().unwrap();
+    let mut refusals = Vec::new();
+    for (bundle, kind) in bundles(dir.path(), assets).await {
+        let error = disambiguate(bundle)
+            .await
+            .expect_err(&format!("the {kind} bundle loads an EXTERNAL rule"));
+        refusals.push((error, kind));
+    }
+    refusals
+}
+
+// [spec:drt:req:cg3.vislcg3.external/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_external_rule_is_refused_at_load() {
+    let text = [("main.cg3", EXTERNAL.as_bytes().to_vec())];
+    for (error, kind) in refusals(&text).await {
+        assert!(
+            error.contains(
+                "EXTERNAL rule on line 3 of main.cg3 would run `/nonexistent/cg3-external`"
+            ),
+            "the {kind} bundle: {error}"
+        );
+    }
+
+    let included = [
+        (
+            "main.cg3",
+            b"DELIMITERS = \"<.>\" ;\nINCLUDE cg/external.cg3 ;\n".to_vec(),
+        ),
+        (
+            "cg/external.cg3",
+            b"SECTION\nEXTERNAL ONCE ls (*) ;\n".to_vec(),
+        ),
+    ];
+    for (error, kind) in refusals(&included).await {
+        assert!(
+            error.contains("EXTERNAL rule on line 2 of cg/external.cg3 would run `ls`"),
+            "the {kind} bundle: {error}"
+        );
+    }
+}
+
+// [spec:drt:req:cg3.vislcg3.external/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_compiled_external_rule_is_refused_at_load() {
+    use cg3::embed::{CompiledGrammar, FileResolver, LoadOptions};
+
+    let allowed = LoadOptions {
+        allow_external: true,
+        ..LoadOptions::default()
+    };
+    let cg3b = CompiledGrammar::from_text(EXTERNAL.as_bytes(), "main.cg3", FileResolver, &allowed)
+        .unwrap()
+        .to_cg3b()
+        .unwrap();
+    for (error, kind) in refusals(&[("main.cg3", cg3b)]).await {
+        assert!(
+            error.contains("EXTERNAL rule on line 3 would run `/nonexistent/cg3-external`"),
+            "the {kind} bundle: {error}"
+        );
+    }
+}

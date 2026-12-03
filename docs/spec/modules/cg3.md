@@ -247,6 +247,13 @@ These state behaviour the code does not have yet.
 > `@` path finds its includes relative to it in the same way, and they may
 > reach no further out than it does.
 
+> [spec:drt:req:cg3.vislcg3.external]
+> A grammar loaded from a bundle MUST NOT start a process, at load or in any
+> run. A grammar, textual or compiled, that holds an `EXTERNAL` rule, in its
+> own text or in a file it includes, MUST be refused at load, so that building
+> `cg3.vislcg3` over it fails, with an error naming the rule's line, the file
+> it is written in when the grammar is textual, and the command it would run.
+
 > [spec:drt:req:cg3.stream.display-total]
 > Displaying a CG-3 stream MUST NOT fail: a line it cannot read is written
 > back as it came.

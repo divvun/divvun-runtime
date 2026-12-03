@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T10:55:42.758685Z
+last_sync_at 2026-12-03T11:06:47.760728Z
 
 rule_versions (
     {id bundle, version 0}
@@ -38,6 +38,7 @@ rule_versions (
     {id cg3.to-json, version 0}
     {id cg3.vislcg3, version 0}
     {id cg3.vislcg3-config, version 0}
+    {id cg3.vislcg3.external, version 0}
     {id cg3.vislcg3.include, version 1}
     {id cg3.vislcg3.model, version 0}
     {id cg3.vislcg3.trace, version 0}
@@ -296,6 +297,7 @@ derived_priorities (
     {id fixes.wasm-outputs-done, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id hardening.bindings.header-nullable, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.bindings.java-json, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.bindings.panic-abort, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
     {id hardening.bindings.swift-names, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.bindings.wasm-panics, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.cffi.argument-errors, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
@@ -314,6 +316,7 @@ derived_priorities (
     {id hardening.cli.repl-help, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.cross-repo, priority 0, derived_at 2026-11-21T16:56:21.040825Z}
     {id hardening.licence, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
+    {id hardening.modules.cg3-cache, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
     {id hardening.modules.cg3-display, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.cg3-external, priority 3, derived_at 2026-12-03T09:59:17.478128Z}
     {id hardening.modules.cg3-include, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
@@ -333,6 +336,7 @@ derived_priorities (
     {id hardening.modules.suggest.weights, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.trickle-args, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.tts-recover, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.pipeline.asset-paths, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
     {id hardening.pipeline.assets-glob, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.backpressure, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.entry-type, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
@@ -796,6 +800,13 @@ impl_evidence (
         {impl_name main, rule cg3.stream.display-total}
     ), rule_versions_seen (
         {id cg3.stream.display-total, version 0}
+    )}
+    {id hardening.modules.cg3-external, covered_rules (
+        cg3.vislcg3.external
+    ), covered_claims (
+        {impl_name main, rule cg3.vislcg3.external}
+    ), rule_versions_seen (
+        {id cg3.vislcg3.external, version 0}
     )}
     {id hardening.modules.cg3-include, covered_rules (
         cg3.vislcg3.include

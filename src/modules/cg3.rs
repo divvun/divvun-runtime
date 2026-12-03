@@ -90,11 +90,13 @@ fn grammar_load_error(source: &str, error: ::cg3::error::Cg3Error) -> Error {
 
 // [spec:drt:req:cg3.vislcg3.model]
 // [spec:drt:req:cg3.vislcg3.include+1]
+// [spec:drt:req:cg3.vislcg3.external]
 /// Loads a CG-3 grammar, textual or compiled, and hands back its finished
 /// core: everything fixed at load, `Send + Sync`, `Arc`-shared across any
 /// number of engines — see [`Applicator::from_core`]. A textual grammar is
 /// parsed under the name `source`, which heads its diagnostics and which its
-/// `INCLUDE`s are found relative to, and reads them through `includes`.
+/// `INCLUDE`s are found relative to, and reads them through `includes`. A
+/// grammar with an `EXTERNAL` rule fails to load, naming the rule's line.
 pub(crate) fn load_grammar_core(
     buffer: &[u8],
     source: &str,
@@ -102,7 +104,12 @@ pub(crate) fn load_grammar_core(
 ) -> Result<std::sync::Arc<::cg3::grammar::GrammarCore>, Error> {
     use ::cg3::embed::{CompiledGrammar, LoadOptions};
 
-    let options = LoadOptions::default();
+    // An EXTERNAL rule runs its command through the shell with the host
+    // process's rights, and a bundle's grammar is not the host's to trust.
+    let options = LoadOptions {
+        allow_external: false,
+        ..LoadOptions::default()
+    };
     let grammar = if ::cg3::inlines::is_cg3b(buffer) {
         CompiledGrammar::from_cg3b(buffer, &options)
     } else {
