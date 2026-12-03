@@ -27,6 +27,8 @@ mod panics;
 
 #[cfg(target_family = "wasm")]
 mod bundle;
+#[cfg(any(test, all(target_family = "wasm", feature = "test-hooks")))]
+mod meeting;
 #[cfg(target_family = "wasm")]
 mod pipeline;
 #[cfg(target_family = "wasm")]

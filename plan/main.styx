@@ -1174,6 +1174,22 @@ children (
                         id hardening.pipeline.test-barrier
                         title "A test hook's barrier hangs when one of its threads fails to start"
                         kind @test
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T15:29:19.674107Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T15:32:56.931089Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {
