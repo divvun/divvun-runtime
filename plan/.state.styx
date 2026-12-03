@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T11:47:45.582396Z
+last_sync_at 2026-12-03T11:51:58.465862Z
 
 rule_versions (
     {id bundle, version 0}
@@ -198,6 +198,7 @@ rule_versions (
     {id pipeline.merge, version 0}
     {id pipeline.multiple-inputs, version 0}
     {id pipeline.output-entry, version 1}
+    {id playground.typescript, version 0}
     {id runtime.forward, version 0}
     {id runtime.forward.output, version 0}
     {id runtime.forward.reuse, version 0}
@@ -963,6 +964,13 @@ impl_evidence (
         {impl_name main, rule pipeline.definition.version-check}
     ), rule_versions_seen (
         {id pipeline.definition.version-check, version 0}
+    )}
+    {id hardening.playground-ts, covered_rules (
+        playground.typescript
+    ), covered_claims (
+        {impl_name main, rule playground.typescript}
+    ), rule_versions_seen (
+        {id playground.typescript, version 0}
     )}
     {id hardening.ts-api.mod-ts-clean, covered_rules (
         ts-api.generate.no-annotations

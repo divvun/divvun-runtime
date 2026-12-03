@@ -70,6 +70,7 @@ jaq-json = { workspace = true, optional = true }
 
 box-format = { workspace = true, optional = true }
 mmap-io = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
 
 async-trait = { workspace = true }
 divvun-fst = { workspace = true }
@@ -194,6 +195,10 @@ mod-jq = ["jaq-core", "jaq-std", "jaq-json"]
 # cg3/hfst dependencies) compiled in, on a multi-threaded runtime over bundles
 # opened by path.
 ffi = ["dep:cffi", "mod-divvun", "fs", "tokio/rt-multi-thread"]
+# Opening a TypeScript pipeline (`ts::pipeline`): its bindings written beside
+# it, then `deno check` and Deno itself run on it, so it needs the `deno`
+# executable when used. The CLI and the playground turn it on.
+deno = ["dep:tempfile"]
 
 [workspace]
 members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "playground/src-tauri"]

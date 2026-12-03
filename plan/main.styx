@@ -1996,7 +1996,18 @@ children (
                 id hardening.playground-ts
                 title "The playground opens a TypeScript pipeline only through a pipeline.json that nothing writes any more"
                 kind @fix
+                implements {
+                    main ([spec:drt:req:playground.typescript])
+                }
                 deps (hardening.cli.concurrent-runs)
+                log (
+                    {
+                        at 2026-12-03T11:48:11.584697Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
         )
     }

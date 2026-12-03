@@ -15,7 +15,6 @@ use shell::Shell;
 
 mod cli;
 mod command;
-mod deno_rt;
 mod shell;
 
 // [spec:drt:def:cli]

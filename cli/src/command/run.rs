@@ -156,7 +156,7 @@ fn print_input_highlighted(
 }
 
 pub fn dump_ast(shell: &mut Shell, args: DebugDumpAstArgs) -> miette::Result<()> {
-    let value = crate::deno_rt::dump_ast(&args.path)?;
+    let value = divvun_runtime::ts::pipeline::dump_ast(&args.path)?;
     let json = serde_json::to_string_pretty(&value).unwrap();
     shell
         .print_highlighted_stdout(&json, "json")

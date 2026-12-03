@@ -77,7 +77,7 @@ pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
     shell
         .status("Processing", &pipeline_path.display())
         .into_diagnostic()?;
-    let value = crate::deno_rt::dump_ast(&pipeline_path)
+    let value = divvun_runtime::ts::pipeline::dump_ast(&pipeline_path)
         .map_err(|e| miette::miette!("Error while processing pipeline file: {}", e))?;
 
     let mut bundle: PipelineBundle = PipelineBundle::from_json(value).into_diagnostic()?;

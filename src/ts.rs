@@ -12,6 +12,9 @@ use once_cell::sync::Lazy;
 
 use crate::modules::{CommandDef, Module};
 
+#[cfg(feature = "deno")]
+pub mod pipeline;
+
 // [spec:drt:def:ts-api+1]
 /// Every command this build has, by its module's name and then its own.
 pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, CommandDef>>> =

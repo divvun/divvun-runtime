@@ -1,109 +1,58 @@
 use std::path::{Path, PathBuf};
 
 use divvun_runtime::ast::PipelineBundle;
-use miette::IntoDiagnostic;
+use divvun_runtime::ts::pipeline::{self, Step};
 
 use crate::shell::Shell;
 
-// [spec:drt:req:cli.pipeline-json+1]
-/// The TypeScript source of the pipeline at `path`, with any links resolved:
-/// `path` itself when it names a `.ts` file, and otherwise the `pipeline.ts`
-/// in the directory `path` names or lies in, if there is one.
-fn pipeline_source(path: &Path) -> miette::Result<Option<PathBuf>> {
-    let source = if !path.is_dir() && path.extension().is_some_and(|ext| ext == "ts") {
-        path.to_path_buf()
-    } else {
-        let dir = if path.is_dir() {
-            Some(path)
-        } else {
-            path.parent()
+/// Shows each step of making a pipeline ready on `shell`, as it starts.
+fn progress(shell: &mut Shell) -> impl FnMut(Step) + '_ {
+    move |step| {
+        let (status, message) = match step {
+            Step::Bindings => ("Generating", "Divvun Runtime TypeScript bindings"),
+            Step::Check => ("Type-checking", "pipeline with Deno"),
+            Step::Definition => ("Building", "pipeline definition from TypeScript"),
         };
-        match dir.map(|dir| dir.join("pipeline.ts")) {
-            Some(source) if source.is_file() => source,
-            _ => return Ok(None),
-        }
-    };
-    std::fs::canonicalize(&source).into_diagnostic().map(Some)
+        // The status line is only news; a pipeline that cannot be shown
+        // making progress can still be made ready.
+        let _ = shell.status(status, message);
+    }
 }
 
 // [spec:drt:req:cli.pipeline-json+1]
 // [spec:drt:req:cli.concurrent]
 /// The definition of the pipeline at `path`, built in memory from its
-/// TypeScript source once that is prepared as [`prepare_typescript_pipeline`]
-/// prepares it, and that source's path, whose directory holds the
-/// pipeline's assets. `None` for a pipeline with no source, such as an
-/// unpacked bundle, whose `pipeline.json` is read as it is.
+/// TypeScript source, and that source's path, whose directory holds the
+/// pipeline's assets, as [`pipeline::definition`] gives them, showing each
+/// step on `shell`. `None` for a pipeline with no source, such as an unpacked
+/// bundle, whose `pipeline.json` is read as it is.
 pub fn typescript_definition(
     shell: &mut Shell,
     path: &Path,
     skip_check: bool,
 ) -> miette::Result<Option<(PathBuf, PipelineBundle)>> {
-    let Some(source) = pipeline_source(path)? else {
-        return Ok(None);
-    };
-    prepare_typescript_pipeline(shell, &source, skip_check)?;
-    shell
-        .status("Building", "pipeline definition from TypeScript")
-        .into_diagnostic()?;
-    let json = crate::deno_rt::dump_ast(&source)?;
-    let definition = PipelineBundle::from_json(json)
-        .map_err(|e| miette::miette!("{} gives no pipeline definition: {}", source.display(), e))?;
-    Ok(Some((source, definition)))
+    Ok(pipeline::definition(
+        path,
+        !skip_check,
+        &mut progress(shell),
+    )?)
 }
 
 // [spec:drt:req:cli.sync+1]
 // [spec:drt:req:cli.concurrent]
-/// Prepares a TypeScript pipeline for execution by:
-/// 1. Generating/updating .divvun-rt directory with TypeScript bindings
-/// 2. Running `deno check` on the pipeline file (unless skipped)
+/// Writes the bindings the pipeline at `pipeline_path` imports beside it and,
+/// unless `skip_check`, type-checks it with Deno, as [`pipeline::prepare`]
+/// does, showing each step on `shell`.
 pub fn prepare_typescript_pipeline(
     shell: &mut Shell,
     pipeline_path: &Path,
     skip_check: bool,
 ) -> miette::Result<()> {
-    let divvun_rt_path = pipeline_path
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("./"))
-        .join(".divvun-rt");
-
-    shell
-        .status("Generating", "Divvun Runtime TypeScript bindings")
-        .into_diagnostic()?;
-    divvun_runtime::ts::generate(&divvun_rt_path).into_diagnostic()?;
-
-    // Type check pipeline file unless skipped
-    if !skip_check {
-        shell
-            .status("Type-checking", "pipeline with Deno")
-            .into_diagnostic()?;
-        let output = std::process::Command::new("deno")
-            .args(&["check", pipeline_path.to_str().unwrap()])
-            .output();
-
-        match output {
-            Ok(result) if result.status.success() => {
-                shell.status("Type-check", "passed").into_diagnostic()?;
-            }
-            Ok(result) => {
-                let mut msg = String::from("TypeScript type checking failed");
-                if !result.stderr.is_empty() {
-                    msg.push_str(&format!("\n{}", String::from_utf8_lossy(&result.stderr)));
-                }
-                if !result.stdout.is_empty() {
-                    msg.push_str(&format!("\n{}", String::from_utf8_lossy(&result.stdout)));
-                }
-                return Err(miette::miette!("{}", msg));
-            }
-            Err(e) => {
-                return Err(miette::miette!(
-                    "Failed to run deno check: {}. Make sure Deno is installed and available in PATH",
-                    e
-                ));
-            }
-        }
-    }
-
-    Ok(())
+    Ok(pipeline::prepare(
+        pipeline_path,
+        !skip_check,
+        &mut progress(shell),
+    )?)
 }
 
 #[cfg(test)]
