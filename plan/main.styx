@@ -292,6 +292,15 @@ children (
                     )
                 }
                 deps (ffi)
+                log (
+                    {
+                        at 2026-12-03T09:15:34.893668Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-p434: Should the Swift tests run in the commit checks, through a build/ script that works out the library path? | Options: Yes (suggested): Add `./x test-swift`, which builds the FFI library and runs `swift test` with the right paths, and use it as the check.; No: Keep running them by hand. | Answer from brendan@necessary.nu: chose No"
+                        after_done true
+                    }
+                )
             }
         )
     }
@@ -311,6 +320,30 @@ children (
                         author "brendan@necessary.nu"
                         kind @status
                         text "Todo → Done (nplan complete)"
+                    }
+
+                    {
+                        at 2026-12-03T09:15:34.423608Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-96sk: The MkDocs workflow would publish a broken site once this reaches main. What should replace it? | Options: Delete MkDocs now (suggested): Delete docs.yml and mkdocs.yml in this branch. Fieldbook CI comes later, as a node.; Fieldbook CI now: Replace docs.yml with a Fieldbook build, installing the binaries with `cargo install --git` or from release artefacts.; Leave it: Deal with it after merging. | Answer from brendan@necessary.nu: chose Delete MkDocs now"
+                        after_done true
+                    }
+
+                    {
+                        at 2026-12-03T09:15:34.638764Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-3a6w: Which Fieldbook producer gaps should be fixed in Fieldbook itself, so divvun-runtime can drop its workarounds? | Options: Swift module maps: The Swift producer passes no module maps for system-library targets. Fixing it lets the binding drop `@_implementationOnly` and its warning.; TS export * as ns: The TypeScript producer can't lower `export * as ns`. Fixing it lets the generated package drop its namespace wrappers.; Unversioned refs: Naming packages in fieldbook.styx needs pinned versions, which drift, so the site's navigation shows raw package names. Fieldbook could accept references without a version. | Answer from brendan@necessary.nu: chose Swift module maps, TS export * as ns, Unversioned refs"
+                        after_done true
+                    }
+
+                    {
+                        at 2026-12-03T09:15:35.109398Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-qjyh: The Rust API bundle has 638 unresolved links into dependencies. Should the docs build document every dependency? | Options: Everything (suggested): `--document-dependencies all`, plus the `rust-docs-json` component for standard-library links. The docs build gets noticeably slower.; Std only: Install `rust-docs-json` for standard-library links only. Dependency links stay unresolved.; Leave the gaps: Keep the build fast. | Answer from brendan@necessary.nu: chose Everything"
+                        after_done true
                     }
                 )
             }
@@ -335,6 +368,77 @@ children (
                         text "Doing → Done (nplan complete)"
                     }
                 )
+            }
+
+            {
+                id docs.spec-guides
+                title "Correct and split spec rules, and check the TTS and grammar guides against the code"
+                kind @docs
+            }
+
+            {
+                id docs.mkdocs
+                title "The MkDocs workflow would publish a broken site from main"
+                kind @ci
+            }
+
+            {
+                id docs.rust-deps
+                title "The Rust API bundle leaves links into dependencies and the standard library unresolved"
+                kind @docs
+            }
+
+            {
+                id docs.fieldbook-gaps
+                title "Workarounds for gaps in Fieldbook's producers, dropped once Fieldbook fills them"
+                kind @docs
+                children (
+                    {
+                        id docs.fieldbook-gaps.swift-modulemaps
+                        title "The Swift binding imports CDivvunRuntime @_implementationOnly because Fieldbook passes no module maps"
+                    }
+
+                    {
+                        id docs.fieldbook-gaps.ts-namespaces
+                        title "The generated TypeScript package wraps each module in a namespace because Fieldbook can't lower export * as ns"
+                    }
+
+                    {
+                        id docs.fieldbook-gaps.package-names
+                        title "The site's navigation shows raw package names because naming them needs pinned versions"
+                    }
+                )
+                log (
+                    {
+                        at 2026-12-03T09:30:59.322055Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-uxxv: Fieldbook has no remote to push to. Where should the three producer fixes land? | Options: Local main only (suggested): Commit to local main (via a worktree branch, then fast-forward). Nothing is pushed.; Create and push: Create necessary-nu/fieldbook as a private repository, and push main with its whole history.; Other remote: It lives somewhere else; give the URL in a comment. | Answer from brendan@necessary.nu: chose Create and push"
+                    }
+
+                    {
+                        at 2026-12-03T09:30:59.598207Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-sts2: Two Fieldbook nodes are claimed by a session that's no longer running. Can the producer fixes go ahead beside them? | Options: Work beside them (suggested): Leave both claims and their worktrees as they are. The fixes go in their own worktree.; Release them: Unclaim both nodes. Their worktrees and uncommitted work stay on disk for you.; Wait: Leave Fieldbook alone until you've dealt with those sessions. | Answer from brendan@necessary.nu: chose Work beside them"
+                    }
+                )
+            }
+
+            {
+                id docs.fieldbook-ci
+                title "Build and publish the documentation site with Fieldbook in CI"
+                kind @ci
+                deps (docs.mkdocs docs.rust-deps docs.fieldbook-gaps)
+            }
+        )
+        log (
+            {
+                at 2026-12-03T09:15:34.121565Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Question q-h634: How should the spec and guide fixes (items 33–38) be filed? | Options: One docs node (suggested): One `docs.*` node covering all six, worked by an agent.; Node per item: Six nodes, so each lands and is reviewed on its own. | Answer from brendan@necessary.nu: chose One docs node"
+                after_done true
             }
         )
     }
@@ -963,6 +1067,12 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.pipeline.test-barrier
+                        title "A test hook's barrier hangs when one of its threads fails to start"
+                        kind @test
+                    }
                 )
             }
 
@@ -1225,9 +1335,58 @@ children (
                                         kind @status
                                         text "Todo → Doing (nplan start)"
                                     }
+
+                                    {
+                                        at 2026-12-03T09:15:33.63082Z
+                                        author "brendan@necessary.nu"
+                                        kind @decision
+                                        text "Question q-gszh: Should divvun.suggest keep demoting errors over whole cohorts, though one libdivvun fixture disagrees? | Options: Keep demotion (suggested): Keep things as they are: one fixture is checked against our own expected file.; Drop demotion: Match the old libdivvun on all 41 fixtures, and correct error-tags. | Answer from brendan@necessary.nu: chose Keep demotion"
+                                        after_done true
+                                    }
+
+                                    {
+                                        at 2026-12-03T09:15:33.790121Z
+                                        author "brendan@necessary.nu"
+                                        kind @decision
+                                        text "Question q-64bp: When an error tag matches a default pattern in errors.json, should the error's id be the pattern's key or the tag? | Options: Pattern's key (suggested): Keep things as they are (real-word-error).; The tag: Report the tag as libdivvun does (real-girjji). This is a breaking change to the spec and to clients. | Answer from brendan@necessary.nu: chose Pattern's key"
+                                        after_done true
+                                    }
                                 )
                             }
+
+                            {
+                                id hardening.modules.suggest.blank-lines
+                                title "Consecutive blank lines keep the colon of every line after the first"
+                                kind @fix
+                            }
+
+                            {
+                                id hardening.modules.suggest.added-cohort-blank
+                                title "An error's text leaves out the blank after an added cohort, which libdivvun includes"
+                                kind @fix
+                            }
                         )
+                        log (
+                            {
+                                at 2026-12-03T09:15:33.940585Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "Question q-bh5r: Which of the suggest differences from libdivvun that no fixture covers should become nodes? | Options: Blank lines: When several blank lines come in a row, they are joined before unescaping, so the `:` at the start of every line after the first stays in the text. libdivvun cleans each line on its own. This is a bug.; Added cohort blank: libdivvun includes the blank after an added cohort in an error's text, and our spec leaves it out.; generate-all: Port libdivvun's `--generate-all` mode and its fixture. divvun.suggest has no such mode today. | Answer from brendan@necessary.nu: chose Blank lines, Added cohort blank"
+                                after_done true
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.runtime-forward-cache
+                        title "runtime.forward keeps a running pipeline for every configuration it has seen"
+                        kind @fix
+                    }
+
+                    {
+                        id hardening.modules.ssml-breaks-only
+                        title "An SSML input with breaks but no text gives no values"
+                        kind @fix
                     }
                 )
             }
@@ -1343,6 +1502,12 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.ts-api.package-tsconfig
+                        title "Deno 2.9 rejects the generated package's tsconfig.json"
+                        kind @fix
+                    }
                 )
             }
 
@@ -1416,6 +1581,29 @@ children (
                                 text "Todo → Doing (nplan start)"
                             }
                         )
+                    }
+
+                    {
+                        id hardening.cli.concurrent-runs
+                        title "Concurrent runs of one TypeScript pipeline delete each other's bindings and pipeline.json"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:cli.concurrent] [spec:drt:req:bundle.definition])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T09:28:19.42184Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.entry-types
+                        title "run forwards every input as a string, whatever type the pipeline's entry takes"
+                        kind @fix
                     }
                 )
             }
@@ -1565,6 +1753,20 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.cleanup.untracked
+                        title "xml-conv is outside the workspace, cannot build, and declares two modules never committed"
+                        kind @chore
+                        log (
+                            {
+                                at 2026-12-03T09:30:59.797028Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "Question q-z9nr: xml-conv hasn't built since it left the workspace. Should it be restored or deleted? | Options: Restore it (suggested): Add it back to the workspace, commit mangle.rs and validate.rs, and make it build and pass the checks.; Delete it: Remove xml-conv from the repository. The two untracked files go to the Trash with the rest.; Move it out: It belongs in its own repository; I'll take it there. | Answer from brendan@necessary.nu: chose Delete it"
+                            }
+                        )
+                    }
                 )
             }
 
@@ -1572,6 +1774,66 @@ children (
                 id hardening.cross-repo
                 title "Agree how changes to cffi-rs and cg3-rs land: a branch to pin, a pull request, or a direct push"
                 kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T09:15:33.48205Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-ca3m: How should the fixes to cffi-rs and cg3-rs land? | Options: Branch, PR, pin (suggested): Push a feature branch to each repository and open a pull request. divvun-runtime pins the branch's commit until it merges.; Direct push: Push the fixes to cffi `next` and cg3-rs `main`, and point divvun-runtime at those commits.; Local only: Commit in the local clones and use path dependencies. Nothing is pushed, and divvun-runtime only builds on this machine until you push. | Answer from brendan@necessary.nu: chose Direct push"
+                    }
+
+                    {
+                        at 2026-12-03T09:20:37.610479Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.licence
+                title "js/runtime is GPL-3.0-or-later while the crates are MIT OR Apache-2.0"
+                kind @chore
+            }
+
+            {
+                id hardening.warnings
+                title "Clippy and compiler warnings, and the deny-level lints the commit check allows"
+                kind @refactor
+                deps (hardening.cffi.unsafe-fns)
+            }
+        )
+    }
+
+    {
+        id tests
+        title "Tests for the spec rules that have none"
+        kind @test
+        children (
+            {
+                id tests.cli
+                title "Tests for the CLI's untested rules"
+                deps (docs.spec-guides)
+            }
+
+            {
+                id tests.ts-api
+                title "Tests for the TypeScript API's untested rules"
+                deps (docs.spec-guides)
+            }
+
+            {
+                id tests.ffi
+                title "Tests for the C ABI's untested rules"
+                deps (docs.spec-guides hardening.cffi)
+            }
+
+            {
+                id tests.rest
+                title "Tests for every other untested rule: pipelines, bundles, modules, wasm and the bindings"
+                deps (docs.spec-guides)
             }
         )
     }

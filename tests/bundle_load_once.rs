@@ -5,7 +5,7 @@ use std::{process::Command, time::Duration};
 use divvun_runtime::bundle::Bundle;
 use serde_json::json;
 
-// [spec:drt:req:bundle.load/test]
+// [spec:drt:req:bundle.load+1/test]
 /// The bundle's `pipeline.json` is a FIFO, which gives its contents to one
 /// reader only: a load that opened it a second time would wait there for a
 /// writer that never comes.

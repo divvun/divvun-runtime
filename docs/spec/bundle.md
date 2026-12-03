@@ -41,6 +41,14 @@ commands read the bundle's assets.
 > `pipeline.json` or `pipeline.ts` works as well. That directory MUST be the
 > base of the pipeline's `@` paths. Both need the `fs` feature.
 
+> [spec:drt:req:bundle.definition]
+> `Bundle::from_definition(definition, path, name)` MUST load the pipeline
+> `name`, or else the default one, of `definition`, a bundle's definition
+> already parsed, as `bundle.load` says, and MUST NOT read any `pipeline.json`.
+> The bundle's directory is the one `path` gives, as for `Bundle::from_path`:
+> its `assets` subdirectory holds the assets, and it is the base of the
+> pipeline's `@` paths. It needs the `fs` feature.
+
 > [spec:drt:req:bundle.memory]
 > `Bundle::from_bytes(bytes)` MUST load the default pipeline of the bundle
 > archive `bytes`, held in memory, and `Bundle::from_bytes_named(bytes, name)`
@@ -52,14 +60,15 @@ commands read the bundle's assets.
 > archive's members are read in place, so a member stored compressed fails only
 > when it is read.
 
-> [spec:drt:req:bundle.load]
+> [spec:drt:req:bundle.load+1]
 > Loading a pipeline MUST read and parse the bundle's `pipeline.json`, failing
-> with an error located at it when it is missing or malformed; take the named
-> pipeline, or else the default one, failing when there is none
-> (`Pipeline 'name' not found`, `No default pipeline found`); give each command
-> that has no `kind` the kind its command registered; mark the context as a
-> development one when the pipeline is one; and initialize every command, in
-> the order of `commands`, loading its models. A command whose module or
+> with an error located at it when it is missing or malformed, unless it is
+> given the bundle's definition already parsed (`bundle.definition`); take
+> the named pipeline, or else the default one, failing when there is none
+> (`Pipeline 'name' not found`, `No default pipeline found`); give each
+> command that has no `kind` the kind its command registered; mark the context
+> as a development one when the pipeline is one; and initialize every command,
+> in the order of `commands`, loading its models. A command whose module or
 > command this build does not have MUST fail the load (`Module m not found`,
 > `Module m, command c not found`), and so MUST a command that fails to
 > initialize, with its error located at `/commands/<id>`.

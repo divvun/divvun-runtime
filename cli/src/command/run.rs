@@ -811,7 +811,7 @@ async fn run_once(
 // [spec:drt:req:cli.run+1]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]
-// [spec:drt:req:cli.pipeline-json]
+// [spec:drt:req:cli.pipeline-json+1]
 // [spec:drt:req:cli.run-errors]
 pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     let path = args
@@ -828,13 +828,14 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
         } else {
             Bundle::from_bundle(&path).await?
         }
+    } else if let Some((source, definition)) =
+        utils::typescript_definition(shell, &path, args.skip_check)?
+    {
+        Bundle::from_definition(definition, &source, args.pipeline.as_deref()).await?
+    } else if let Some(ref pipeline_name) = args.pipeline {
+        Bundle::from_path_named(&path, pipeline_name).await?
     } else {
-        utils::write_pipeline_json(shell, &path, args.skip_check)?;
-        if let Some(ref pipeline_name) = args.pipeline {
-            Bundle::from_path_named(&path, pipeline_name).await?
-        } else {
-            Bundle::from_path(&path).await?
-        }
+        Bundle::from_path(&path).await?
     };
 
     let config = parse_config(&args.config)?;

@@ -1,46 +1,58 @@
 use std::path::{Path, PathBuf};
 
+use divvun_runtime::ast::PipelineBundle;
 use miette::IntoDiagnostic;
 
 use crate::shell::Shell;
 
-// [spec:drt:req:cli.pipeline-json]
-/// The TypeScript source of the pipeline at `path` and the `pipeline.json`
-/// beside it: `path` itself when it names a `.ts` file, and otherwise the
-/// `pipeline.ts` in the directory `path` names or lies in, if there is one.
-fn pipeline_files(path: &Path) -> Option<(PathBuf, PathBuf)> {
+// [spec:drt:req:cli.pipeline-json+1]
+/// The TypeScript source of the pipeline at `path`, with any links resolved:
+/// `path` itself when it names a `.ts` file, and otherwise the `pipeline.ts`
+/// in the directory `path` names or lies in, if there is one.
+fn pipeline_source(path: &Path) -> miette::Result<Option<PathBuf>> {
     let source = if !path.is_dir() && path.extension().is_some_and(|ext| ext == "ts") {
         path.to_path_buf()
     } else {
-        let dir = if path.is_dir() { path } else { path.parent()? };
-        let source = dir.join("pipeline.ts");
-        if !source.is_file() {
-            return None;
+        let dir = if path.is_dir() {
+            Some(path)
+        } else {
+            path.parent()
+        };
+        match dir.map(|dir| dir.join("pipeline.ts")) {
+            Some(source) if source.is_file() => source,
+            _ => return Ok(None),
         }
-        source
     };
-    let json = source.with_file_name("pipeline.json");
-    Some((source, json))
+    std::fs::canonicalize(&source).into_diagnostic().map(Some)
 }
 
-// [spec:drt:req:cli.pipeline-json]
-/// Writes the `pipeline.json` of the pipeline at `path` afresh from its
-/// TypeScript source, beside that source, once the source is prepared as
-/// [`prepare_typescript_pipeline`] prepares it. A pipeline with no source, as
-/// an unpacked bundle has none, keeps the `pipeline.json` it has.
-pub fn write_pipeline_json(shell: &mut Shell, path: &Path, skip_check: bool) -> miette::Result<()> {
-    let Some((source, json)) = pipeline_files(path) else {
-        return Ok(());
+// [spec:drt:req:cli.pipeline-json+1]
+// [spec:drt:req:cli.concurrent]
+/// The definition of the pipeline at `path`, built in memory from its
+/// TypeScript source once that is prepared as [`prepare_typescript_pipeline`]
+/// prepares it, and that source's path, whose directory holds the
+/// pipeline's assets. `None` for a pipeline with no source, such as an
+/// unpacked bundle, whose `pipeline.json` is read as it is.
+pub fn typescript_definition(
+    shell: &mut Shell,
+    path: &Path,
+    skip_check: bool,
+) -> miette::Result<Option<(PathBuf, PipelineBundle)>> {
+    let Some(source) = pipeline_source(path)? else {
+        return Ok(None);
     };
     prepare_typescript_pipeline(shell, &source, skip_check)?;
     shell
-        .status("Generating", "pipeline.json from TypeScript")
+        .status("Building", "pipeline definition from TypeScript")
         .into_diagnostic()?;
-    crate::deno_rt::save_ast(&source, &json)?;
-    Ok(())
+    let json = crate::deno_rt::dump_ast(&source)?;
+    let definition = PipelineBundle::from_json(json)
+        .map_err(|e| miette::miette!("{} gives no pipeline definition: {}", source.display(), e))?;
+    Ok(Some((source, definition)))
 }
 
-// [spec:drt:req:cli.sync]
+// [spec:drt:req:cli.sync+1]
+// [spec:drt:req:cli.concurrent]
 /// Prepares a TypeScript pipeline for execution by:
 /// 1. Generating/updating .divvun-rt directory with TypeScript bindings
 /// 2. Running `deno check` on the pipeline file (unless skipped)
@@ -49,23 +61,10 @@ pub fn prepare_typescript_pipeline(
     pipeline_path: &Path,
     skip_check: bool,
 ) -> miette::Result<()> {
-    // Generate/update .divvun-rt directory with TypeScript bindings
     let divvun_rt_path = pipeline_path
         .parent()
         .unwrap_or_else(|| std::path::Path::new("./"))
         .join(".divvun-rt");
-
-    // Remove existing .divvun-rt directory
-    match std::fs::remove_dir_all(&divvun_rt_path) {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            return Err(miette::miette!(
-                "Failed to remove .divvun-rt directory: {}",
-                e
-            ));
-        }
-    }
 
     shell
         .status("Generating", "Divvun Runtime TypeScript bindings")
@@ -115,15 +114,16 @@ mod tests {
         Shell::from_write(Box::new(std::io::sink()))
     }
 
-    // [spec:drt:req:cli.pipeline-json/test]
+    // [spec:drt:req:cli.pipeline-json+1/test]
     #[test]
-    fn unpacked_bundle_keeps_its_pipeline_json() {
+    fn unpacked_bundle_gives_no_typescript_definition() {
         let dir = tempfile::tempdir().unwrap();
         let json = dir.path().join("pipeline.json");
         std::fs::write(&json, r#"{"unpacked":true}"#).unwrap();
 
-        write_pipeline_json(&mut quiet_shell(), dir.path(), true).unwrap();
+        let definition = typescript_definition(&mut quiet_shell(), dir.path(), true).unwrap();
 
+        assert!(definition.is_none());
         assert_eq!(
             std::fs::read_to_string(&json).unwrap(),
             r#"{"unpacked":true}"#
@@ -131,9 +131,9 @@ mod tests {
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
-    // [spec:drt:req:cli.pipeline-json/test]
+    // [spec:drt:req:cli.pipeline-json+1/test]
     #[test]
-    fn stale_pipeline_json_is_rewritten_beside_pipeline_ts() {
+    fn typescript_definition_writes_no_pipeline_json() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join("pipeline.ts"),
@@ -149,11 +149,20 @@ export default function reversed(entry: StringEntry): Command {
         let json = dir.path().join("pipeline.json");
         std::fs::write(&json, r#"{"stale":true}"#).unwrap();
 
-        write_pipeline_json(&mut quiet_shell(), dir.path(), true).unwrap();
+        let (source, definition) = typescript_definition(&mut quiet_shell(), dir.path(), true)
+            .unwrap()
+            .expect("a definition from pipeline.ts");
 
-        let written: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
-        assert_eq!(written["default"], "reversed");
-        assert!(written["pipelines"]["reversed"]["commands"]["rev"].is_object());
+        assert_eq!(
+            source,
+            dir.path().canonicalize().unwrap().join("pipeline.ts")
+        );
+        assert_eq!(definition.default, "reversed");
+        assert!(
+            definition.pipelines["reversed"]
+                .commands
+                .contains_key("rev")
+        );
+        assert_eq!(std::fs::read_to_string(&json).unwrap(), r#"{"stale":true}"#);
     }
 }

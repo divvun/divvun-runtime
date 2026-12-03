@@ -833,7 +833,7 @@ pub struct Context {
 }
 
 impl Context {
-    // [spec:drt:req:bundle.load]
+    // [spec:drt:req:bundle.load+1]
     // [spec:drt:req:bundle.path-errors+1]
     /// Reads and parses the bundle's `pipeline.json`. Fails if it is missing,
     /// is a directory, or does not describe a bundle's pipelines.

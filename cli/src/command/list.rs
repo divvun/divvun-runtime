@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use divvun_runtime::bundle::Bundle;
 use miette::IntoDiagnostic;
 use termcolor::Color;
@@ -6,8 +8,8 @@ use crate::{cli::ListArgs, shell::Shell};
 
 use super::utils;
 
-// [spec:drt:sem:cli.list]
-// [spec:drt:req:cli.pipeline-json]
+// [spec:drt:sem:cli.list+1]
+// [spec:drt:req:cli.pipeline-json+1]
 pub async fn list(shell: &mut Shell, args: ListArgs) -> miette::Result<()> {
     let path = args
         .path
@@ -44,8 +46,9 @@ pub async fn list(shell: &mut Shell, args: ListArgs) -> miette::Result<()> {
         Bundle::metadata_from_bundle(&path)
             .await
             .into_diagnostic()?
+    } else if let Some((_, definition)) = utils::typescript_definition(shell, &path, false)? {
+        Arc::new(definition)
     } else {
-        utils::write_pipeline_json(shell, &path, false)?;
         Bundle::metadata_from_path(&path).await.into_diagnostic()?
     };
 

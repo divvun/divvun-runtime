@@ -824,7 +824,7 @@ impl PipelineHandle {
 }
 
 impl Pipe {
-    // [spec:drt:req:bundle.load]
+    // [spec:drt:req:bundle.load+1]
     /// Initializes every command of `defn`, loading its models through
     /// `context`. Fails if a command's module or command is not in this
     /// build, or if a command fails to initialize.

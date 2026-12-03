@@ -19,11 +19,13 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > `divvun-runtime` given neither a subcommand nor `-V` MUST fail with
 > `No command specified`.
 
-> [spec:drt:def:cli.ast]
+> [spec:drt:def:cli.ast+1]
 > The CLI reads a TypeScript pipeline's definition by running it under Deno,
 > `deno run --allow-read` in the pipeline's directory, through a wrapper that
 > imports the pipeline and the `.divvun-rt/mod.ts` beside it by file URL, so
-> that both share one `_current`; it regenerates `.divvun-rt` first. For each
+> that both share one `_current`; it regenerates `.divvun-rt` first. A
+> pipeline file that is a link is read from where the link points, and its
+> `.divvun-rt` is written there, since its imports resolve there. For each
 > exported function that has a name, the wrapper clears `_current`, calls the
 > function with a new `StringEntry`, turns each recorded command's input into
 > `Ref`s, and records the pipeline under the function's name in kebab case,
@@ -159,13 +161,14 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## Writing pipelines and bundles
 
-> [spec:drt:req:cli.sync]
-> `sync` MUST delete `<path>/.divvun-rt`, by default in the current directory,
-> and write the pipeline-authoring API there afresh with `ts::generate`, then
-> fail unless `deno --version` runs. `init` runs `sync` and then writes an
-> example `pipeline.ts` there, replacing any, that runs `example.reverse` and
-> then `example.upper`. `run`, `bundle` and `list` regenerate `.divvun-rt`
-> beside the pipeline the same way before they type-check or read it.
+> [spec:drt:req:cli.sync+1]
+> `sync` MUST write the pipeline-authoring API to `<path>/.divvun-rt`, by
+> default in the current directory, with `ts::generate`, which leaves what is
+> already right there as it is, then fail unless `deno --version` runs. `init`
+> runs `sync` and then writes an example `pipeline.ts` there, replacing any,
+> that runs `example.reverse` and then `example.upper`. `run`, `bundle` and
+> `list` write `.divvun-rt` beside the pipeline the same way before they
+> type-check or read it. None of them deletes `.divvun-rt`.
 
 > [spec:drt:req:cli.bundle]
 > `bundle` MUST package the pipeline at `--pipeline-path`, by default
@@ -183,13 +186,12 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > `drb.type`, `drb.name`, `drb.version` and `drb.locales`, the locales trimmed,
 > with empty ones dropped, and joined with commas.
 
-> [spec:drt:sem:cli.list]
+> [spec:drt:sem:cli.list+1]
 > `list` shows a bundle's pipelines, marking the default one and the dev ones.
 > For a `.drb` it also shows the archive's `drb.type`, `drb.name`,
 > `drb.version` and `drb.locales`, and notes that an archive holds no dev
-> pipelines. For a TypeScript pipeline it reads the `pipeline.json` beside it,
-> generating it first when there is none. (Whether it regenerates one that is
-> there already is `cli.pipeline-json`'s to say.)
+> pipelines. For a TypeScript pipeline it shows the pipelines of the
+> definition `cli.pipeline-json` says it builds.
 
 ## Other programs
 
@@ -207,13 +209,22 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## Defects to fix
 
-> [spec:drt:req:cli.pipeline-json]
+> [spec:drt:req:cli.pipeline-json+1]
 > `run` and `list` MUST read a pipeline's definition from the pipeline's own
-> directory. When that directory holds `pipeline.ts`, they MUST write
-> `pipeline.json` beside it from that file before reading it, whether or not
-> one is there already. When it holds only `pipeline.json`, as an unpacked
-> bundle does, they MUST read that file as it is. They MUST NOT write
-> `pipeline.json` into the current directory.
+> directory. When the path names a `.ts` file, or a directory that holds
+> `pipeline.ts`, or a file in one, they MUST build the definition from that
+> TypeScript file in memory each time, as `dump-ast` gives it, and read the
+> pipeline's assets from that file's directory, where it lies once any link
+> to it is followed. When the directory holds only `pipeline.json`, as an
+> unpacked bundle does, they MUST read that file as it is. They MUST NOT write
+> `pipeline.json` anywhere.
+
+> [spec:drt:req:cli.concurrent]
+> Any number of `run`, `list`, `sync` and `dump-ast` processes MUST be able to
+> use one pipeline at once, none waiting on another, and they MUST NOT write
+> anything that a concurrent one can find missing or read half written.
+> In particular none deletes `.divvun-rt` or writes `pipeline.json`, and each
+> file `ts::generate` replaces appears whole, as `ts-api.generate` says.
 
 > [spec:drt:req:cli.run-errors]
 > A `run` of one input whose pipeline fails MUST print the pipeline's error

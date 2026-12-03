@@ -7,7 +7,7 @@ use crate::{
 
 use super::sync::sync;
 
-// [spec:drt:req:cli.sync]
+// [spec:drt:req:cli.sync+1]
 pub async fn init(shell: &mut Shell, args: InitArgs) -> miette::Result<()> {
     sync(
         shell,
@@ -28,7 +28,7 @@ pub async fn init(shell: &mut Shell, args: InitArgs) -> miette::Result<()> {
     Ok(())
 }
 
-// [spec:drt:req:cli.sync]
+// [spec:drt:req:cli.sync+1]
 const EXAMPLE_TS: &str = r#"import { Command, StringEntry } from './.divvun-rt/mod.ts';
 import * as example from './.divvun-rt/example.ts';
 

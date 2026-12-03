@@ -57,6 +57,9 @@ divvun-runtime run [OPTIONS] [input]
 
 **Path**: `-p, --path <PATH>` takes a `.drb` bundle, a `.ts` pipeline file, or
 a directory containing `pipeline.ts`. It defaults to the current directory.
+A TypeScript pipeline is read afresh each time, in memory: `run` writes no
+`pipeline.json`, and any number of `run`, `list` and `sync` commands may use
+one pipeline at once.
 
 **Input**: the text to process. With no input, `run` starts an interactive
 REPL. When stdin is not a terminal, `run` reads its input from stdin instead,

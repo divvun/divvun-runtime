@@ -66,7 +66,7 @@ fn bundle_directory(path: &Path) -> Result<&Path, Error> {
     })
 }
 
-// [spec:drt:req:bundle.load]
+// [spec:drt:req:bundle.load+1]
 /// Takes the pipeline `name`, or else the default one, from `bundle`, giving
 /// each command whose definition has no `kind` the
 /// [`kind`](modules::CommandDef::kind) its command registered. Fails if the
@@ -156,12 +156,19 @@ impl Bundle {
         Self::from_context(context, pipeline_name).await
     }
 
-    // [spec:drt:req:bundle.load]
-    async fn from_context(
+    // [spec:drt:req:bundle.load+1]
+    async fn from_context(context: Context, pipeline_name: Option<&str>) -> Result<Bundle, Error> {
+        let bundle = Arc::new(context.load_pipeline_bundle().await?);
+        Self::from_context_with(context, bundle, pipeline_name).await
+    }
+
+    // [spec:drt:req:bundle.load+1]
+    // [spec:drt:req:bundle.definition]
+    async fn from_context_with(
         mut context: Context,
+        bundle: Arc<PipelineBundle>,
         pipeline_name: Option<&str>,
     ) -> Result<Bundle, Error> {
-        let bundle = Arc::new(context.load_pipeline_bundle().await?);
         let defn = pipeline_definition(&bundle, pipeline_name)?;
 
         // Update context with pipeline's dev flag
@@ -289,6 +296,28 @@ impl Bundle {
         pipeline_name: &str,
     ) -> Result<Bundle, Error> {
         Self::_from_path_named(contents_path, Some(pipeline_name)).await
+    }
+
+    // [spec:drt:req:bundle.definition]
+    /// Loads the pipeline `pipeline_name`, or else the default one, of
+    /// `definition`, a bundle's `pipeline.json` already parsed, such as the
+    /// CLI builds from a TypeScript pipeline. Reads no `pipeline.json`: only
+    /// the assets, from the bundle directory `contents_path` names, as
+    /// [`from_path`](Self::from_path) takes it. Fails if `definition` has no
+    /// such pipeline.
+    #[cfg(feature = "fs")]
+    pub async fn from_definition<P: AsRef<Path>>(
+        definition: PipelineBundle,
+        contents_path: P,
+        pipeline_name: Option<&str>,
+    ) -> Result<Bundle, Error> {
+        let base = bundle_directory(contents_path.as_ref())?;
+        let context = Context {
+            data: modules::DataRef::Path(base.to_path_buf()),
+            dev: false,
+            base_path: Some(base.to_path_buf()),
+        };
+        Self::from_context_with(context, Arc::new(definition), pipeline_name).await
     }
 
     // [spec:drt:def:pipeline.handle+1]

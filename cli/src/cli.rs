@@ -55,7 +55,7 @@ pub struct DebugDumpAstArgs {
     pub path: PathBuf,
 }
 
-// [spec:drt:req:cli.sync]
+// [spec:drt:req:cli.sync+1]
 #[derive(Parser, Debug)]
 pub struct SyncArgs {
     #[clap(index = 1)]
@@ -140,11 +140,12 @@ pub struct BundleArgs {
     pub locales: Option<String>,
 }
 
-// [spec:drt:sem:cli.list]
+// [spec:drt:sem:cli.list+1]
 #[derive(Parser, Debug)]
 pub struct ListArgs {
     #[clap(index = 1)]
-    /// Path to the bundle file or directory containing pipeline.json.
+    /// Path to a .drb bundle, a .ts pipeline file, or a directory holding
+    /// pipeline.ts or pipeline.json. Defaults to current directory.
     pub path: Option<PathBuf>,
 }
 

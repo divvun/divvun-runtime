@@ -84,7 +84,7 @@ async fn a_pipeline_runs_from_a_bundle_in_memory() {
 }
 
 // [spec:drt:req:bundle.assets.read/test]
-// [spec:drt:req:bundle.load/test]
+// [spec:drt:req:bundle.load+1/test]
 #[tokio::test]
 async fn an_asset_missing_from_the_bundle_is_named() {
     let bytes = bundle_bytes(&[("pipeline.json", &pipeline("absent.cg3"))]).await;

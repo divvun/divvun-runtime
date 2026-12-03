@@ -13,7 +13,7 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
-// [spec:drt:def:cli.ast]
+// [spec:drt:def:cli.ast+1]
 /// The wrapper Deno runs: imports the runtime bindings and the pipeline by
 /// absolute file URL (tokens replaced at runtime), collects the command
 /// registry, and prints the AST as JSON.
@@ -98,17 +98,22 @@ fn file_url(path: &Path) -> String {
     }
 }
 
-// [spec:drt:def:cli.ast]
+// [spec:drt:def:cli.ast+1]
+// [spec:drt:req:cli.concurrent]
 pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Error> {
     // The pipeline runs IN PLACE, not from a tempdir copy, so its own
     // relative imports resolve - a JSON config beside it, a sibling helper
     // module. Copying the source text into a tempdir made every such import
     // dangle at bundle time while `deno check` (run against the real file)
     // passed, which is the worst place for the failure to appear.
-    let mut pipeline_path = std::fs::canonicalize(pipeline_path.as_ref())?;
-    if pipeline_path.is_dir() {
-        pipeline_path = pipeline_path.join("pipeline.ts");
-    }
+    // Deno resolves a linked pipeline's imports from where the link points,
+    // so that is where the bindings must be.
+    let pipeline_path = pipeline_path.as_ref();
+    let pipeline_path = if pipeline_path.is_dir() {
+        std::fs::canonicalize(pipeline_path.join("pipeline.ts"))?
+    } else {
+        std::fs::canonicalize(pipeline_path)?
+    };
     let pipeline_dir = pipeline_path
         .parent()
         .ok_or_else(|| {
@@ -123,18 +128,7 @@ pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Er
     // mod.ts module instance the pipeline imports - a second copy would have
     // its own empty `_current` registry - so both import from here.
     let rt_dir = pipeline_dir.join(".divvun-rt");
-    match std::fs::remove_dir_all(&rt_dir) {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(Error::Io(e)),
-    }
-    match divvun_runtime::ts::generate(&rt_dir) {
-        Ok(_) => {}
-        Err(e) => {
-            eprintln!("Failed to generate TypeScript modules: {:?}", e);
-            return Err(Error::Io(e));
-        }
-    }
+    divvun_runtime::ts::generate(&rt_dir)?;
 
     // The wrapper still lives in a tempdir so nothing is written next to the
     // user's pipeline beyond the bindings; it reaches both real files by URL.
@@ -166,15 +160,4 @@ pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Er
     let json_value: serde_json::Value = serde_json::from_str(&stdout)?;
 
     Ok(json_value)
-}
-
-// [spec:drt:def:cli.ast]
-pub fn save_ast(path: impl AsRef<Path>, output: impl AsRef<Path>) -> Result<(), Error> {
-    let mut path = path.as_ref().to_path_buf();
-    if path.is_dir() {
-        path = path.join("pipeline.ts");
-    }
-    let res = dump_ast(&path)?;
-    std::fs::write(output, serde_json::to_string(&res)?)?;
-    Ok(())
 }

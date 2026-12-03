@@ -17,11 +17,16 @@ every generated module file imports as `mod.ts`.
 > `import * as hfst from "./.divvun-rt/hfst.ts"`. `MODULES` holds every command
 > of the build, by its module's name and then its own.
 
-> [spec:drt:req:ts-api.generate]
+> [spec:drt:req:ts-api.generate+1]
 > `generate(dir)` MUST create `dir` and write `mod.ts` and every module's file
-> into it, replacing files of the same names, and fail with an I/O error when
-> it cannot. Every name a module file imports from `./mod.ts` MUST be one that
-> `init.ts` exports, or `deno check` fails on every synced pipeline.
+> into it, and fail with an I/O error when it cannot. It MUST NOT delete `dir`
+> or any file it writes. A file whose content is already what it would write
+> MUST be left untouched; any other MUST be written to a new file in `dir` and
+> renamed over the old one, so that a reader finds each file whole, with its
+> old content or its new. It MUST then remove every other file directly in
+> `dir`, but not the new files a concurrent `generate` is still writing. Every
+> name a module file imports from `./mod.ts` MUST be one that `init.ts`
+> exports, or `deno check` fails on every synced pipeline.
 
 > [spec:drt:def:ts-api.command-fn+2]
 > Each command becomes an exported function of its name with two overloads,

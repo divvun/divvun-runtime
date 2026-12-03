@@ -32,28 +32,108 @@ pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, Comman
     });
 
 // [spec:drt:def:ts-api+1]
-// [spec:drt:req:ts-api.generate]
+// [spec:drt:req:ts-api.generate+1]
+// [spec:drt:req:cli.concurrent]
 /// Writes the pipeline-authoring API to `output_path`, as `divvun-runtime
 /// sync` writes it to `.divvun-rt`: `mod.ts`, which is `init.ts` without the
 /// runtime's spec annotations, and one file per module of the runtime, each
-/// with a function per command.
+/// with a function per command. It removes every other file there.
+///
+/// Any number of processes may generate into one directory and read from it
+/// at once: a file already as it would be written is left alone, any other
+/// is replaced whole, and the directory is never deleted.
 pub fn generate<P: AsRef<Path>>(output_path: P) -> std::io::Result<()> {
-    let output_path = output_path.as_ref();
-    std::fs::create_dir_all(output_path)?;
+    write_files(output_path.as_ref(), &generated_files()?)
+}
 
-    std::fs::write(output_path.join("mod.ts"), &*MOD_TS)?;
-
+// [spec:drt:req:ts-api.generate+1]
+/// The files [`generate`] writes, by name: `mod.ts` first, then one per
+/// module.
+fn generated_files() -> std::io::Result<Vec<(String, String)>> {
+    let mut files = vec![("mod.ts".to_string(), MOD_TS.clone())];
     for module in crate::modules::get_modules().iter() {
-        let ts_fn = output_path.join(module.name).with_extension("ts");
+        let ts = generate_ts(module).map_err(|_| std::io::Error::other("format failed"))?;
+        files.push((format!("{}.ts", module.name), ts));
+    }
+    Ok(files)
+}
 
-        std::fs::write(
-            &ts_fn,
-            generate_ts(&module)
-                .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "format failed"))?,
-        )?;
+/// Ends the name of a file [`write_files`] writes before renaming it into
+/// place.
+const PENDING_SUFFIX: &str = ".pending";
+
+/// How long a pending file may go unrenamed before [`write_files`] takes it
+/// to be left by a process that died writing it.
+const PENDING_ABANDONED_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+// [spec:drt:req:ts-api.generate+1]
+// [spec:drt:req:cli.concurrent]
+/// Makes the files directly in `dir` the `files` given, by name and
+/// content, so that whoever reads one at any moment finds it whole.
+fn write_files(dir: &Path, files: &[(String, String)]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for (name, content) in files {
+        let path = dir.join(name);
+        match std::fs::read(&path) {
+            Ok(old) if old == content.as_bytes() => continue,
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        let pending = pending_path(dir, name);
+        let written =
+            std::fs::write(&pending, content).and_then(|()| std::fs::rename(&pending, &path));
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&pending);
+            return Err(e);
+        }
     }
 
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if files
+            .iter()
+            .any(|(kept, _)| entry.file_name() == kept.as_str())
+        {
+            continue;
+        }
+        // Another generation may have renamed or removed it since.
+        match remove_stray(&entry) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
     Ok(())
+}
+
+// [spec:drt:req:ts-api.generate+1]
+/// Removes the file `entry` names from a directory [`write_files`] writes,
+/// unless it is a directory, or a pending file young enough that another
+/// generation may still rename it into place.
+fn remove_stray(entry: &std::fs::DirEntry) -> std::io::Result<()> {
+    let metadata = entry.metadata()?;
+    if metadata.is_dir() {
+        return Ok(());
+    }
+    let pending = entry
+        .file_name()
+        .to_string_lossy()
+        .ends_with(PENDING_SUFFIX);
+    if pending && metadata.modified()?.elapsed().unwrap_or_default() < PENDING_ABANDONED_AFTER {
+        return Ok(());
+    }
+    std::fs::remove_file(entry.path())
+}
+
+/// A name in `dir` for the next content of its file `name`, which no other
+/// writer, in this process or another, uses at the same time.
+fn pending_path(dir: &Path, name: &str) -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    dir.join(format!(
+        ".{name}.{}.{n}{PENDING_SUFFIX}",
+        std::process::id()
+    ))
 }
 
 // [spec:drt:req:ts-api.package]
@@ -167,7 +247,7 @@ fn field_doc(shape: Option<&'static facet::Shape>, name: &str) -> Option<String>
     )
 }
 
-// [spec:drt:req:ts-api.generate]
+// [spec:drt:req:ts-api.generate+1]
 fn generate_ts(module: &Module) -> Result<String, std::fmt::Error> {
     Ok(format!("{TS_HEADER}{}", generate_body(module)?))
 }
@@ -404,7 +484,7 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
 }
 
 // [spec:drt:def:ts-api+1]
-// [spec:drt:req:ts-api.generate]
+// [spec:drt:req:ts-api.generate+1]
 const TS_HEADER: &str = r#"import { Arg, Command, PipelineValue } from './mod.ts';
 
 "#;
@@ -462,7 +542,7 @@ impl AsTypeScriptType for crate::modules::Ty {
     }
 }
 
-// [spec:drt:req:ts-api.generate/test]
+// [spec:drt:req:ts-api.generate+1/test]
 /// Every name the generated module files import from `./mod.ts` (via
 /// `TS_HEADER`) must actually be exported by `mod.ts` (i.e. `init.ts`/
 /// `INDEX_TS`). Otherwise `deno check` on a synced bundle fails with TS2305.
@@ -539,4 +619,113 @@ fn mod_ts_carries_no_spec_annotations() {
     assert!(INDEX_TS.contains("[spec:drt:"), "init.ts is annotated");
     assert!(!mod_ts.contains("[spec:"), "{mod_ts}");
     assert!(mod_ts.contains("export class StringEntry"), "{mod_ts}");
+}
+
+#[cfg(test)]
+mod generate_tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+
+    fn set_modified(path: &Path, time: SystemTime) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+    }
+
+    // [spec:drt:req:ts-api.generate+1/test]
+    #[test]
+    fn regenerating_leaves_unchanged_files_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        generate(dir.path()).unwrap();
+        let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        let files: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        for path in &files {
+            set_modified(path, long_ago);
+        }
+
+        generate(dir.path()).unwrap();
+
+        assert_eq!(files.len(), generated_files().unwrap().len());
+        for path in &files {
+            let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+            assert_eq!(modified, long_ago, "{} was written again", path.display());
+        }
+    }
+
+    // [spec:drt:req:ts-api.generate+1/test]
+    #[test]
+    fn regenerating_removes_files_it_no_longer_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        generate(dir.path()).unwrap();
+        let stray = dir.path().join("removed-module.ts");
+        std::fs::write(&stray, "export {};\n").unwrap();
+        let writing = pending_path(dir.path(), "mod.ts");
+        std::fs::write(&writing, "half").unwrap();
+        let abandoned = pending_path(dir.path(), "mod.ts");
+        std::fs::write(&abandoned, "half").unwrap();
+        set_modified(&abandoned, SystemTime::now() - 2 * PENDING_ABANDONED_AFTER);
+        std::fs::create_dir(dir.path().join("subdirectory")).unwrap();
+
+        generate(dir.path()).unwrap();
+
+        assert!(!stray.exists());
+        assert!(!abandoned.exists());
+        assert!(
+            writing.exists(),
+            "a concurrent generation's pending file went"
+        );
+        assert!(dir.path().join("subdirectory").is_dir());
+        assert!(dir.path().join("mod.ts").is_file());
+    }
+
+    // [spec:drt:req:ts-api.generate+1/test]
+    // [spec:drt:req:cli.concurrent/test]
+    #[test]
+    fn readers_never_find_mod_ts_missing_or_partial() {
+        let dir = tempfile::tempdir().unwrap();
+        let ours = generated_files().unwrap();
+        let mut theirs = ours.clone();
+        theirs[0].1.push_str("// Another runtime's mod.ts.\n");
+        generate(dir.path()).unwrap();
+        let mod_ts = dir.path().join("mod.ts");
+        let writing = AtomicBool::new(true);
+
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let mut reads = 0;
+                while writing.load(Ordering::Relaxed) || reads == 0 {
+                    let text = std::fs::read_to_string(&mod_ts).unwrap();
+                    assert!(text == ours[0].1 || text == theirs[0].1, "{text:.80}");
+                    reads += 1;
+                }
+            });
+            let writers: Vec<_> = (0..4)
+                .map(|i| {
+                    let (dir, theirs) = (dir.path(), &theirs);
+                    scope.spawn(move || {
+                        for _ in 0..200 {
+                            if i % 2 == 0 {
+                                generate(dir).unwrap();
+                            } else {
+                                write_files(dir, theirs).unwrap();
+                            }
+                        }
+                    })
+                })
+                .collect();
+            for writer in writers {
+                writer.join().unwrap();
+            }
+            writing.store(false, Ordering::Relaxed);
+            reader.join().unwrap();
+        });
+    }
 }
