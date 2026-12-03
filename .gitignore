@@ -12,3 +12,4 @@ js/runtime/dist/
 
 # The bundle archive the bindings' tests load (examples/binding_fixtures.rs)
 !/bindings/fixtures/*.drb
+.vscode/
