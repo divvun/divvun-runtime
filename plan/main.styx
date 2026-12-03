@@ -1358,6 +1358,17 @@ children (
                                 id hardening.modules.suggest.blank-lines
                                 title "Consecutive blank lines keep the colon of every line after the first"
                                 kind @fix
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.blank-lines])
+                                }
+                                log (
+                                    {
+                                        at 2026-12-03T09:52:40.499745Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
                             }
 
                             {

@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T09:50:21.617169Z
+last_sync_at 2026-12-03T09:55:56.918149Z
 
 rule_versions (
     {id bundle, version 0}
@@ -82,11 +82,12 @@ rule_versions (
     {id divvun.cgspell.models, version 0}
     {id divvun.cgspell.models-errors, version 0}
     {id divvun.cgspell.readings, version 0}
-    {id divvun.suggest, version 1}
+    {id divvun.suggest, version 2}
     {id divvun.suggest-encoding, version 0}
     {id divvun.suggest-fallback-order, version 0}
     {id divvun.suggest-ignore, version 0}
     {id divvun.suggest-span-cohorts, version 0}
+    {id divvun.suggest.blank-lines, version 0}
     {id divvun.suggest.cg-format, version 0}
     {id divvun.suggest.config, version 0}
     {id divvun.suggest.error-tags, version 1}
@@ -792,6 +793,13 @@ impl_evidence (
         {impl_name main, rule hfst.tokenize.ssml.leading-break}
     ), rule_versions_seen (
         {id hfst.tokenize.ssml.leading-break, version 0}
+    )}
+    {id hardening.modules.suggest.blank-lines, covered_rules (
+        divvun.suggest.blank-lines
+    ), covered_claims (
+        {impl_name main, rule divvun.suggest.blank-lines}
+    ), rule_versions_seen (
+        {id divvun.suggest.blank-lines, version 0}
     )}
     {id hardening.modules.suggest.parity, covered_rules (
         divvun.suggest.libdivvun-parity

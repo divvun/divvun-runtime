@@ -187,7 +187,7 @@ pub struct SuggestConfig {
     pub format: Option<String>,
 }
 
-// [spec:drt:sem:divvun.suggest+1]
+// [spec:drt:sem:divvun.suggest+2]
 /// Turns a grammar checker's CG3 stream, after its grammar has marked the
 /// errors, into a report of the errors with their messages and suggested
 /// corrections, and outputs it as JSON (a `GrammarOutput`).
@@ -305,7 +305,7 @@ impl Suggest {
     }
 }
 
-// [spec:drt:sem:divvun.suggest+1]
+// [spec:drt:sem:divvun.suggest+2]
 // [spec:drt:def:divvun.suggest.config]
 // [spec:drt:req:module.blocking-errors]
 // [spec:drt:req:divvun.suggest-ignore]
@@ -418,7 +418,7 @@ struct Cohort {
     errtypes: HashSet<String>, // the error tag(s) of all readings (without leading ampersand)
     coerrtypes: HashSet<String>, // the COERROR error tag(s) of all readings (without leading ampersand)
     added: AddedStatus,
-    raw_pre_blank: String, // blank before cohort, in CG stream format (initial colon, brackets, escaped newlines)
+    pre_blank: String, // blank before cohort, each of its lines unescaped by clean_blank
     errs: Vec<GrammarErr>,
 }
 
@@ -726,7 +726,6 @@ struct Sentence {
     ids_cohorts: HashMap<u32, usize>, // mapping from cohort relation id's to their position in Sentence.cohort vector
     text: String,
     // runstate: RunState,
-    raw_final_blank: String, // blank after last cohort, in CG stream format (initial colon, brackets, escaped newlines)
     errs: Vec<GrammarErr>,
 }
 
@@ -997,6 +996,7 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
 // [spec:drt:req:divvun.suggest.span+2]
 // [spec:drt:req:divvun.suggest-span-cohorts]
 // [spec:drt:req:divvun.suggest.suggestwf-span+1]
+// [spec:drt:req:divvun.suggest.blank-lines]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1040,7 +1040,7 @@ fn build_squiggle_replacement(
         tracing::trace!("i=\t{}", i);
         tracing::trace!("trg.form=\t'{}'", trg.form);
         tracing::trace!("trg.id=\t{}", trg.id);
-        tracing::trace!("trg.raw_pre_blank=\t'{}'", trg.raw_pre_blank);
+        tracing::trace!("trg.pre_blank=\t'{}'", trg.pre_blank);
 
         let mut rep_this_trg = vec![];
         let del = do_delete(trg, err_id, &src.errtypes, &deletions);
@@ -1116,7 +1116,7 @@ fn build_squiggle_replacement(
             let pre_blank = if i == i_left || added_before_blank {
                 String::new()
             } else {
-                clean_blank(&format!("{}{}", prev_added_before_blank, trg.raw_pre_blank))
+                format!("{}{}", prev_added_before_blank, trg.pre_blank)
             };
             if rep_this_trg.is_empty() {
                 reps_next.push(format!(
@@ -1133,7 +1133,7 @@ fn build_squiggle_replacement(
         }
         reps = reps_next;
         prev_added_before_blank = if added_before_blank {
-            trg.raw_pre_blank.clone()
+            trg.pre_blank.clone()
         } else {
             String::new()
         };
@@ -1157,8 +1157,10 @@ fn build_squiggle_replacement(
     }
 }
 
-// [spec:drt:sem:divvun.suggest+1]
-// [spec:drt:req:divvun.suggest.span+2]
+// [spec:drt:req:divvun.suggest.blank-lines]
+/// The text of one blank line, given its text after the `:` that begins it,
+/// unescaped as libdivvun's `clean_blank` unescapes it. A blank of several
+/// lines is each of its lines unescaped on its own, put together.
 fn clean_blank(raw: &str) -> String {
     let mut escaped = false;
     let mut bol = true; // at beginning of line
@@ -1605,13 +1607,14 @@ impl<'a> Suggester<'a> {
         expand_errs(&mut sentence.errs, &text);
     }
 
-    // [spec:drt:sem:divvun.suggest+1]
+    // [spec:drt:sem:divvun.suggest+2]
     // [spec:drt:req:divvun.suggest.libdivvun-parity+1]
+    // [spec:drt:req:divvun.suggest.blank-lines]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
         let input = cg3::Output::new(reader);
         let mut sentence = Sentence::default();
         let mut pos = 0;
-        let mut raw_blank = String::new(); // Accumulated blank for next cohort
+        let mut blank = String::new(); // Accumulated blank for next cohort, unescaped
         let mut current_cohort: Option<Cohort> = None; // Current cohort being built (delayed save pattern)
 
         tracing::debug!("run_sentence with reader length: {}", reader.len());
@@ -1632,9 +1635,8 @@ impl<'a> Suggester<'a> {
                     if current_cohort.is_none() {
                         // The blank before the first cohort is text too, so
                         // that positions count from the start of the input.
-                        let clean = clean_blank(&raw_blank);
-                        sentence.text.push_str(&clean);
-                        pos += clean.len();
+                        sentence.text.push_str(&blank);
+                        pos += blank.len();
                     }
                     // Save the previous cohort if we have one (delayed save pattern)
                     if let Some(mut cohort) = current_cohort.take() {
@@ -1646,9 +1648,8 @@ impl<'a> Suggester<'a> {
                             pos += cohort.form.len();
 
                             // Add to sentence text and update position
-                            let clean = clean_blank(&raw_blank);
-                            sentence.text.push_str(&clean);
-                            pos += clean.len();
+                            sentence.text.push_str(&blank);
+                            pos += blank.len();
                         }
 
                         // Track ID mapping before pushing
@@ -1661,8 +1662,8 @@ impl<'a> Suggester<'a> {
                     }
 
                     // The accumulated blank belongs *before* the cohort we're about to
-                    // build (raw_pre_blank), not after the one we just saved.
-                    let pre_blank = std::mem::take(&mut raw_blank);
+                    // build (pre_blank), not after the one we just saved.
+                    let pre_blank = std::mem::take(&mut blank);
                     current_cohort = Some(self.process_cohort(&cg_cohort, pos, pre_blank));
 
                     // Check for flushing conditions
@@ -1693,14 +1694,13 @@ impl<'a> Suggester<'a> {
                 }
                 cg3::Block::Escaped(escaped) => {
                     tracing::debug!("Accumulating escaped block: {:?}", escaped);
-                    raw_blank.push_str(&escaped);
+                    blank.push_str(&clean_blank(escaped));
                 }
             }
         }
 
-        // The blank still accumulated here trails the last cohort
-        // (raw_final_blank), or is all the input when it has no cohort.
-        let final_blank = clean_blank(&raw_blank);
+        // The blank still accumulated here trails the last cohort, or is all
+        // the input when it has no cohort.
         if let Some(mut cohort) = current_cohort {
             cohort.pos = pos;
 
@@ -1708,7 +1708,7 @@ impl<'a> Suggester<'a> {
             // above this does not advance `pos`.
             if cohort.added == AddedStatus::NotAdded {
                 sentence.text.push_str(&cohort.form);
-                sentence.text.push_str(&final_blank);
+                sentence.text.push_str(&blank);
             }
 
             // Track ID mapping before pushing
@@ -1719,11 +1719,8 @@ impl<'a> Suggester<'a> {
             }
             sentence.cohorts.push(cohort);
         } else {
-            sentence.text.push_str(&final_blank);
+            sentence.text.push_str(&blank);
         }
-
-        // Store any remaining blank as final blank
-        sentence.raw_final_blank = raw_blank;
 
         self.mk_errs(&mut sentence);
         sentence
@@ -1731,11 +1728,11 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:def:divvun.suggest.error-tags+1]
     // [spec:drt:req:divvun.suggest.per-reading]
-    fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, raw_pre_blank: String) -> Cohort {
+    fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, pre_blank: String) -> Cohort {
         let mut cohort = Cohort {
             form: cg_cohort.word_form.to_string(),
             pos,
-            raw_pre_blank,
+            pre_blank,
             ..Default::default()
         };
         let subs: Vec<Reading> = cg_cohort
@@ -1851,6 +1848,9 @@ mod dedup_tests {
         assert_eq!(items, v(&["a", "b", "c"]));
     }
 }
+
+#[cfg(test)]
+mod blank_tests;
 
 #[cfg(test)]
 mod encoding_tests;

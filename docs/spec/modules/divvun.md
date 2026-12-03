@@ -136,22 +136,30 @@ builds with `mod-divvun`.
 
 ## divvun.suggest
 
-> [spec:drt:sem:divvun.suggest+1]
+> [spec:drt:sem:divvun.suggest+2]
 > Running `divvun.suggest` on a grammar checker's CG-3 stream, after its
 > grammar has marked the errors, outputs a JSON report of the errors
 > (`divvun.suggest.report`) or, with `format: "cg"`, the stream with the
 > forms generated for it (`divvun.suggest.cg-format`). The input is checked
 > as one sentence however long it is. The report's `text` is the blank
 > before the first cohort, then each cohort's word form followed by the
-> blank after it, unescaped (`\n` a newline, any other `\x` its `x`, `[`
-> and `]` dropped), leaving out both the form and the blank after it of an
-> added cohort, one with a kept reading tagged `ADDED`, `ADDED-AFTER-BLANK`
-> or `ADDED-BEFORE-BLANK` (with or without `&`); the text of an input with
+> blank after it, unescaped (`divvun.suggest.blank-lines`), leaving out
+> both the form and the blank after it of an added cohort, one with a kept
+> reading tagged `ADDED`, `ADDED-AFTER-BLANK` or `ADDED-BEFORE-BLANK` (with
+> or without `&`); the text of an input with
 > no cohort is its blank. Each distinct error tag (`divvun.suggest.error-tags`) of a
 > cohort gives at most one error. Stream commands and text lines contribute
 > nothing, and a reading line that does not parse is skipped with a
 > warning. (What a word-form line that does not parse does is not settled
 > here: see `cg3.parse-advances`.)
+
+> [spec:drt:req:divvun.suggest.blank-lines]
+> `divvun.suggest` MUST unescape each line of a blank on its own, as
+> libdivvun does, and put the lines' texts together in order. A line's text
+> is what follows the `:` that begins it, with the first `:` in it dropped
+> too, `\n` made a newline, any other `\x` made its `x`, a `\` that ends it
+> dropped, and `[` and `]` dropped. That is the blank both in the report's
+> `text` and where a suggestion puts it (`divvun.suggest.span`).
 
 > [spec:drt:def:divvun.suggest.config]
 > The configuration `divvun.suggest` runs with, given under the command's
