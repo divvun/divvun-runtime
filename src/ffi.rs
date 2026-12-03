@@ -13,7 +13,9 @@
 //! is valid only during the call, and with the context, untouched. A C
 //! function pointer captures nothing, so the context is how the callback
 //! finds where the caller wants the message. The function then returns null,
-//! an empty slice with null data, or false.
+//! an empty slice with null data, or false. An argument it cannot read fails
+//! with a message that names it as the header does, such as
+//! ``argument `path` is null`` or ``argument `path` is not valid UTF-8: …``.
 //!
 //! Every call blocks on one Tokio runtime that all calling threads share, so
 //! a pipeline goes on running when the thread that created it exits.
@@ -92,15 +94,10 @@ impl ToForeign<Result<bool>, u8> for BoolResultMarshaler {
 }
 
 // [spec:drt:req:ffi.errors+1]
-/// An error as the error callback receives it. `#[marshal]` writes an error
-/// with `{:?}`, so this one's `Debug` is its message.
+/// An error as the error callback receives it: `#[marshal]` hands the callback
+/// its `Display` text.
+#[derive(Debug)]
 struct Failure(String);
-
-impl fmt::Debug for Failure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -158,6 +155,7 @@ pub fn link_keep() {
 
 // [spec:drt:sem:ffi.bundle]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Loads the default pipeline of the bundle archive (`.drb`) at
 /// `bundle_path`, and returns the bundle, or null if it fails. Free the
 /// bundle with [`DRT_Bundle_drop`].
@@ -182,6 +180,7 @@ pub fn DRT_Bundle_fromBundle(
 
 // [spec:drt:sem:ffi.bundle]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Loads the default pipeline of the unpacked bundle at `path`, a directory
 /// holding `pipeline.json` and an `assets` directory of the files it names,
 /// or a file in that directory, and returns the bundle, or null if it fails.
@@ -228,6 +227,7 @@ pub unsafe extern "C" fn DRT_Bundle_drop(bundle: *const Bundle) {
 // [spec:drt:sem:ffi.pipeline]
 // [spec:drt:req:ffi.abi.strings]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Starts the bundle's pipeline, and returns it, or null if it fails.
 /// `config`, a JSON object, configures its commands by name; null data means
 /// `{}`. The bundle stays the caller's. Free the pipeline with
@@ -329,6 +329,7 @@ async fn first_output(pipe: &PipelineHandle, input: String) -> Result<Vec<u8>> {
 
 // [spec:drt:sem:ffi.pipeline]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Runs `input` through the pipeline and returns its first output, as
 /// bytes: a string as UTF-8, JSON as its text, and audio as a WAV file.
 /// Free them with [`DRT_Vec_drop`]. Several threads may forward through
@@ -336,23 +337,24 @@ async fn first_output(pipe: &PipelineHandle, input: String) -> Result<Vec<u8>> {
 ///
 /// # Safety
 ///
-/// `pipe` is null, which fails, or a pipeline this library returned that
+/// `handle` is null, which fails, or a pipeline this library returned that
 /// nothing frees before this returns. `input`'s data is null, which fails, or
 /// points to `len` bytes that stay valid until this returns. `__exception` is
 /// null or a function to call with a message and `__context`, which this does
 /// not read.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_PipelineHandle_forward(
-    #[marshal(PipelineHandleBoxRefMarshaler)] pipe: &PipelineHandle,
+    #[marshal(PipelineHandleBoxRefMarshaler)] handle: &PipelineHandle,
     #[marshal(cffi::StrMarshaler)] input: &str,
 ) -> Result<Vec<u8>> {
     let input = input.to_string();
-    RT.block_on(first_output(pipe, input))
+    RT.block_on(first_output(handle, input))
 }
 
 // [spec:drt:sem:ffi.pipeline]
 // [spec:drt:req:ffi.abi.strings]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Starts the bundle's pipeline with `config` (as [`DRT_Bundle_create`]
 /// takes it), runs `input` through it as [`DRT_PipelineHandle_forward`]
 /// does, and stops it. Free the bytes it returns with [`DRT_Vec_drop`]. If it
@@ -384,6 +386,7 @@ pub fn DRT_Bundle_runPipeline(
 
 // [spec:drt:req:ffi.bundle.metadata]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Returns the value of the metadata attribute `key` of the bundle archive
 /// at `bundle_path`, empty if it has none. It reads only the archive's
 /// trailer, so callers can scan every installed bundle without loading
@@ -416,6 +419,7 @@ pub fn DRT_Bundle_metadataAttr(
 
 // [spec:drt:req:ffi.bundle.metadata]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Returns a JSON array of the metadata attribute keys of the bundle archive
 /// at `bundle_path`, read as [`DRT_Bundle_metadataAttr`] reads them. Free the
 /// bytes with [`DRT_Vec_drop`]. If the archive does not open, the slice's
@@ -442,25 +446,26 @@ pub fn DRT_Bundle_metadataKeys(
 
 // [spec:drt:req:ffi.bundle.commands]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Returns a JSON object from the id of each error the bundle's grammar
-/// checker reports to its title, in the first of `locales_json`, a JSON array
-/// of locales, most preferred first, that has one. Free the bytes with
-/// [`DRT_Vec_drop`]. Fails, and the slice's data is null, if `locales_json`
-/// is not a JSON array of strings, or if the bundle has no `suggest` command.
+/// checker reports to its title, in the first of `locales`, a JSON array of
+/// locales, most preferred first, that has one. Free the bytes with
+/// [`DRT_Vec_drop`]. Fails, and the slice's data is null, if `locales` is not
+/// a JSON array of strings, or if the bundle has no `suggest` command.
 ///
 /// # Safety
 ///
 /// `bundle` is null, which fails, or a bundle this library returned that
-/// nothing frees before this returns. `locales_json`'s data is null, which
-/// fails, or points to `len` bytes that stay valid until this returns.
+/// nothing frees before this returns. `locales`'s data is null, which fails,
+/// or points to `len` bytes that stay valid until this returns.
 /// `__exception` is null or a function to call with a message and
 /// `__context`, which this does not read.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_errorPreferences(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
-    #[marshal(cffi::StrMarshaler)] locales_json: &str,
+    #[marshal(cffi::StrMarshaler)] locales: &str,
 ) -> Result<Vec<u8>> {
-    let locales: Vec<String> = serde_json::from_str(locales_json).map_err(|e| {
+    let locales: Vec<String> = serde_json::from_str(locales).map_err(|e| {
         failure(Message::new(format!(
             "the locales are not a JSON array of strings: {e}"
         )))
@@ -475,6 +480,7 @@ pub fn DRT_Bundle_errorPreferences(
 
 // [spec:drt:req:ffi.bundle.commands]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Returns a JSON array of the locales the bundle's grammar checker has
 /// messages for, sorted. Free the bytes with [`DRT_Vec_drop`]. Fails, and the
 /// slice's data is null, if the bundle has no `suggest` command.
@@ -497,6 +503,7 @@ pub fn DRT_Bundle_messageLocales(
 // [spec:drt:req:ffi.bundle.commands]
 // [spec:drt:req:divvun.cgspell.is-correct-input]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
 /// Returns whether the bundle's speller accepts `word` as a single entry,
 /// asked of the cgspell acceptor directly rather than by running the
 /// pipeline. A string with a space in it is accepted only as a multi-word
@@ -558,10 +565,9 @@ mod tests {
     #[test]
     fn a_failure_carries_its_message_and_help() {
         let error = failure(Message::new("it broke").with_help("at pipeline.json"));
-        assert_eq!(format!("{error:?}"), "it broke (at pipeline.json)");
         assert_eq!(error.to_string(), "it broke (at pipeline.json)");
         let plain = failure(Message::new("it broke"));
-        assert_eq!(format!("{plain:?}"), "it broke");
+        assert_eq!(plain.to_string(), "it broke");
     }
 
     fn slice(s: &str) -> cffi::Slice<u8> {
@@ -599,9 +605,8 @@ mod tests {
         assert!(error.contains("/nowhere/"), "{error}");
     }
 
-    // [spec:drt:req:ffi.threads/test]
-    #[test]
-    fn a_pipeline_outlives_the_thread_that_created_it() {
+    /// An unpacked bundle whose pipeline reverses its input.
+    fn reversing_bundle() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let pipeline = serde_json::json!({
             "entry": { "value_type": "string" },
@@ -617,6 +622,54 @@ mod tests {
             }
         });
         std::fs::write(dir.path().join("pipeline.json"), pipeline.to_string()).unwrap();
+        dir
+    }
+
+    // [spec:drt:req:ffi.errors.arguments+1/test]
+    #[test]
+    fn unreadable_arguments_go_by_their_header_names() {
+        let null = || cffi::Slice {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        let mut error = None;
+
+        unsafe { DRT_Bundle_fromPath(null(), Some(keep_error), context(&mut error)) };
+        assert_eq!(error.take().as_deref(), Some("argument `path` is null"));
+
+        let not_utf8 = b"a\xffb";
+        let not_utf8 = cffi::Slice {
+            data: not_utf8.as_ptr().cast_mut(),
+            len: not_utf8.len(),
+        };
+        unsafe { DRT_Bundle_fromPath(not_utf8, Some(keep_error), context(&mut error)) };
+        let message = error.take().unwrap();
+        assert!(
+            message.starts_with("argument `path` is not valid UTF-8: "),
+            "{message}"
+        );
+
+        let handle = std::ptr::null_mut();
+        unsafe {
+            DRT_PipelineHandle_forward(handle, slice("abc"), Some(keep_error), context(&mut error))
+        };
+        assert_eq!(error.take().as_deref(), Some("argument `handle` is null"));
+
+        let dir = reversing_bundle();
+        let path = slice(dir.path().to_str().unwrap());
+        let bundle = unsafe { DRT_Bundle_fromPath(path, Some(keep_error), context(&mut error)) };
+        assert!(!bundle.is_null(), "{error:?}");
+        unsafe {
+            DRT_Bundle_errorPreferences(bundle, null(), Some(keep_error), context(&mut error))
+        };
+        assert_eq!(error.take().as_deref(), Some("argument `locales` is null"));
+        unsafe { DRT_Bundle_drop(bundle) };
+    }
+
+    // [spec:drt:req:ffi.threads/test]
+    #[test]
+    fn a_pipeline_outlives_the_thread_that_created_it() {
+        let dir = reversing_bundle();
         let path = dir.path().to_str().unwrap().to_string();
 
         let (bundle, pipe) = std::thread::spawn(move || {

@@ -147,7 +147,9 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > from: a returned buffer's capacity MUST equal its length when it is handed
 > out, whatever the allocator did with `shrink_to_fit`.
 
-> [spec:drt:req:ffi.errors.arguments]
-> An argument the library cannot read, such as a string that is not UTF-8 or
-> null data where a string is required, MUST reach the error callback as a
-> readable message naming the argument, not as Rust's debug output.
+> [spec:drt:req:ffi.errors.arguments+1]
+> An argument the library cannot read MUST reach the error callback as a
+> message that names it as the header does, not as Rust's debug output:
+> ``argument `path` is null`` for a null handle, or for null data where a
+> string is required, and ``argument `path` is not valid UTF-8: `` followed by
+> where its bytes stop being UTF-8, for a string that is not.

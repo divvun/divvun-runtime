@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T10:31:53.197874Z
+last_sync_at 2026-12-03T10:34:59.073704Z
 
 rule_versions (
     {id bundle, version 0}
@@ -118,7 +118,7 @@ rule_versions (
     {id ffi.bundle.commands, version 0}
     {id ffi.bundle.metadata, version 0}
     {id ffi.errors, version 1}
-    {id ffi.errors.arguments, version 0}
+    {id ffi.errors.arguments, version 1}
     {id ffi.memory, version 0}
     {id ffi.memory.drop, version 0}
     {id ffi.memory.exact, version 0}
@@ -723,6 +723,13 @@ impl_evidence (
         {impl_name main, rule wasm.sink.panics}
     ), rule_versions_seen (
         {id wasm.sink.panics, version 0}
+    )}
+    {id hardening.cffi.argument-errors, covered_rules (
+        ffi.errors.arguments
+    ), covered_claims (
+        {impl_name main, rule ffi.errors.arguments}
+    ), rule_versions_seen (
+        {id ffi.errors.arguments, version 1}
     )}
     {id hardening.cffi.doc-attrs, covered_rules (
         ffi.abi.documented
