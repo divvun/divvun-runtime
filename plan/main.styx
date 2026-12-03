@@ -1308,6 +1308,44 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.pipeline.glob-links
+                        title "A ** glob lists a linked asset directory's files under one of its two paths, whichever read_dir gives first"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.glob.links])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T23:48:38.470341Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "From batch 7: src/util/asset_glob.rs `walk_dir` keeps one visited set for the whole walk, so under `**` a directory reached twice (once directly, once through a link that stays inside the assets) is listed once, under whichever path read_dir yields first. The result depends on filesystem order. Make it deterministic: sort each directory's entries, and list a linked directory's files under every path that reaches it, guarding against cycles with the (dev, inode) pairs on the current path rather than a global set. State it in bundle.assets.glob (bump), and test a link to a sibling asset directory giving both paths, in the same order on every run, plus a link cycle that ends."
+                            }
+
+                            {
+                                at 2026-12-03T23:53:48.704918Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.drb-rewrite
+                        title "A .drb rewritten while a bundle has it open is read through the old archive's index"
+                        kind @fix
+                        log (
+                            {
+                                at 2026-12-03T23:48:38.607428Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "From batch 7: a Bundle opened from a .drb keeps the archive's index (box format) and reopens the file by path for each read. If the .drb is rewritten in place (not renamed over) while the bundle is open, later reads use old offsets on new bytes and can return another member's data. Keep the archive's file handle open for the bundle's lifetime (so a rename-over is harmless), and on each read check that the archive's length and mtime still match what was opened; if not, fail with an error that the archive changed while open, naming it. Write the rule (bundle.archive.*), and test an in-place rewrite giving that error rather than wrong bytes, and a rename-over leaving the open bundle reading its own archive."
+                            }
+                        )
+                    }
                 )
             }
 
@@ -2393,6 +2431,20 @@ children (
                         author "brendan@necessary.nu"
                         kind @status
                         text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.feature-deps
+                title "Dependencies only tests or some features use are always built, and the tests don't build with small feature sets"
+                kind @chore
+                log (
+                    {
+                        at 2026-12-03T23:48:38.729984Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "From batch 7: cargo's unused-dependency warnings (which -D warnings misses): `hound` (Cargo.toml:91) is used only by a test in src/modules/mod.rs, so it belongs in dev-dependencies (or behind the feature that test needs); `rayon` and `regex` are unused with no default features, so make them optional and enable them from the features that use them. Also, `cargo test --all-targets` doesn't build with small feature sets (e.g. mod-cg3's cache_tests need DataRef::Path, i.e. fs): gate those tests on the features they need, so `cargo test -p divvun-runtime --no-default-features --features <one module>` builds for each module. Check with cargo's own warnings, not clippy's. Whether CI runs these is docs.fieldbook-ci's call; no commit-check change unless it fits the budget."
                     }
                 )
             }

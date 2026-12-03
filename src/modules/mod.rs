@@ -1098,7 +1098,7 @@ impl Context {
         }
     }
 
-    // [spec:drt:req:bundle.assets.glob+2]
+    // [spec:drt:req:bundle.assets.glob+3]
     // [spec:drt:req:bundle.assets.glob-uniform]
     // [spec:drt:req:bundle.assets.confined+1]
     // [spec:drt:req:bundle.assets.links]
@@ -1110,7 +1110,8 @@ impl Context {
     /// any one; a component that is `**` matches any number of components. It
     /// matches alike in a bundle archive, in a file or in memory, and in a
     /// bundle's directory, links followed there while they stay within the
-    /// assets. A pattern that starts with `@` matches the files a dev
+    /// assets, and a file that links reach by several paths given under each
+    /// of them. A pattern that starts with `@` matches the files a dev
     /// pipeline's `@` paths name, and gives `@` paths; it fails as any other
     /// `@` path does outside a dev pipeline. Any other pattern is read
     /// lexically, as an asset path is, and fails as one that could name

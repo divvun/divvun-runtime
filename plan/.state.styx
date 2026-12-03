@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T23:47:09.567535Z
+last_sync_at 2026-12-03T23:55:05.454034Z
 
 rule_versions (
     {id bundle, version 0}
@@ -8,8 +8,9 @@ rule_versions (
     {id bundle.assets, version 1}
     {id bundle.assets.confined, version 1}
     {id bundle.assets.dev-paths, version 0}
-    {id bundle.assets.glob, version 2}
+    {id bundle.assets.glob, version 3}
     {id bundle.assets.glob-uniform, version 0}
+    {id bundle.assets.glob.links, version 0}
     {id bundle.assets.identity, version 1}
     {id bundle.assets.identity.rebuilt, version 0}
     {id bundle.assets.links, version 0}
@@ -350,6 +351,7 @@ derived_priorities (
     {id hardening.cli.repl-help, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.cross-repo, priority 0, derived_at 2026-11-21T16:56:21.040825Z}
     {id hardening.feature-builds, priority 3, derived_at 2026-12-03T23:08:54.819387Z}
+    {id hardening.feature-deps, priority 0, derived_at 2026-12-03T23:55:05.454034Z}
     {id hardening.licence, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
     {id hardening.modules.cg3-cache, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
     {id hardening.modules.cg3-cache-drb, priority 0, derived_at 2026-12-03T23:08:54.819387Z}
@@ -378,7 +380,9 @@ derived_priorities (
     {id hardening.pipeline.asset-symlinks, priority 0, derived_at 2026-12-03T23:18:30.590396Z}
     {id hardening.pipeline.assets-glob, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.backpressure, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.pipeline.drb-rewrite, priority 0, derived_at 2026-12-03T23:55:05.454034Z}
     {id hardening.pipeline.entry-type, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.pipeline.glob-links, priority 0, derived_at 2026-12-03T23:55:05.454034Z}
     {id hardening.pipeline.parse-once, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.test-barrier, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
     {id hardening.pipeline.version, priority 1, derived_at 2026-11-21T13:51:46.272446Z}
@@ -1075,6 +1079,13 @@ impl_evidence (
         {impl_name main, rule pipeline.entry-type}
     ), rule_versions_seen (
         {id pipeline.entry-type, version 0}
+    )}
+    {id hardening.pipeline.glob-links, covered_rules (
+        bundle.assets.glob.links
+    ), covered_claims (
+        {impl_name main, rule bundle.assets.glob.links}
+    ), rule_versions_seen (
+        {id bundle.assets.glob.links, version 0}
     )}
     {id hardening.pipeline.version, covered_rules (
         pipeline.definition.version-check

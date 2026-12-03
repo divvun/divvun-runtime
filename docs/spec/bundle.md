@@ -155,7 +155,7 @@ commands read the bundle's assets.
 > context`, neither naming a file; every other failure names the file, as its
 > error's file.
 
-> [spec:drt:req:bundle.assets.glob+2]
+> [spec:drt:req:bundle.assets.glob+3]
 > `Context::load_files_glob(pattern)` MUST give every asset whose path matches
 > `pattern`, each with its asset path, sorted by path. `pattern` is a glob of
 > the components `/` separates, empty ones and `.` left out: in a component,
@@ -164,7 +164,17 @@ commands read the bundle's assets.
 > matches itself. A pattern that starts with `@` matches, in the same way, the
 > files that `@` paths name, and gives each as an `@` path; it fails where an
 > `@` path does (`bundle.assets.dev-paths`). In a bundle's directory, links
-> are followed as far as they stay within the assets (`bundle.assets.links`).
+> are followed as far as they stay within the assets (`bundle.assets.links`),
+> and a file is matched under each path that reaches it
+> (`bundle.assets.glob.links`).
+
+> [spec:drt:req:bundle.assets.glob.links]
+> In a bundle's directory, and for `@` paths, `Context::load_files_glob` MUST
+> give a file that more than one path reaches, through links to directories,
+> under each of those paths that matches, so that the same files give the same
+> matches on every run, whatever order the file system lists a directory in.
+> A walk MUST NOT enter a directory it is already within, by whichever path it
+> came there, so a walk round a loop of links ends.
 
 > [spec:drt:req:bundle.assets.glob-uniform]
 > Matching a glob against a bundle's assets MUST accept the same patterns,
