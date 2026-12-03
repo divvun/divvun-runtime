@@ -187,7 +187,7 @@ pub struct SuggestConfig {
     pub format: Option<String>,
 }
 
-// [spec:drt:sem:divvun.suggest+2]
+// [spec:drt:sem:divvun.suggest+3]
 /// Turns a grammar checker's CG3 stream, after its grammar has marked the
 /// errors, into a report of the errors with their messages and suggested
 /// corrections, and outputs it as JSON (a `GrammarOutput`).
@@ -305,7 +305,7 @@ impl Suggest {
     }
 }
 
-// [spec:drt:sem:divvun.suggest+2]
+// [spec:drt:sem:divvun.suggest+3]
 // [spec:drt:def:divvun.suggest.config]
 // [spec:drt:req:module.blocking-errors]
 // [spec:drt:req:divvun.suggest-ignore]
@@ -1285,8 +1285,8 @@ struct Suggester<'a> {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarOutput {
     /// The text, rebuilt from the stream's word forms and the blanks before,
-    /// between and after them, leaving out cohorts tagged as added (`&ADDED`
-    /// and its variants).
+    /// between and after them, leaving out the forms of cohorts tagged as
+    /// added (`&ADDED` and its variants) but not the blanks after them.
     pub text: String,
     /// The errors found. Errors that overlap are each widened to cover the
     /// other, with their suggestions widened to match.
@@ -1607,9 +1607,10 @@ impl<'a> Suggester<'a> {
         expand_errs(&mut sentence.errs, &text);
     }
 
-    // [spec:drt:sem:divvun.suggest+2]
+    // [spec:drt:sem:divvun.suggest+3]
     // [spec:drt:req:divvun.suggest.libdivvun-parity+1]
     // [spec:drt:req:divvun.suggest.blank-lines]
+    // [spec:drt:req:divvun.suggest.added-blank]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
         let input = cg3::Output::new(reader);
         let mut sentence = Sentence::default();
@@ -1642,15 +1643,14 @@ impl<'a> Suggester<'a> {
                     if let Some(mut cohort) = current_cohort.take() {
                         cohort.pos = pos;
 
-                        // Add cohort form to text and update position
+                        // An added cohort's form is not in the text, but
+                        // the blank after it is, as in libdivvun.
                         if cohort.added == AddedStatus::NotAdded {
                             sentence.text.push_str(&cohort.form);
                             pos += cohort.form.len();
-
-                            // Add to sentence text and update position
-                            sentence.text.push_str(&blank);
-                            pos += blank.len();
                         }
+                        sentence.text.push_str(&blank);
+                        pos += blank.len();
 
                         // Track ID mapping before pushing
                         if cohort.id != 0 {
@@ -1708,7 +1708,6 @@ impl<'a> Suggester<'a> {
             // above this does not advance `pos`.
             if cohort.added == AddedStatus::NotAdded {
                 sentence.text.push_str(&cohort.form);
-                sentence.text.push_str(&blank);
             }
 
             // Track ID mapping before pushing
@@ -1718,9 +1717,8 @@ impl<'a> Suggester<'a> {
                     .insert(cohort.id, sentence.cohorts.len());
             }
             sentence.cohorts.push(cohort);
-        } else {
-            sentence.text.push_str(&blank);
         }
+        sentence.text.push_str(&blank);
 
         self.mk_errs(&mut sentence);
         sentence

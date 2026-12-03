@@ -1150,6 +1150,13 @@ children (
                                 kind @blocker
                                 text "Needs an include-resolver hook in cg3-rs. Pushing cg3-rs changes waits on the operator saying how they should land (a branch to pin, a pull request, or main)."
                             }
+
+                            {
+                                at 2026-12-03T09:59:17.497932Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "cg3-rs main (ff140b5f) has the resolver: cg3::embed::CompiledGrammar::from_text(source, root_name, resolver, &LoadOptions), with IncludeResolver::read(name, includer) -> Result<Included, UnreadableInclude>, which must be 'static. A refused include stops the whole parse, naming the include (86c563f7). Pass a normalised bundle-relative root name. Since the pin (9005fb1), the grammar phases changed: TextualParser::new takes a GrammarDraft, and reindex+shared_core became grammar.finish() -> GrammarCore. cg3::embed, cg3::mwesplit and cg3::convert can replace the hand-built FormatConverter and MweSplitApplicator code. TextualParser still defaults to FileResolver, so divvun-runtime reads host files until it switches to from_text."
+                            }
                         )
                     }
 
@@ -1375,6 +1382,17 @@ children (
                                 id hardening.modules.suggest.added-cohort-blank
                                 title "An error's text leaves out the blank after an added cohort, which libdivvun includes"
                                 kind @fix
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.added-blank])
+                                }
+                                log (
+                                    {
+                                        at 2026-12-03T09:56:15.220153Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
                             }
                         )
                         log (
@@ -1398,6 +1416,13 @@ children (
                         id hardening.modules.ssml-breaks-only
                         title "An SSML input with breaks but no text gives no values"
                         kind @fix
+                    }
+
+                    {
+                        id hardening.modules.cg3-external
+                        title "A bundle's grammar can run any shell command through an EXTERNAL rule"
+                        kind @fix
+                        deps (hardening.modules.cg3-include)
                     }
                 )
             }

@@ -163,7 +163,7 @@ fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
 }
 
 // [spec:drt:req:divvun.suggest.libdivvun-parity+1/test]
-// [spec:drt:sem:divvun.suggest+2/test]
+// [spec:drt:sem:divvun.suggest+3/test]
 // [spec:drt:req:divvun.suggest.per-reading/test]
 // [spec:drt:req:divvun.suggest.relations-multi/test]
 // [spec:drt:def:divvun.suggest.error-tags+1/test]
