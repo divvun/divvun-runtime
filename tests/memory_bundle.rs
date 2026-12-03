@@ -58,7 +58,7 @@ fn pipeline(grammar_path: &str) -> Vec<u8> {
 
 // [spec:drt:req:bundle.memory/test]
 // [spec:drt:req:bundle.pipelines/test]
-// [spec:drt:def:bundle.assets/test]
+// [spec:drt:def:bundle.assets+1/test]
 #[tokio::test]
 async fn a_pipeline_runs_from_a_bundle_in_memory() {
     let bytes = bundle_bytes(&[

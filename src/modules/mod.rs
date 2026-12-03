@@ -812,15 +812,16 @@ impl<T> FstLoader for T where
 }
 
 // [spec:drt:def:bundle.context]
-// [spec:drt:def:bundle.assets]
+// [spec:drt:def:bundle.assets+1]
 /// A bundle as its commands see it: its pipeline definitions and its assets,
 /// wherever the bundle lies.
 ///
 /// A command names an asset by its path among the bundle's assets: under
 /// the `assets` directory of a bundle read from a directory, or from the
-/// root of a bundle archive. A dev pipeline may also name a file by a path
-/// that starts with `@`, relative to [`base_path`](Self::base_path); any
-/// other pipeline fails to load it.
+/// root of a bundle archive. The path is read lexically, and one that could
+/// name anything outside the assets fails to load. A dev pipeline may also
+/// name a file by a path that starts with `@`, relative to
+/// [`base_path`](Self::base_path); any other pipeline fails to load it.
 pub struct Context {
     pub(crate) data: DataRef,
     /// Whether the pipeline being run is a dev pipeline, which may load
@@ -897,8 +898,13 @@ impl Context {
         Ok(bundle)
     }
 
-    // [spec:drt:def:bundle.assets]
+    // [spec:drt:def:bundle.assets+1]
     // [spec:drt:req:bundle.assets.dev-paths]
+    // [spec:drt:req:bundle.assets.confined]
+    /// Where the file `path` names lies: an asset path, read lexically, within
+    /// the assets, or a dev pipeline's `@` path within the bundle's directory.
+    /// Fails for an asset path that could name anything outside the assets,
+    /// and for an `@` path outside a dev pipeline.
     fn resolve_path(&self, path: &str) -> Result<PathBuf, Error> {
         if path.starts_with('@') {
             // @ prefix - only allowed in dev mode
@@ -915,13 +921,15 @@ impl Context {
                 .ok_or_else(|| Error::msg("base_path not set for dev context"))?;
             Ok(base.join(relative_path))
         } else {
-            // Regular path - loads from assets/
+            let asset = crate::util::asset_path::normalise(path).map_err(|why| {
+                Error::msg(format!("cannot read asset `{path}` ({why})")).at_file(path)
+            })?;
             match &self.data {
-                DataRef::Memory(_) => Ok(PathBuf::from(path)),
+                DataRef::Memory(_) => Ok(PathBuf::from(asset)),
                 #[cfg(feature = "fs")]
-                DataRef::BoxFile(_) => Ok(PathBuf::from(path)),
+                DataRef::BoxFile(_) => Ok(PathBuf::from(asset)),
                 #[cfg(feature = "fs")]
-                DataRef::Path(p) => Ok(p.join("assets").join(path)),
+                DataRef::Path(p) => Ok(p.join("assets").join(asset)),
             }
         }
     }
@@ -1085,6 +1093,7 @@ impl Context {
 
     // [spec:drt:req:bundle.assets.glob+1]
     // [spec:drt:req:bundle.assets.glob-uniform]
+    // [spec:drt:req:bundle.assets.confined]
     /// Reads every asset whose path matches `pattern`, each with its asset
     /// path, relative to the assets, sorted by path.
     ///
@@ -1094,9 +1103,19 @@ impl Context {
     /// matches alike in a bundle archive, in a file or in memory, and in a
     /// bundle's directory, links followed there. A pattern that starts with
     /// `@` matches the files a dev pipeline's `@` paths name, and gives `@`
-    /// paths; it fails as any other `@` path does outside a dev pipeline.
+    /// paths; it fails as any other `@` path does outside a dev pipeline. Any
+    /// other pattern is read lexically, as an asset path is, and fails as one
+    /// that could name anything outside the assets does.
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
-        let glob = crate::util::asset_glob::AssetGlob::new(pattern);
+        let pattern = if pattern.starts_with('@') {
+            pattern.to_string()
+        } else {
+            crate::util::asset_path::normalise(pattern).map_err(|why| {
+                Error::msg(format!("cannot match assets against `{pattern}` ({why})"))
+                    .at_file(pattern)
+            })?
+        };
+        let glob = crate::util::asset_glob::AssetGlob::new(&pattern);
         let mut paths: Vec<String> = match &self.data {
             DataRef::Memory(bundle) if !glob.is_dev() => bundle
                 .files
@@ -1589,7 +1608,7 @@ mod context_tests {
         );
     }
 
-    // [spec:drt:def:bundle.assets/test]
+    // [spec:drt:def:bundle.assets+1/test]
     // [spec:drt:req:bundle.assets.dev-paths/test]
     // [spec:drt:req:bundle.assets.read/test]
     #[cfg(feature = "fs")]

@@ -438,6 +438,13 @@ children (
                         kind @decision
                         text "Question q-sts2: Two Fieldbook nodes are claimed by a session that's no longer running. Can the producer fixes go ahead beside them? | Options: Work beside them (suggested): Leave both claims and their worktrees as they are. The fixes go in their own worktree.; Release them: Unclaim both nodes. Their worktrees and uncommitted work stay on disk for you.; Wait: Leave Fieldbook alone until you've dealt with those sessions. | Answer from brendan@necessary.nu: chose Work beside them"
                     }
+
+                    {
+                        at 2026-12-03T11:14:07.321398Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Fieldbook main (872efc6f, private repo necessary-nu/fieldbook) fills all three gaps: 59142139 TypeScript `export * as ns`; cb259c85 unversioned package references; 872efc6f Swift system-library module maps. The producers aren't on PATH: build them in ~/git/necessary/fieldbook (`cargo build --release` for fieldbook-cli, fieldbook-rust, fieldbook-swift, fieldbook-jvm and producers/typescript/crates/fieldbook-typescript), and put their target dirs on PATH for the producing commands only; don't install. Per gap:\n- swift-modulemaps: plain `import CDivvunRuntime` works; drop @_implementationOnly.\n- ts-namespaces: src/ts.rs emits plain module files plus index.ts with `export * from \"./mod.ts\"` and one `/** doc */ export * as <name> from \"./<name>.ts\"` per module. Don't also `export *` a module that's re-exported as a namespace. Update the test `a_package_exports_every_module_as_a_namespace`.\n- package-names: fieldbook.styx `packages ( {package \"cargo:divvun-runtime\", producer rust, label \"Rust\"} {package \"swiftpm:DivvunRuntime\", producer swift, label \"Swift\"} {package \"maven:no.divvun:divvun-runtime\", producer jvm, label \"Java\"} {package \"npm:@divvun/runtime\", producer wasm, label \"JavaScript\"} {package \"npm:@divvun/runtime-pipeline\", producer pipeline, label \"Pipelines\"} )`. Once `packages` is present, only the listed packages publish, so list every crate the Rust bundle should show. The label becomes the URL directory. Confirm the Maven name with `fieldbook check`."
+                    }
                 )
             }
 
@@ -1094,6 +1101,17 @@ children (
                         id hardening.pipeline.asset-paths
                         title "A directory bundle's asset paths can name any file on the host"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.confined])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T11:11:24.684771Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }

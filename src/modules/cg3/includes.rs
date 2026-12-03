@@ -2,12 +2,13 @@
 //! bundle's [`Context`], whatever kind of bundle it is.
 
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ::cg3::embed::{IncludeResolver, Included, UnreadableInclude};
 
 use crate::modules::{Context, DataRef, Error};
+use crate::util::asset_path::{Lexical, unrooted};
 
 // [spec:drt:req:cg3.vislcg3.include+1]
 /// Reads the files a grammar's `INCLUDE`s name from its bundle's assets.
@@ -65,21 +66,10 @@ pub(crate) fn root_name(path: &str) -> String {
 /// names: `name` joined to the includer's directory, normalised. Fails, saying
 /// why, for a name that could reach anything but the assets.
 fn resolve(name: &str, includer: &str) -> Result<String, &'static str> {
-    let absolute = Path::new(name)
-        .components()
-        .any(|c| matches!(c, Component::Prefix(_) | Component::RootDir));
-    if name.starts_with('/') || absolute {
-        return Err("an absolute path, outside the bundle's assets");
-    }
-    if name.starts_with('~') {
-        return Err("a home directory, outside the bundle's assets");
-    }
     if name.starts_with('@') {
         return Err("a dev pipeline's path, which no include may name");
     }
-    if name.contains('\\') {
-        return Err("a backslash, which no asset path has");
-    }
+    unrooted(name)?;
 
     let (dev, includer) = match includer.strip_prefix('@') {
         Some(includer) => ("@", includer),
@@ -92,50 +82,6 @@ fn resolve(name: &str, includer: &str) -> Result<String, &'static str> {
         return Err("outside the bundle's assets");
     }
     Ok(format!("{dev}{resolved}"))
-}
-
-/// A `/`-separated path read lexically: `.` and empty components dropped, and
-/// each `..` taking away the component before it, or, with none, climbing
-/// above where the path starts.
-struct Lexical<'a> {
-    absolute: bool,
-    /// How many directories above where it starts the path climbs.
-    ups: usize,
-    parts: Vec<&'a str>,
-}
-
-impl<'a> Lexical<'a> {
-    fn of(path: &'a str) -> Lexical<'a> {
-        let mut lexical = Lexical {
-            absolute: path.starts_with('/'),
-            ups: 0,
-            parts: Vec::new(),
-        };
-        for part in path.split('/') {
-            match part {
-                "" | "." => {}
-                ".." => {
-                    if lexical.parts.pop().is_none() && !lexical.absolute {
-                        lexical.ups += 1;
-                    }
-                }
-                part => lexical.parts.push(part),
-            }
-        }
-        lexical
-    }
-}
-
-impl std::fmt::Display for Lexical<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.absolute {
-            f.write_str("/")?;
-        }
-        for _ in 0..self.ups {
-            f.write_str("../")?;
-        }
-        f.write_str(&self.parts.join("/"))
-    }
 }
 
 // [spec:drt:req:cg3.vislcg3.include+1]

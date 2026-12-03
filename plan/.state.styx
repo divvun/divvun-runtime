@@ -1,11 +1,12 @@
 schema_version 7
 
-last_sync_at 2026-12-03T11:06:47.760728Z
+last_sync_at 2026-12-03T11:18:27.986411Z
 
 rule_versions (
     {id bundle, version 0}
     {id bundle.archive, version 0}
-    {id bundle.assets, version 0}
+    {id bundle.assets, version 1}
+    {id bundle.assets.confined, version 0}
     {id bundle.assets.dev-paths, version 0}
     {id bundle.assets.glob, version 1}
     {id bundle.assets.glob-uniform, version 0}
@@ -908,6 +909,13 @@ impl_evidence (
         {impl_name main, rule speech.tts.recover}
     ), rule_versions_seen (
         {id speech.tts.recover, version 0}
+    )}
+    {id hardening.pipeline.asset-paths, covered_rules (
+        bundle.assets.confined
+    ), covered_claims (
+        {impl_name main, rule bundle.assets.confined}
+    ), rule_versions_seen (
+        {id bundle.assets.confined, version 0}
     )}
     {id hardening.pipeline.assets-glob, covered_rules (
         bundle.assets.glob-uniform

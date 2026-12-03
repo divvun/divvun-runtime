@@ -24,6 +24,8 @@ use crate::{
     ts::MODULES,
 };
 
+mod asset_args;
+
 // [spec:drt:def:pipeline.definition.command]
 /// A reference to a command's output, or to the pipeline's entry, by id.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -825,9 +827,11 @@ impl PipelineHandle {
 
 impl Pipe {
     // [spec:drt:req:bundle.load+1]
+    // [spec:drt:req:bundle.assets.confined]
     /// Initializes every command of `defn`, loading its models through
     /// `context`. Fails if a command's module or command is not in this
-    /// build, or if a command fails to initialize.
+    /// build, if an argument gives a path that is no asset of the bundle's,
+    /// or if a command fails to initialize.
     #[inline]
     pub async fn new(context: Arc<Context>, defn: Arc<PipelineDefinition>) -> Result<Self, Error> {
         let mut cache: IndexMap<String, Arc<dyn CommandRunner + Send + Sync>> = IndexMap::new();
@@ -851,6 +855,8 @@ impl Pipe {
                         "Module {}, command {} not found",
                         command.module, command.command
                     ))))?;
+            asset_args::check(command, context.dev)
+                .map_err(|e| Error::Command(e.in_command(key)))?;
             tracing::info!(
                 "Initializing command: {key} ({}.{})",
                 command.module,
