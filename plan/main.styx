@@ -568,12 +568,27 @@ children (
                 id docs.troubleshooting
                 title "The troubleshooting guide quotes an asset error the code never gives, and misses the refusal of paths outside the assets"
                 kind @docs
+                sealed true
                 log (
                     {
                         at 2026-12-03T17:10:46.603514Z
                         author "brendan@necessary.nu"
                         kind @note
                         text "docs/docs/reference/troubleshooting.md:34-44 quotes an \"Asset not found\" error the code never produces. Replace it with the errors a missing asset really gives (check Context::load_file and friends), and add an entry for bundle.assets.confined's refusal of absolute, `~`, backslash and escaping `..` paths, and for EXTERNAL grammars being refused. Check every other error message the page quotes against the code."
+                    }
+
+                    {
+                        at 2026-12-03T23:37:05.065969Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T23:40:13.96534Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }
