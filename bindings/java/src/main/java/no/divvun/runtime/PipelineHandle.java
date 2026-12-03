@@ -39,7 +39,7 @@ public final class PipelineHandle implements AutoCloseable {
     public PipelineResponse forward(String input) {
         Objects.requireNonNull(input, "input");
         return handle.use(pointer -> new PipelineResponse(Calls.call(() ->
-            Calls.take(Calls.LIB.DRT_PipelineHandle_forward(pointer, RustSlice.of(input), Calls.ERROR)))));
+            Calls.take(Calls.LIB.DRT_PipelineHandle_forward(pointer, RustSlice.of(input), Calls.ERROR, Calls.NO_CONTEXT)))));
     }
 
     // [spec:drt:sem:java.concurrency]

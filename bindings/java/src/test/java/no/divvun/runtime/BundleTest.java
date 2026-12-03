@@ -154,7 +154,7 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:req:java.errors/test]
+    // [spec:drt:req:java.errors+1/test]
     @Test
     void unloadableBundlesThrowTheRuntimesMessage() {
         DivvunRuntimeException path = assertThrows(DivvunRuntimeException.class,
@@ -182,7 +182,7 @@ class BundleTest {
         assertThrows(DivvunRuntimeException.class, () -> Bundle.metadataKeys(archive + ".absent"));
     }
 
-    // [spec:drt:req:java.errors/test]
+    // [spec:drt:req:java.errors+1/test]
     // [spec:drt:def:java.bundle/test]
     @Test
     void missingCheckerOrSpellerIsReported() {

@@ -36,6 +36,8 @@ fn the_header_marks_nullable_what_takes_null() {
         for arg in args.split(',').map(str::trim) {
             let mark = match arg.split_whitespace().next() {
                 Some("error_callback_t") => "_Nullable",
+                // The context, handed to the error callback as it is.
+                Some("void") => "_Nullable",
                 Some("bundle_handle_t" | "pipeline_handle_t") if NULL_HANDLES.contains(&name) => {
                     "_Nullable"
                 }
@@ -57,6 +59,6 @@ fn a_null_error_callback_is_not_called() {
         data: path.as_ptr().cast_mut(),
         len: path.len(),
     };
-    let bundle = DRT_Bundle_fromPath(slice, None);
+    let bundle = unsafe { DRT_Bundle_fromPath(slice, None, std::ptr::null_mut()) };
     assert!(bundle.is_null(), "a bundle that is not there does not load");
 }

@@ -54,7 +54,7 @@ final class DivvunRuntimeTests: XCTestCase {
         assertDisambiguated(try pipeline.forward(input).string)
     }
 
-    // [spec:drt:req:swift.errors/test]
+    // [spec:drt:req:swift.errors+1/test]
     func testNonJSONConfigurationThrows() throws {
         let bundle = try PipelineBundle.fromPath(fixture("cg3"))
         XCTAssertThrowsError(try bundle.create(config: ["cg": Date()]))
@@ -103,7 +103,7 @@ final class DivvunRuntimeTests: XCTestCase {
         assertDisambiguated(try pipeline.forward(input).string)
     }
 
-    // [spec:drt:req:swift.errors/test]
+    // [spec:drt:req:swift.errors+1/test]
     func testUnloadableBundlesThrowTheRuntimesMessage() {
         XCTAssertThrowsError(try PipelineBundle.fromPath(fixture("cg3/assets"))) { error in
             XCTAssertFalse((error as? DivvunRuntimeError)?.message.isEmpty ?? true, "\(error)")
@@ -128,7 +128,7 @@ final class DivvunRuntimeTests: XCTestCase {
         XCTAssertThrowsError(try PipelineBundle.metadataKeys(ofBundleAt: archive + ".absent"))
     }
 
-    // [spec:drt:req:swift.errors/test]
+    // [spec:drt:req:swift.errors+1/test]
     // [spec:drt:def:swift.bundle+1/test]
     func testMissingCheckerOrSpellerIsReported() throws {
         let bundle = try PipelineBundle.fromPath(fixture("cg3"))

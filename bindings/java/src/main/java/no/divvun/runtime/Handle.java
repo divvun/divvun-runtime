@@ -21,7 +21,7 @@ final class Handle {
     private Pointer pointer;
     private volatile boolean closing;
 
-    // [spec:drt:req:java.errors]
+    // [spec:drt:req:java.errors+1]
     Handle(String name, Pointer pointer, Consumer<Pointer> free) {
         if (pointer == null) {
             throw new DivvunRuntimeException("the library returned no " + name + ", and no error");

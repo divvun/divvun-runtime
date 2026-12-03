@@ -31,9 +31,11 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > `config` of `DRT_Bundle_create` and `DRT_Bundle_runPipeline` alone MAY have
 > null data, which means `{}`.
 
-> [spec:drt:req:ffi.errors]
-> Each function that can fail MUST take an error callback,
-> `void (*)(void *error_ptr, rust_usize_t error_len)`, as its last argument. On
+> [spec:drt:req:ffi.errors+1]
+> Each function that can fail MUST end with two arguments: an error callback,
+> `void (*)(const uint8_t *message, uintptr_t length, void *context)`, and a
+> `void *context`, which it MUST hand to the callback untouched, null or not, so
+> that a callback, which captures nothing, can reach the caller's state. On
 > failure it MUST call the callback once, on the calling thread and before it
 > returns, with a UTF-8 message that is valid only during that call, and then
 > return null for a bundle or a pipeline, a slice with null data and length 0

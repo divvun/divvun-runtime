@@ -71,13 +71,13 @@ under `bindings/java`, which calls the native library through JNA.
 
 ## Errors
 
-> [spec:drt:req:java.errors]
+> [spec:drt:req:java.errors+1]
 > Every failure the runtime reports MUST reach the caller as a
 > `DivvunRuntimeException` whose message is the runtime's, read as UTF-8, or
 > `unknown error` when the runtime gives none. Every call passes the one
-> `ErrorCallback`, held in a static field so that JNA never frees it. The
-> library calls it on the calling thread before it returns, and it keeps the
-> message in a thread-local, which `Calls.call` clears before the call and
+> `ErrorCallback`, held in a static field so that JNA never frees it, and a
+> null context. The library calls it on the calling thread before it returns,
+> and it keeps the message in a thread-local, which `Calls.call` clears before the call and
 > throws after it. A null pointer from the library with no error reported is
 > also a `DivvunRuntimeException`, as is JSON from the library that the binding
 > cannot read. The binding's own refusals are not: a call on a closed object is

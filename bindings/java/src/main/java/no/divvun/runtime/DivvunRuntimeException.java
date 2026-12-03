@@ -1,6 +1,6 @@
 package no.divvun.runtime;
 
-// [spec:drt:req:java.errors]
+// [spec:drt:req:java.errors+1]
 /**
  * A call into Divvun Runtime failed: a bundle did not load, a pipeline did
  * not start, or an input failed. The message is the runtime's, and names

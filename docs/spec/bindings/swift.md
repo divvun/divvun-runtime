@@ -46,15 +46,16 @@ for macOS and iOS.
 
 ## Errors
 
-> [spec:drt:req:swift.errors]
+> [spec:drt:req:swift.errors+1]
 > Every failure the runtime reports MUST be thrown as a `DivvunRuntimeError`
 > whose `message` is the runtime's, or `unknown error` when the runtime gives
 > none; its `errorDescription` and `description` are that message. The error
-> callback is a C function pointer, which captures nothing, so it MUST leave
-> the message in `Thread.current.threadDictionary`, under
-> `no.divvun.runtime.failure`: the library calls it on the calling thread
-> before it returns. `call(_:)` removes the key before the call and, when the
-> callback set it, removes it and throws. A null bundle or pipeline from the
+> callback is a C function pointer, which captures nothing, so `call(_:)` MUST
+> pass each call a context of its own, an unretained `Unmanaged` reference to
+> an object that lives until the call returns, and the callback MUST leave the
+> message in the object the context it is handed refers to. `call(_:)` throws
+> when, after the call, the object holds a message. No message passes through
+> state that other calls share. A null bundle or pipeline from the
 > library with no error reported, JSON from the library that does not decode,
 > and a configuration `JSONSerialization` cannot write are
 > `DivvunRuntimeError`s too, the last thrown before the library is called.

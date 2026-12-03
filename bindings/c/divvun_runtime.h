@@ -22,43 +22,48 @@ typedef struct rust_slice_s {
     rust_usize_t len;
 } rust_slice_t;
 
-// Error callback function type. A function that fails calls it with the
-// message, unless it is null.
-typedef void (*error_callback_t)(void *_Nullable error_ptr, rust_usize_t error_len);
+// Error callback function type. A function that can fail ends with an
+// error_callback and a context. If it fails, it calls error_callback once,
+// unless it is null, on the calling thread and before it returns, with the
+// UTF-8 message, which is valid only during the call, and its length, and with
+// the context it was given, untouched. A C function pointer captures nothing,
+// so the context, which may be null, is how the callback finds where the
+// caller wants the message.
+typedef void (*error_callback_t)(const uint8_t *_Nullable message, rust_usize_t length, void *_Nullable context);
 
 // Opaque handle types
 typedef void* bundle_handle_t;
 typedef void* pipeline_handle_t;
 
 // Bundle functions
-bundle_handle_t _Nullable DRT_Bundle_fromBundle(rust_slice_t bundle_path, error_callback_t _Nullable error_callback);
-bundle_handle_t _Nullable DRT_Bundle_fromPath(rust_slice_t path, error_callback_t _Nullable error_callback);
+bundle_handle_t _Nullable DRT_Bundle_fromBundle(rust_slice_t bundle_path, error_callback_t _Nullable error_callback, void *_Nullable context);
+bundle_handle_t _Nullable DRT_Bundle_fromPath(rust_slice_t path, error_callback_t _Nullable error_callback, void *_Nullable context);
 // Frees a bundle. Null does nothing.
 void DRT_Bundle_drop(bundle_handle_t _Nullable bundle);
 
 // Pipeline functions
-pipeline_handle_t _Nullable DRT_Bundle_create(bundle_handle_t _Nonnull bundle, rust_slice_t config, error_callback_t _Nullable error_callback);
+pipeline_handle_t _Nullable DRT_Bundle_create(bundle_handle_t _Nonnull bundle, rust_slice_t config, error_callback_t _Nullable error_callback, void *_Nullable context);
 // Frees a pipeline and stops it. Null does nothing.
 void DRT_PipelineHandle_drop(pipeline_handle_t _Nullable handle);
 
 // Forward function returns a rust_slice_t with the output data
-rust_slice_t DRT_PipelineHandle_forward(pipeline_handle_t _Nonnull handle, rust_slice_t input, error_callback_t _Nullable error_callback);
+rust_slice_t DRT_PipelineHandle_forward(pipeline_handle_t _Nonnull handle, rust_slice_t input, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Cancels every forward in progress on the pipeline. Null does nothing.
 void DRT_PipelineHandle_cancel(pipeline_handle_t _Nullable handle);
 
 // Runs the bundle's default pipeline once on the input and returns its output.
 // config is a JSON object; pass a slice with a null data pointer for none.
-rust_slice_t DRT_Bundle_runPipeline(bundle_handle_t _Nonnull bundle, rust_slice_t input, rust_slice_t config, error_callback_t _Nullable error_callback);
+rust_slice_t DRT_Bundle_runPipeline(bundle_handle_t _Nonnull bundle, rust_slice_t input, rust_slice_t config, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Returns a JSON blob describing the bundle's error categories localized
 // against the given list of preferred locales (JSON array of BCP-47 tags).
-rust_slice_t DRT_Bundle_errorPreferences(bundle_handle_t _Nonnull bundle, rust_slice_t locales, error_callback_t _Nullable error_callback);
+rust_slice_t DRT_Bundle_errorPreferences(bundle_handle_t _Nonnull bundle, rust_slice_t locales, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Returns a JSON array of the locale codes the bundle's grammar checker has
 // messages (errors-<lang>.ftl) for, sorted, e.g. ["en","nb","se"]. Fails if
 // the bundle has no suggest command. Free with DRT_Vec_drop.
-rust_slice_t DRT_Bundle_messageLocales(bundle_handle_t _Nonnull bundle, error_callback_t _Nullable error_callback);
+rust_slice_t DRT_Bundle_messageLocales(bundle_handle_t _Nonnull bundle, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Whether the bundle's speller accepts the word as a single entry, looked up
 // in the cgspell acceptor directly without running the pipeline. A string with
@@ -66,14 +71,14 @@ rust_slice_t DRT_Bundle_messageLocales(bundle_handle_t _Nonnull bundle, error_ca
 // A string with no letter in it, such as a number or punctuation, is true, as
 // the speller checks words alone. Fails (and returns false) if the word is
 // empty, or if the bundle has no cgspell command.
-bool DRT_Bundle_isCorrect(bundle_handle_t _Nonnull bundle, rust_slice_t word, error_callback_t _Nullable error_callback);
+bool DRT_Bundle_isCorrect(bundle_handle_t _Nonnull bundle, rust_slice_t word, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Bundle metadata, read off the archive by path without loading its pipeline.
 // Keys: "drb.type", "drb.name", "drb.version", "drb.locales" (comma-separated
 // BCP-47 tags the bundle serves; absent on bundles built before it existed).
 // metadataAttr returns an empty slice for an absent key; free with DRT_Vec_drop.
-rust_slice_t DRT_Bundle_metadataAttr(rust_slice_t bundle_path, rust_slice_t key, error_callback_t _Nullable error_callback);
-rust_slice_t DRT_Bundle_metadataKeys(rust_slice_t bundle_path, error_callback_t _Nullable error_callback);
+rust_slice_t DRT_Bundle_metadataAttr(rust_slice_t bundle_path, rust_slice_t key, error_callback_t _Nullable error_callback, void *_Nullable context);
+rust_slice_t DRT_Bundle_metadataKeys(rust_slice_t bundle_path, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Memory management for Rust-allocated vectors
 void DRT_Vec_drop(rust_slice_t vec);

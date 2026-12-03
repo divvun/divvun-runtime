@@ -2,32 +2,38 @@
 @_implementationOnly import CDivvunRuntime
 import Foundation
 
-private let failureKey = "no.divvun.runtime.failure"
-
-// [spec:drt:req:swift.errors]
-/// The error callback every call passes. The library calls it on the calling
-/// thread before the call returns, so the message waits in the thread's
-/// dictionary for ``call(_:)`` to throw. A C function pointer captures
-/// nothing, which is why the message cannot go anywhere more local.
-private let reportFailure: error_callback_t = { message, length in
-    let text: String
-    if let message = message {
-        text = String(decoding: UnsafeRawBufferPointer(start: message, count: Int(length)), as: UTF8.self)
-    } else {
-        text = "unknown error"
-    }
-    Thread.current.threadDictionary[failureKey] = text
+// [spec:drt:req:swift.errors+1]
+/// Where the error callback leaves the message of a call that failed.
+private final class Failure {
+    var message: String?
 }
 
-// [spec:drt:req:swift.errors]
-/// Runs `body` with the error callback, and throws the error the library
-/// reported during it, if any.
-func call<T>(_ body: (error_callback_t) throws -> T) throws -> T {
-    let thread = Thread.current.threadDictionary
-    thread.removeObject(forKey: failureKey)
-    let result = try body(reportFailure)
-    if let message = thread[failureKey] as? String {
-        thread.removeObject(forKey: failureKey)
+// [spec:drt:req:swift.errors+1]
+/// The error callback every call passes, with the call's ``Failure`` as its
+/// context. The library hands the context back untouched, which is how this
+/// function, a C function pointer that captures nothing, finds where to leave
+/// the message.
+private let reportFailure: error_callback_t = { message, length, context in
+    guard let context = context else {
+        return
+    }
+    let failure = Unmanaged<Failure>.fromOpaque(context).takeUnretainedValue()
+    if let message = message {
+        failure.message = String(decoding: UnsafeBufferPointer(start: message, count: Int(length)), as: UTF8.self)
+    } else {
+        failure.message = "unknown error"
+    }
+}
+
+// [spec:drt:req:swift.errors+1]
+/// Runs `body` with the error callback and the context to pass with it, and
+/// throws the error the library reported during it, if any.
+func call<T>(_ body: (error_callback_t, UnsafeMutableRawPointer) throws -> T) throws -> T {
+    let failure = Failure()
+    let result = try withExtendedLifetime(failure) {
+        try body(reportFailure, Unmanaged.passUnretained(failure).toOpaque())
+    }
+    if let message = failure.message {
         throw DivvunRuntimeError(message: message)
     }
     return result
@@ -58,7 +64,7 @@ func withConfig<T>(_ config: [String: Any], _ body: (rust_slice_t) throws -> T) 
     return try withSlice(try json(config), body)
 }
 
-// [spec:drt:req:swift.errors]
+// [spec:drt:req:swift.errors+1]
 func json(_ value: Any) throws -> String {
     guard JSONSerialization.isValidJSONObject(value) else {
         throw DivvunRuntimeError(message: "the value cannot be written as JSON: \(value)")
@@ -77,7 +83,7 @@ func take(_ slice: rust_slice_t) -> Data {
     return Data(bytes: data, count: Int(slice.len))
 }
 
-// [spec:drt:req:swift.errors]
+// [spec:drt:req:swift.errors+1]
 /// The JSON the library returned, read as `type`.
 func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
     do {

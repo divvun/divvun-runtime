@@ -1678,6 +1678,13 @@ children (
                                 kind @blocker
                                 text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
                             }
+
+                            {
+                                at 2026-12-03T10:06:13.436719Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
                         )
                     }
 
@@ -1810,12 +1817,20 @@ children (
                         id hardening.cleanup.untracked
                         title "xml-conv is outside the workspace, cannot build, and declares two modules never committed"
                         kind @chore
+                        sealed true
                         log (
                             {
                                 at 2026-12-03T09:30:59.797028Z
                                 author "brendan@necessary.nu"
                                 kind @decision
                                 text "Question q-z9nr: xml-conv hasn't built since it left the workspace. Should it be restored or deleted? | Options: Restore it (suggested): Add it back to the workspace, commit mangle.rs and validate.rs, and make it build and pass the checks.; Delete it: Remove xml-conv from the repository. The two untracked files go to the Trash with the rest.; Move it out: It belongs in its own repository; I'll take it there. | Answer from brendan@necessary.nu: chose Delete it"
+                            }
+
+                            {
+                                at 2026-12-03T10:09:37.105542Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Done (nplan complete)"
                             }
                         )
                     }
@@ -1871,6 +1886,13 @@ children (
                 title "Clippy and compiler warnings, and the deny-level lints the commit check allows"
                 kind @refactor
                 deps (hardening.cffi.unsafe-fns)
+            }
+
+            {
+                id hardening.playground-ts
+                title "The playground opens a TypeScript pipeline only through a pipeline.json that nothing writes any more"
+                kind @fix
+                deps (hardening.cli.concurrent-runs)
             }
         )
     }

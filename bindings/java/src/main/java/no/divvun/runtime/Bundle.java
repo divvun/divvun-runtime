@@ -49,7 +49,7 @@ public final class Bundle implements AutoCloseable {
      */
     public static Bundle fromBundle(String path) {
         Objects.requireNonNull(path, "path");
-        return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromBundle(RustSlice.of(path), Calls.ERROR)));
+        return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromBundle(RustSlice.of(path), Calls.ERROR, Calls.NO_CONTEXT)));
     }
 
     // [spec:drt:req:java.bundle.null-arguments]
@@ -64,7 +64,7 @@ public final class Bundle implements AutoCloseable {
      */
     public static Bundle fromPath(String path) {
         Objects.requireNonNull(path, "path");
-        return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromPath(RustSlice.of(path), Calls.ERROR)));
+        return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromPath(RustSlice.of(path), Calls.ERROR, Calls.NO_CONTEXT)));
     }
 
     // [spec:drt:req:java.bundle.null-arguments]
@@ -86,7 +86,7 @@ public final class Bundle implements AutoCloseable {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(key, "key");
         byte[] value = Calls.call(() -> Calls.take(
-            Calls.LIB.DRT_Bundle_metadataAttr(RustSlice.of(path), RustSlice.of(key), Calls.ERROR)));
+            Calls.LIB.DRT_Bundle_metadataAttr(RustSlice.of(path), RustSlice.of(key), Calls.ERROR, Calls.NO_CONTEXT)));
         return value.length == 0 ? Optional.empty() : Optional.of(new String(value, StandardCharsets.UTF_8));
     }
 
@@ -101,7 +101,7 @@ public final class Bundle implements AutoCloseable {
      */
     public static List<String> metadataKeys(String path) {
         Objects.requireNonNull(path, "path");
-        byte[] keys = Calls.call(() -> Calls.take(Calls.LIB.DRT_Bundle_metadataKeys(RustSlice.of(path), Calls.ERROR)));
+        byte[] keys = Calls.call(() -> Calls.take(Calls.LIB.DRT_Bundle_metadataKeys(RustSlice.of(path), Calls.ERROR, Calls.NO_CONTEXT)));
         return Calls.parse(keys, STRINGS);
     }
 
@@ -133,7 +133,7 @@ public final class Bundle implements AutoCloseable {
     public PipelineHandle create(Map<String, ?> config) {
         RustSlice json = Calls.config(config);
         return handle.use(pointer -> new PipelineHandle(Calls.call(() ->
-            Calls.LIB.DRT_Bundle_create(pointer, json, Calls.ERROR))));
+            Calls.LIB.DRT_Bundle_create(pointer, json, Calls.ERROR, Calls.NO_CONTEXT))));
     }
 
     /**
@@ -170,7 +170,7 @@ public final class Bundle implements AutoCloseable {
         Objects.requireNonNull(input, "input");
         RustSlice json = Calls.config(config);
         return handle.use(pointer -> new PipelineResponse(Calls.call(() -> Calls.take(
-            Calls.LIB.DRT_Bundle_runPipeline(pointer, RustSlice.of(input), json, Calls.ERROR)))));
+            Calls.LIB.DRT_Bundle_runPipeline(pointer, RustSlice.of(input), json, Calls.ERROR, Calls.NO_CONTEXT)))));
     }
 
     // [spec:drt:req:java.bundle.null-arguments]
@@ -189,7 +189,7 @@ public final class Bundle implements AutoCloseable {
         Objects.requireNonNull(locales, "locales");
         RustSlice json = Calls.json(locales);
         byte[] titles = handle.use(pointer -> Calls.call(() -> Calls.take(
-            Calls.LIB.DRT_Bundle_errorPreferences(pointer, json, Calls.ERROR))));
+            Calls.LIB.DRT_Bundle_errorPreferences(pointer, json, Calls.ERROR, Calls.NO_CONTEXT))));
         return Calls.parse(titles, TITLES);
     }
 
@@ -203,7 +203,7 @@ public final class Bundle implements AutoCloseable {
      */
     public List<String> messageLocales() {
         byte[] locales = handle.use(pointer -> Calls.call(() -> Calls.take(
-            Calls.LIB.DRT_Bundle_messageLocales(pointer, Calls.ERROR))));
+            Calls.LIB.DRT_Bundle_messageLocales(pointer, Calls.ERROR, Calls.NO_CONTEXT))));
         return Calls.parse(locales, STRINGS);
     }
 
@@ -224,7 +224,7 @@ public final class Bundle implements AutoCloseable {
     public boolean isCorrect(String word) {
         Objects.requireNonNull(word, "word");
         return handle.use(pointer -> Calls.call(() ->
-            Calls.LIB.DRT_Bundle_isCorrect(pointer, RustSlice.of(word), Calls.ERROR) != 0));
+            Calls.LIB.DRT_Bundle_isCorrect(pointer, RustSlice.of(word), Calls.ERROR, Calls.NO_CONTEXT) != 0));
     }
 
     // [spec:drt:req:java.close]

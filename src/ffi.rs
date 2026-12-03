@@ -4,19 +4,23 @@
 //!
 //! Strings go in and bytes come out as a `{ data, len }` slice of UTF-8,
 //! never NUL-terminated. Bytes the library returns belong to the caller,
-//! who frees them with [`DRT_Vec_drop`]. A function that can fail takes an
-//! error callback as its last argument. On failure it calls the callback
-//! once, on the calling thread and before it returns, with the message,
-//! which is valid only during the call. It then returns null, an empty
-//! slice with null data, or false.
+//! who frees them with [`DRT_Vec_drop`].
+//!
+//! A function that can fail ends with two more arguments: an error callback,
+//! `__exception` (the header's `error_callback`), and a context pointer,
+//! `__context` (the header's `context`). On failure it calls the callback
+//! once, on the calling thread and before it returns, with the message, which
+//! is valid only during the call, and with the context, untouched. A C
+//! function pointer captures nothing, so the context is how the callback
+//! finds where the caller wants the message. The function then returns null,
+//! an empty slice with null data, or false.
 //!
 //! Every call blocks on one Tokio runtime that all calling threads share, so
 //! a pipeline goes on running when the thread that created it exits.
 
 #![allow(non_snake_case)]
-// `#[marshal]` writes each function it wraps anew, without its attributes,
-// so rustdoc never sees the doc comments on those below.
-#![allow(missing_docs)]
+// [spec:drt:req:ffi.abi.documented]
+#![deny(missing_docs)]
 
 use std::fmt;
 use std::sync::{Arc, LazyLock};
@@ -37,7 +41,7 @@ type PipelineHandleBoxRefMarshaler = cffi::BoxRefMarshaler<PipelineHandle>;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-// [spec:drt:req:ffi.errors]
+// [spec:drt:req:ffi.errors+1]
 /// `cffi::BoolMarshaler` has no fallible form. This one reports an error
 /// through the callback and returns false.
 struct BoolResultMarshaler;
@@ -59,7 +63,7 @@ impl ToForeign<Result<bool>, u8> for BoolResultMarshaler {
     }
 }
 
-// [spec:drt:req:ffi.errors]
+// [spec:drt:req:ffi.errors+1]
 /// An error as the error callback receives it. `#[marshal]` writes an error
 /// with `{:?}`, so this one's `Debug` is its message.
 struct Failure(String);
@@ -78,7 +82,7 @@ impl fmt::Display for Failure {
 
 impl std::error::Error for Failure {}
 
-// [spec:drt:req:ffi.errors]
+// [spec:drt:req:ffi.errors+1]
 /// The message of `error`, followed by its help when it has some: for the
 /// runtime's errors, the file and the place in it the error is about.
 fn failure(error: impl miette::Diagnostic) -> Box<dyn std::error::Error> {
@@ -126,7 +130,8 @@ pub fn link_keep() {
 
 // [spec:drt:sem:ffi.bundle]
 /// Loads the default pipeline of the bundle archive (`.drb`) at
-/// `bundle_path`. Free the bundle with [`DRT_Bundle_drop`].
+/// `bundle_path`, and returns the bundle, or null if it fails. Free the
+/// bundle with [`DRT_Bundle_drop`].
 #[marshal(return_marshaler = BundleArcMarshaler)]
 pub fn DRT_Bundle_fromBundle(
     #[marshal(cffi::StrMarshaler)] bundle_path: &str,
@@ -141,9 +146,9 @@ pub fn DRT_Bundle_fromBundle(
 }
 
 // [spec:drt:sem:ffi.bundle]
-/// Loads the default pipeline of an unpacked bundle: a directory holding
-/// `pipeline.json` and an `assets` directory of the files it names, or a
-/// file in that directory.
+/// Loads the default pipeline of the unpacked bundle at `path`, a directory
+/// holding `pipeline.json` and an `assets` directory of the files it names,
+/// or a file in that directory, and returns the bundle, or null if it fails.
 /// Free the bundle with [`DRT_Bundle_drop`].
 #[marshal(return_marshaler = BundleArcMarshaler)]
 pub fn DRT_Bundle_fromPath(#[marshal(cffi::StrMarshaler)] path: &str) -> Result<Arc<Bundle>> {
@@ -164,7 +169,7 @@ pub fn DRT_Bundle_fromPath(#[marshal(cffi::StrMarshaler)] path: &str) -> Result<
 ///
 /// This and the other functions that free or cancel take exactly the
 /// arguments the header declares: `#[marshal]` would add an error callback
-/// that C callers never pass.
+/// and a context, which C callers never pass.
 ///
 /// # Safety
 ///
@@ -179,8 +184,9 @@ pub unsafe extern "C" fn DRT_Bundle_drop(bundle: *const Bundle) {
 
 // [spec:drt:sem:ffi.pipeline]
 // [spec:drt:req:ffi.abi.strings]
-/// Starts the bundle's pipeline. `config`, a JSON object, configures its
-/// commands by name; null data means `{}`. Free the pipeline with
+/// Starts the bundle's pipeline, and returns it, or null if it fails.
+/// `config`, a JSON object, configures its commands by name; null data means
+/// `{}`. The bundle stays the caller's. Free the pipeline with
 /// [`DRT_PipelineHandle_drop`].
 #[marshal(return_marshaler = PipelineHandleBoxMarshaler)]
 pub fn DRT_Bundle_create(
@@ -270,7 +276,7 @@ async fn first_output(pipe: &PipelineHandle, input: String) -> Result<Vec<u8>> {
 /// Runs `input` through the pipeline and returns its first output, as
 /// bytes: a string as UTF-8, JSON as its text, and audio as a WAV file.
 /// Free them with [`DRT_Vec_drop`]. Several threads may forward through
-/// one pipeline at once.
+/// one pipeline at once. If it fails, the slice's data is null.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_PipelineHandle_forward(
     #[marshal(PipelineHandleBoxRefMarshaler)] pipe: &PipelineHandle,
@@ -284,7 +290,8 @@ pub fn DRT_PipelineHandle_forward(
 // [spec:drt:req:ffi.abi.strings]
 /// Starts the bundle's pipeline with `config` (as [`DRT_Bundle_create`]
 /// takes it), runs `input` through it as [`DRT_PipelineHandle_forward`]
-/// does, and stops it.
+/// does, and stops it. Free the bytes it returns with [`DRT_Vec_drop`]. If it
+/// fails, the slice's data is null.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_runPipeline(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -302,10 +309,11 @@ pub fn DRT_Bundle_runPipeline(
 }
 
 // [spec:drt:req:ffi.bundle.metadata]
-/// The value of the metadata attribute `key` of the bundle archive at
-/// `bundle_path`, empty if it has none. It reads only the archive's
+/// Returns the value of the metadata attribute `key` of the bundle archive
+/// at `bundle_path`, empty if it has none. It reads only the archive's
 /// trailer, so callers can scan every installed bundle without loading
-/// their pipelines.
+/// their pipelines. Free the bytes with [`DRT_Vec_drop`]. If the archive does
+/// not open, the slice's data is null.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_metadataAttr(
     #[marshal(cffi::StrMarshaler)] bundle_path: &str,
@@ -326,8 +334,10 @@ pub fn DRT_Bundle_metadataAttr(
 }
 
 // [spec:drt:req:ffi.bundle.metadata]
-/// A JSON array of the metadata attribute keys of the bundle archive at
-/// `bundle_path`, read as [`DRT_Bundle_metadataAttr`] reads them.
+/// Returns a JSON array of the metadata attribute keys of the bundle archive
+/// at `bundle_path`, read as [`DRT_Bundle_metadataAttr`] reads them. Free the
+/// bytes with [`DRT_Vec_drop`]. If the archive does not open, the slice's
+/// data is null.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_metadataKeys(
     #[marshal(cffi::StrMarshaler)] bundle_path: &str,
@@ -343,10 +353,11 @@ pub fn DRT_Bundle_metadataKeys(
 }
 
 // [spec:drt:req:ffi.bundle.commands]
-/// A JSON object from the id of each error the bundle's grammar checker
-/// reports to its title, in the first of `locales_json` (a JSON array of
-/// BCP 47 tags) that has one. Fails if the bundle has no `suggest`
-/// command.
+/// Returns a JSON object from the id of each error the bundle's grammar
+/// checker reports to its title, in the first of `locales_json`, a JSON array
+/// of locales, most preferred first, that has one. Free the bytes with
+/// [`DRT_Vec_drop`]. Fails, and the slice's data is null, if `locales_json`
+/// is not a JSON array of strings, or if the bundle has no `suggest` command.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_errorPreferences(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -366,8 +377,9 @@ pub fn DRT_Bundle_errorPreferences(
 }
 
 // [spec:drt:req:ffi.bundle.commands]
-/// A JSON array of the locales the bundle's grammar checker has messages
-/// for, sorted. Fails if the bundle has no `suggest` command.
+/// Returns a JSON array of the locales the bundle's grammar checker has
+/// messages for, sorted. Free the bytes with [`DRT_Vec_drop`]. Fails, and the
+/// slice's data is null, if the bundle has no `suggest` command.
 #[marshal(return_marshaler = U8VecMarshaler)]
 pub fn DRT_Bundle_messageLocales(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -380,11 +392,12 @@ pub fn DRT_Bundle_messageLocales(
 
 // [spec:drt:req:ffi.bundle.commands]
 // [spec:drt:req:divvun.cgspell.is-correct-input]
-/// Whether the bundle's speller accepts `word` as a single entry, asked of the
-/// cgspell acceptor directly rather than by running the pipeline. A string
-/// with a space in it is accepted only as a multi-word entry, and one with no
-/// letter in it, such as a number or punctuation, is accepted. Fails if
-/// `word` is empty, or if the bundle has no `cgspell` command.
+/// Returns whether the bundle's speller accepts `word` as a single entry,
+/// asked of the cgspell acceptor directly rather than by running the
+/// pipeline. A string with a space in it is accepted only as a multi-word
+/// entry, and one with no letter in it, such as a number or punctuation, is
+/// accepted. Fails, and returns false, if `word` is empty, or if the bundle
+/// has no `cgspell` command.
 #[marshal(return_marshaler = BoolResultMarshaler)]
 pub fn DRT_Bundle_isCorrect(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
@@ -398,6 +411,8 @@ pub fn DRT_Bundle_isCorrect(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::c_void;
+
     use super::*;
 
     // [spec:drt:req:ffi.memory.drop/test]
@@ -414,7 +429,19 @@ mod tests {
         }
     }
 
-    // [spec:drt:req:ffi.errors/test]
+    // [spec:drt:req:ffi.abi.documented/test]
+    #[test]
+    fn the_module_denies_undocumented_functions() {
+        // missing_docs fires on each function #[marshal] makes, so denied, it
+        // fails the build when one's docs do not reach rustdoc.
+        let levels: Vec<&str> = include_str!("ffi.rs")
+            .lines()
+            .filter(|line| line.starts_with("#![") && line.contains("missing_docs"))
+            .collect();
+        assert_eq!(levels, ["#![deny(missing_docs)]"]);
+    }
+
+    // [spec:drt:req:ffi.errors+1/test]
     #[test]
     fn a_failure_carries_its_message_and_help() {
         let error = failure(Message::new("it broke").with_help("at pipeline.json"));
@@ -431,18 +458,32 @@ mod tests {
         }
     }
 
-    thread_local! {
-        static ERROR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// The context under which [`keep_error`] keeps a message in `error`.
+    fn context(error: &mut Option<String>) -> *mut c_void {
+        (error as *mut Option<String>).cast()
     }
 
-    /// Keeps the message for [`take_error`] on the calling thread.
-    extern "C" fn keep_error(data: *const u8, len: usize) {
+    /// Keeps the message in the `Option<String>` that `context` points to.
+    extern "C" fn keep_error(data: *const u8, len: usize, context: *mut c_void) {
         let message = unsafe { std::slice::from_raw_parts(data, len) };
-        ERROR.set(Some(String::from_utf8_lossy(message).into_owned()));
+        let error = unsafe { &mut *context.cast::<Option<String>>() };
+        *error = Some(String::from_utf8_lossy(message).into_owned());
     }
 
-    fn take_error() -> Option<String> {
-        ERROR.take()
+    // [spec:drt:req:ffi.errors+1/test]
+    #[test]
+    fn a_failure_reaches_the_callback_with_its_context() {
+        let mut error = None;
+        let bundle = unsafe {
+            DRT_Bundle_fromPath(
+                slice("/nowhere/no-bundle"),
+                Some(keep_error),
+                context(&mut error),
+            )
+        };
+        assert!(bundle.is_null());
+        let error = error.expect("the callback was handed the context");
+        assert!(error.contains("/nowhere/"), "{error}");
     }
 
     // [spec:drt:req:ffi.threads/test]
@@ -466,18 +507,29 @@ mod tests {
         let path = dir.path().to_str().unwrap().to_string();
 
         let (bundle, pipe) = std::thread::spawn(move || {
-            let bundle = DRT_Bundle_fromPath(slice(&path), Some(keep_error));
-            assert!(!bundle.is_null(), "{:?}", take_error());
-            let pipe = DRT_Bundle_create(bundle, slice("{}"), Some(keep_error));
-            assert!(!pipe.is_null(), "{:?}", take_error());
+            let mut error = None;
+            let bundle =
+                unsafe { DRT_Bundle_fromPath(slice(&path), Some(keep_error), context(&mut error)) };
+            assert!(!bundle.is_null(), "{error:?}");
+            let pipe = unsafe {
+                DRT_Bundle_create(bundle, slice("{}"), Some(keep_error), context(&mut error))
+            };
+            assert!(!pipe.is_null(), "{error:?}");
             (bundle as usize, pipe as usize)
         })
         .join()
         .unwrap();
 
-        let output =
-            DRT_PipelineHandle_forward(pipe as *mut PipelineHandle, slice("abc"), Some(keep_error));
-        assert_eq!(take_error(), None);
+        let mut error = None;
+        let output = unsafe {
+            DRT_PipelineHandle_forward(
+                pipe as *mut PipelineHandle,
+                slice("abc"),
+                Some(keep_error),
+                context(&mut error),
+            )
+        };
+        assert_eq!(error, None);
         let bytes = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
         assert_eq!(bytes, b"cba");
 

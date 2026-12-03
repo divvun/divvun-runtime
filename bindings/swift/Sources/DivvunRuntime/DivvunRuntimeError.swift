@@ -1,6 +1,6 @@
 import Foundation
 
-// [spec:drt:req:swift.errors]
+// [spec:drt:req:swift.errors+1]
 /// A call into Divvun Runtime failed: a bundle did not load, a pipeline did
 /// not start, or an input failed.
 public struct DivvunRuntimeError: Error, LocalizedError, CustomStringConvertible {

@@ -35,8 +35,8 @@ public final class PipelineHandle: @unchecked Sendable {
     ///   or the input is cancelled.
     public func forward(_ input: String) throws -> PipelineResponse {
         let data = try withSlice(input) { input in
-            try call { error in
-                take(DRT_PipelineHandle_forward(handle, input, error))
+            try call { error, context in
+                take(DRT_PipelineHandle_forward(handle, input, error, context))
             }
         }
         return PipelineResponse(data: data)

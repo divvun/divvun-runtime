@@ -24,19 +24,25 @@ final class Calls {
      */
     private static final ThreadLocal<String> FAILURE = new ThreadLocal<>();
 
-    // [spec:drt:req:java.errors]
+    // [spec:drt:req:java.errors+1]
     /** One callback for every call, held here so JNA never frees it. */
     static final ErrorCallback ERROR = Calls::fail;
 
+    /**
+     * The context every call passes with {@link #ERROR}: none, as the
+     * message goes through {@link #FAILURE}.
+     */
+    static final Pointer NO_CONTEXT = Pointer.NULL;
+
     private Calls() {}
 
-    private static void fail(Pointer message, SizeT length) {
+    private static void fail(Pointer message, SizeT length, Pointer context) {
         FAILURE.set(message == null
             ? "unknown error"
             : new String(message.getByteArray(0, Math.toIntExact(length.longValue())), StandardCharsets.UTF_8));
     }
 
-    // [spec:drt:req:java.errors]
+    // [spec:drt:req:java.errors+1]
     /**
      * Runs {@code call}, and throws the error the library reported during
      * it, if any.
@@ -83,7 +89,7 @@ final class Calls {
         }
     }
 
-    // [spec:drt:req:java.errors]
+    // [spec:drt:req:java.errors+1]
     /** The JSON the library returned, read as {@code type}. */
     static <T> T parse(byte[] json, TypeReference<T> type) {
         try {

@@ -50,13 +50,13 @@ public final class PipelineBundle: @unchecked Sendable {
         try load(path, DRT_Bundle_fromPath)
     }
 
-    // [spec:drt:req:swift.errors]
+    // [spec:drt:req:swift.errors+1]
     private static func load(
         _ path: String,
-        _ open: (rust_slice_t, error_callback_t) -> bundle_handle_t?
+        _ open: (rust_slice_t, error_callback_t, UnsafeMutableRawPointer) -> bundle_handle_t?
     ) throws -> PipelineBundle {
         let handle = try withSlice(path) { path in
-            try call { error in open(path, error) }
+            try call { error, context in open(path, error, context) }
         }
         guard let handle = handle else {
             throw DivvunRuntimeError(message: "the library returned no bundle, and no error")
@@ -82,7 +82,7 @@ public final class PipelineBundle: @unchecked Sendable {
     public static func metadata(ofBundleAt path: String, key: String) throws -> String? {
         let value = try withSlice(path) { path in
             try withSlice(key) { key in
-                try call { error in take(DRT_Bundle_metadataAttr(path, key, error)) }
+                try call { error, context in take(DRT_Bundle_metadataAttr(path, key, error, context)) }
             }
         }
         return value.isEmpty ? nil : String(decoding: value, as: UTF8.self)
@@ -96,12 +96,12 @@ public final class PipelineBundle: @unchecked Sendable {
     /// - Throws: ``DivvunRuntimeError`` if the archive does not open.
     public static func metadataKeys(ofBundleAt path: String) throws -> [String] {
         let keys = try withSlice(path) { path in
-            try call { error in take(DRT_Bundle_metadataKeys(path, error)) }
+            try call { error, context in take(DRT_Bundle_metadataKeys(path, error, context)) }
         }
         return try decode([String].self, from: keys)
     }
 
-    // [spec:drt:req:swift.errors]
+    // [spec:drt:req:swift.errors+1]
     /// Starts the bundle's pipeline.
     ///
     /// `config` configures the pipeline's commands: each key names a command
@@ -115,7 +115,7 @@ public final class PipelineBundle: @unchecked Sendable {
     ///   pipeline does not start.
     public func create(config: [String: Any] = [:]) throws -> PipelineHandle {
         let pipeline = try withConfig(config) { config in
-            try call { error in DRT_Bundle_create(handle, config, error) }
+            try call { error, context in DRT_Bundle_create(handle, config, error, context) }
         }
         guard let pipeline = pipeline else {
             throw DivvunRuntimeError(message: "the library returned no pipeline, and no error")
@@ -139,7 +139,7 @@ public final class PipelineBundle: @unchecked Sendable {
     public func run(_ input: String, config: [String: Any] = [:]) throws -> PipelineResponse {
         let data = try withSlice(input) { input in
             try withConfig(config) { config in
-                try call { error in take(DRT_Bundle_runPipeline(handle, input, config, error)) }
+                try call { error, context in take(DRT_Bundle_runPipeline(handle, input, config, error, context)) }
             }
         }
         return PipelineResponse(data: data)
@@ -156,7 +156,7 @@ public final class PipelineBundle: @unchecked Sendable {
     ///   (a `suggest` command).
     public func errorPreferences(locales: [String]) throws -> [String: String] {
         let titles = try withSlice(try json(locales)) { locales in
-            try call { error in take(DRT_Bundle_errorPreferences(handle, locales, error)) }
+            try call { error, context in take(DRT_Bundle_errorPreferences(handle, locales, error, context)) }
         }
         return try decode([String: String].self, from: titles)
     }
@@ -167,7 +167,7 @@ public final class PipelineBundle: @unchecked Sendable {
     /// - Throws: ``DivvunRuntimeError`` if the bundle has no grammar checker
     ///   (a `suggest` command).
     public func messageLocales() throws -> [String] {
-        let locales = try call { error in take(DRT_Bundle_messageLocales(handle, error)) }
+        let locales = try call { error, context in take(DRT_Bundle_messageLocales(handle, error, context)) }
         return try decode([String].self, from: locales)
     }
 
@@ -185,7 +185,7 @@ public final class PipelineBundle: @unchecked Sendable {
     ///   has no speller (a `cgspell` command).
     public func isCorrect(_ word: String) throws -> Bool {
         try withSlice(word) { word in
-            try call { error in DRT_Bundle_isCorrect(handle, word, error) }
+            try call { error, context in DRT_Bundle_isCorrect(handle, word, error, context) }
         }
     }
 }
