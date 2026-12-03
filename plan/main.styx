@@ -1832,6 +1832,22 @@ children (
                 id hardening.licence
                 title "js/runtime is GPL-3.0-or-later while the crates are MIT OR Apache-2.0"
                 kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T10:01:09.162634Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T10:01:25.65526Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {
