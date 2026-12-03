@@ -1,0 +1,177 @@
+#![cfg(all(feature = "fs", feature = "mod-cg3"))]
+
+//! A grammar's `INCLUDE`s, read from its bundle's assets and nowhere else.
+
+use std::path::Path;
+
+use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
+use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
+use futures_util::StreamExt;
+use serde_json::json;
+
+/// A pipeline of `cg3.vislcg3` alone, over the grammar at `main.cg3`.
+fn pipeline() -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "entry": { "value_type": "string" },
+        "output": { "ref": "cg" },
+        "commands": {
+            "cg": {
+                "module": "cg3",
+                "command": "vislcg3",
+                "args": { "model_path": { "type": "path", "value": "main.cg3" } },
+                "input": { "ref": "#/entry" },
+                "returns": "string"
+            }
+        }
+    }))
+    .unwrap()
+}
+
+/// A grammar that selects the noun, in three files: `main.cg3` includes
+/// `cg/lists/sets.cg3`, which includes `../rules.cg3`, found beside it.
+const SPLIT: &[(&str, &str)] = &[
+    (
+        "main.cg3",
+        "DELIMITERS = \"<.>\" ;\nINCLUDE cg/lists/sets.cg3 ;\n",
+    ),
+    (
+        "cg/lists/sets.cg3",
+        "LIST N = N ;\nINCLUDE ../rules.cg3 ;\n",
+    ),
+    ("cg/rules.cg3", "SELECT N ;\n"),
+];
+
+/// A grammar whose only include is `include`.
+fn including(include: &str) -> Vec<(&'static str, String)> {
+    vec![(
+        "main.cg3",
+        format!("DELIMITERS = \"<.>\" ;\nINCLUDE {include} ;\nLIST N = N ;\nSELECT N ;\n"),
+    )]
+}
+
+fn directory(dir: &Path, assets: &[(&str, impl AsRef<[u8]>)]) {
+    for (name, bytes) in assets {
+        let path = dir.join("assets").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    std::fs::write(dir.join("pipeline.json"), pipeline()).unwrap();
+}
+
+/// Writes at `path` the archive `divvun-runtime bundle` makes of a bundle
+/// holding `assets`.
+async fn archive(path: &Path, assets: &[(&str, impl AsRef<[u8]>)]) {
+    let mut writer = BoxFileWriter::create_with_alignment(path, 16)
+        .await
+        .unwrap();
+    let mut files = vec![("pipeline.json".to_string(), pipeline())];
+    files.extend(
+        assets
+            .iter()
+            .map(|(name, bytes)| (name.to_string(), bytes.as_ref().to_vec())),
+    );
+    for (name, bytes) in files {
+        let box_path = BoxPath::new(&name).unwrap();
+        if let Some(parent) = box_path.parent() {
+            writer
+                .mkdir_all(parent.into_owned(), Default::default())
+                .unwrap();
+        }
+        writer
+            .insert(
+                &CompressionConfig::new(Compression::Stored),
+                box_path,
+                &mut std::io::Cursor::new(bytes),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+    }
+    writer.finish().await.unwrap();
+}
+
+/// The bundle holding `assets`, as a directory, an archive file and an
+/// archive in memory, each with its kind. The directory also holds `x` beside
+/// its `assets`, where an include that left them would find it.
+async fn bundles(
+    dir: &Path,
+    assets: &[(&str, impl AsRef<[u8]>)],
+) -> Vec<(Result<Bundle, String>, &'static str)> {
+    directory(dir, assets);
+    std::fs::write(dir.join("x"), "LIST X = X ;\n").unwrap();
+    let drb = dir.join("bundle.drb");
+    archive(&drb, assets).await;
+    let message = |e: divvun_runtime::bundle::Error| format!("{e}");
+    vec![
+        (Bundle::from_path(dir).await.map_err(message), "directory"),
+        (Bundle::from_bundle(&drb).await.map_err(message), "file"),
+        (
+            Bundle::from_bytes(std::fs::read(&drb).unwrap())
+                .await
+                .map_err(message),
+            "memory",
+        ),
+    ]
+}
+
+/// What `bundle`'s pipeline gives for a cohort with a noun and a verb
+/// reading, or why it did not start.
+async fn disambiguate(bundle: Result<Bundle, String>) -> Result<String, String> {
+    let handle = bundle?
+        .create(json!({}))
+        .await
+        .map_err(|e| format!("{e}"))?;
+    let stream = "\"<viessu>\"\n\t\"viessu\" N Sg\n\t\"viessut\" V Ind\n";
+    let mut values = handle.forward(PipelineValue::String(stream.into())).await;
+    match values.next().await {
+        Some(Ok(PipelineValue::String(s))) => Ok(s),
+        other => panic!("vislcg3 gives a string, not {other:?}"),
+    }
+}
+
+// [spec:drt:req:cg3.vislcg3.include+1/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn every_bundle_reads_includes_beside_the_includer() {
+    let dir = tempfile::tempdir().unwrap();
+    for (bundle, kind) in bundles(dir.path(), SPLIT).await {
+        assert_eq!(
+            disambiguate(bundle).await.as_deref(),
+            Ok("\"<viessu>\"\n\t\"viessu\" N Sg\n"),
+            "the {kind} bundle"
+        );
+    }
+}
+
+// [spec:drt:req:cg3.vislcg3.include+1/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn includes_reaching_out_of_the_assets_are_refused() {
+    for include in ["/etc/passwd", "../x", "cg/../../x", "~/x"] {
+        let dir = tempfile::tempdir().unwrap();
+        for (bundle, kind) in bundles(dir.path(), &including(include)).await {
+            let error = disambiguate(bundle)
+                .await
+                .expect_err(&format!("{include} in the {kind} bundle loads"));
+            assert!(
+                error.contains(&format!("cannot read included grammar `{include}`"))
+                    && error.contains("outside the bundle's assets"),
+                "{include} in the {kind} bundle: {error}"
+            );
+        }
+    }
+}
+
+// [spec:drt:req:cg3.vislcg3.include+1/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_working_directory_is_never_searched() {
+    assert!(Path::new("Cargo.toml").exists(), "tests run in the package");
+    let dir = tempfile::tempdir().unwrap();
+    for (bundle, kind) in bundles(dir.path(), &including("Cargo.toml")).await {
+        let error = disambiguate(bundle)
+            .await
+            .expect_err(&format!("the {kind} bundle loads"));
+        assert!(
+            error.contains("cannot read included grammar `Cargo.toml` ("),
+            "the {kind} bundle: {error}"
+        );
+    }
+}

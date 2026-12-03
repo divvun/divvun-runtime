@@ -12,6 +12,8 @@ use crate::util::worker::Worker;
 
 use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
 
+mod includes;
+
 // [spec:drt:req:cg3.vislcg3.model]
 /// Process-wide cache of loaded grammar cores, keyed by
 /// [`Context::file_identity`] — sibling of the hfst module's tokenizer-core
@@ -25,13 +27,12 @@ static GRAMMAR_CACHE: std::sync::LazyLock<AssetCache<::cg3::grammar::GrammarCore
 // ---------------------------------------------------------------------------
 // Native VISL CG-3 engine adapters + stream parser.
 //
-// The `cg3` dependency is the pure-Rust VISL CG-3 port. It exposes a low-level
-// engine (`GrammarApplicator` + `run_grammar_on_text`), not the string-in /
-// string-out API this module (and the divvun/speech modules) drive. The
-// `Applicator` (vislcg3) and `MweSplit` wrappers below adapt that engine, and
-// `Output`/`Block`/`Cohort`/`Reading` parse a CG stream — a pure-Rust concern
-// that never touched the old C++ FFI. Everything the rest of the crate needs
-// lives here (see `crate::modules::cg3`).
+// The `cg3` dependency is the pure-Rust VISL CG-3 port. Its `embed` API loads
+// a grammar and runs it from bytes to bytes; the `Applicator` (vislcg3) and
+// `MweSplit` wrappers below give it the string-in / string-out shape this
+// module (and the divvun/speech modules) drive, and `Output`/`Block`/`Cohort`/
+// `Reading` parse a CG stream. Everything the rest of the crate needs lives
+// here (see `crate::modules::cg3`).
 // ---------------------------------------------------------------------------
 
 // [spec:drt:req:cg3.vislcg3.model]
@@ -88,41 +89,28 @@ fn grammar_load_error(source: &str, error: ::cg3::error::Cg3Error) -> Error {
 }
 
 // [spec:drt:req:cg3.vislcg3.model]
-/// Parse + reindex a CG-3 grammar (textual or binary) and hand back its
-/// shareable core: everything fixed at load, `Send + Sync`, `Arc`-shared
-/// across any number of engines — see [`Applicator::from_core`].
+// [spec:drt:req:cg3.vislcg3.include+1]
+/// Loads a CG-3 grammar, textual or compiled, and hands back its finished
+/// core: everything fixed at load, `Send + Sync`, `Arc`-shared across any
+/// number of engines — see [`Applicator::from_core`]. A textual grammar is
+/// parsed under the name `source`, which heads its diagnostics and which its
+/// `INCLUDE`s are found relative to, and reads them through `includes`.
 pub(crate) fn load_grammar_core(
     buffer: &[u8],
     source: &str,
+    includes: impl ::cg3::embed::IncludeResolver + 'static,
 ) -> Result<std::sync::Arc<::cg3::grammar::GrammarCore>, Error> {
-    use ::cg3::binary_grammar::BinaryGrammar;
-    use ::cg3::grammar::Grammar;
-    use ::cg3::inlines::is_cg3b;
-    use ::cg3::textual_parser::TextualParser;
+    use ::cg3::embed::{CompiledGrammar, LoadOptions};
 
-    let mut grammar = if is_cg3b(buffer) {
-        let mut parser = BinaryGrammar::new(Grammar::default());
-        parser
-            .parse_grammar_buffer(buffer)
-            .map_err(|e| grammar_load_error(source, e))?;
-        parser.grammar
+    let options = LoadOptions::default();
+    let grammar = if ::cg3::inlines::is_cg3b(buffer) {
+        CompiledGrammar::from_cg3b(buffer, &options)
     } else {
-        let mut parser = TextualParser::new(Grammar::default(), false);
-        // Named rather than anonymous: the parse heads its diagnostics with
-        // this, and resolves relative `#include`s against its directory.
-        parser
-            .parse_grammar_named(buffer, source)
-            .map_err(|e| grammar_load_error(source, e))?;
-        parser.grammar
-    };
+        CompiledGrammar::from_text(buffer, source, includes, &options)
+    }
+    .map_err(|e| grammar_load_error(source, e))?;
 
-    // The outcome is only interesting when `used_tags` asks the engine to
-    // dump its tags and stop, which this never does.
-    let _ = grammar
-        .reindex(false, false)
-        .map_err(|e| grammar_load_error(source, e))?;
-
-    Ok(grammar.shared_core())
+    Ok(Arc::clone(grammar.core()))
 }
 
 // [spec:drt:sem:cg3.vislcg3]
@@ -134,31 +122,38 @@ pub(crate) fn load_grammar_core(
 /// tags it interns — so runs are independent, and N engines over one grammar
 /// cost one load plus N overlays instead of N loads.
 pub struct Applicator {
-    core: std::sync::Arc<::cg3::grammar::GrammarCore>,
+    grammar: ::cg3::embed::CompiledGrammar,
     trace: std::sync::atomic::AtomicBool,
 }
 
 impl Applicator {
-    /// Loads the grammar, textual or binary, from the file at `path`. Fails if
-    /// the file cannot be read or the grammar does not load, with an error
-    /// that quotes what is wrong in it.
+    /// Loads the grammar, textual or binary, from the file at `path` on the
+    /// host, reading its `INCLUDE`s beside it as `vislcg3` does. Fails if the
+    /// file cannot be read or the grammar does not load, with an error that
+    /// quotes what is wrong in it.
     pub fn new<P: AsRef<std::path::Path>>(path: P) -> Result<Self, Error> {
         let path = path.as_ref();
         let source = path.display().to_string();
         let buffer = std::fs::read(path).map_err(|e| {
             Error::msg(format!("cannot read CG-3 grammar {source}: {e}")).at_file(&source)
         })?;
-        Self::from_bytes(&buffer, &source)
+        Self::from_bytes(&buffer, &source, ::cg3::embed::FileResolver)
     }
 
-    fn from_bytes(buffer: &[u8], source: &str) -> Result<Self, Error> {
-        Ok(Self::from_core(load_grammar_core(buffer, source)?))
+    fn from_bytes(
+        buffer: &[u8],
+        source: &str,
+        includes: impl ::cg3::embed::IncludeResolver + 'static,
+    ) -> Result<Self, Error> {
+        Ok(Self::from_core(load_grammar_core(
+            buffer, source, includes,
+        )?))
     }
 
     /// An engine over a core someone else already loaded.
     pub(crate) fn from_core(core: std::sync::Arc<::cg3::grammar::GrammarCore>) -> Self {
         Self {
-            core,
+            grammar: core.into(),
             trace: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -177,42 +172,17 @@ impl Applicator {
     /// the grammar leaves it. Returns `None` if the engine fails, logging why,
     /// or its output is not UTF-8.
     pub fn run(&self, input: &str) -> Option<String> {
-        use ::cg3::format_converter::FormatConverter;
-        use ::cg3::grammar::Grammar;
-        use ::cg3::grammar_applicator::{GrammarApplicator, StreamFormatKind};
-        use ::cg3::options::{Opt, options};
-
-        let base = GrammarApplicator::new(Grammar::default());
-        // The converter builds and installs its own conversion grammar, which
-        // is where this can fail before it has seen a byte of input.
-        let mut applicator = match FormatConverter::new(base) {
-            Ok(applicator) => applicator,
-            Err(e) => {
-                tracing::error!("could not create CG-3 applicator: {e}");
-                return None;
-            }
+        // Each run is a fresh applicator over the shared core, so no run sees
+        // what another interned.
+        let options = ::cg3::embed::RunOptions {
+            trace: self
+                .trace
+                .load(std::sync::atomic::Ordering::SeqCst)
+                .then(String::new),
+            ..Default::default()
         };
-        applicator.base_mut().cfg.fmt_input = StreamFormatKind::Cg;
-        applicator.base_mut().cfg.fmt_output = StreamFormatKind::Cg;
-        // A fresh overlay over the shared core: `set_grammar`'s tag seeding and
-        // anything the run interns land in the overlay, so no run sees another.
-        applicator.base_mut().grammar = Grammar::from_core(std::sync::Arc::clone(&self.core));
 
-        let mut opts = options();
-        if self.trace.load(std::sync::atomic::Ordering::SeqCst) {
-            opts[Opt::Trace as usize].does_occur = true;
-        }
-
-        let result = (|| -> Result<Vec<u8>, ::cg3::error::Cg3Error> {
-            applicator.base_mut().set_grammar()?;
-            applicator.base_mut().set_options(&opts)?;
-            let mut cursor = std::io::Cursor::new(input.as_bytes().to_vec());
-            let mut out: Vec<u8> = Vec::new();
-            applicator.run_grammar_on_text(&mut cursor, &mut out)?;
-            Ok(out)
-        })();
-
-        match result {
+        match self.grammar.run(input.as_bytes(), &options) {
             Ok(out) => String::from_utf8(out).ok(),
             Err(e) => {
                 // The engine names the rule and input a runtime failure came
@@ -287,8 +257,13 @@ mod grammar_share_tests {
     /// independently — the property the grammar cache relies on.
     #[test]
     fn engines_over_one_shared_core_run_independently() {
-        let first = Applicator::from_bytes(GRAMMAR.as_bytes(), "shared.cg3").expect("grammar");
-        let second = Applicator::from_core(std::sync::Arc::clone(&first.core));
+        let first = Applicator::from_bytes(
+            GRAMMAR.as_bytes(),
+            "shared.cg3",
+            ::cg3::embed::MemoryResolver::default(),
+        )
+        .expect("grammar");
+        let second = Applicator::from_core(std::sync::Arc::clone(first.grammar.core()));
 
         let a = first.run(INPUT).expect("first engine runs");
         let b = second.run(INPUT).expect("second engine runs");
@@ -304,7 +279,12 @@ mod grammar_share_tests {
     /// caught misplacing.
     #[test]
     fn an_engine_runs_more_than_once() {
-        let engine = Applicator::from_bytes(GRAMMAR.as_bytes(), "again.cg3").expect("grammar");
+        let engine = Applicator::from_bytes(
+            GRAMMAR.as_bytes(),
+            "again.cg3",
+            ::cg3::embed::MemoryResolver::default(),
+        )
+        .expect("grammar");
 
         let a = engine.run(INPUT).expect("first run");
         let b = engine.run(INPUT).expect("second run");
@@ -337,27 +317,13 @@ impl MweSplit {
     /// word, and returns the stream. Returns `None` if the engine fails,
     /// logging why, or its output is not UTF-8.
     pub fn run(&self, input: &str) -> Option<String> {
-        use ::cg3::grammar::Grammar;
-        use ::cg3::grammar_applicator::GrammarApplicator;
-        use ::cg3::mwesplit_applicator::MweSplitApplicator;
-
-        let base = GrammarApplicator::new(Grammar::default());
-        let mut applicator = match MweSplitApplicator::new(base) {
-            Ok(applicator) => applicator,
+        match ::cg3::mwesplit(input.as_bytes()) {
+            Ok(out) => String::from_utf8(out).ok(),
             Err(e) => {
-                tracing::error!("could not create CG-3 mwesplit applicator: {e}");
-                return None;
+                tracing::error!("CG-3 mwesplit failed on input: {e}");
+                None
             }
-        };
-        applicator.base.cfg.verbosity_level = 0;
-
-        let mut cursor = std::io::Cursor::new(input.as_bytes().to_vec());
-        let mut out: Vec<u8> = Vec::new();
-        if let Err(e) = applicator.run_grammar_on_text(&mut cursor, &mut out) {
-            tracing::error!("CG-3 mwesplit failed on input: {e}");
-            return None;
         }
-        String::from_utf8(out).ok()
     }
 }
 
@@ -1342,6 +1308,7 @@ impl Vislcg3 {
         };
 
         let identity = context.file_identity(&model_path)?;
+        let includes = includes::AssetIncludes::new(Arc::clone(&context));
         let core = match cache_peek(&GRAMMAR_CACHE, &identity) {
             Some(core) => {
                 tracing::debug!("CG-3 grammar core shared from cache: {model_path}");
@@ -1357,13 +1324,13 @@ impl Vislcg3 {
                 // single-flight lookup runs inside the same blocking task, so
                 // a racing constructor waits there for the first load instead
                 // of repeating it.
-                let label = model_path.clone();
+                let label = includes::root_name(&model_path);
                 crate::util::spawn_blocking(move || {
                     cache_get_or_load(&GRAMMAR_CACHE, identity, || -> Result<_, Error> {
                         let model_bytes = mapped_model.as_slice().map_err(|e| {
                             Error::msg(format!("could not map CG-3 grammar {label}: {e}"))
                         })?;
-                        let core = load_grammar_core(&model_bytes, &label)?;
+                        let core = load_grammar_core(&model_bytes, &label, includes)?;
                         tracing::debug!("loaded CG-3 grammar core: {label}");
                         Ok(core)
                     })

@@ -233,13 +233,19 @@ These state behaviour the code does not have yet.
 
 ## More defects to fix
 
-> [spec:drt:req:cg3.vislcg3.include]
-> A textual grammar's `INCLUDE` MUST be read from the bundle's assets,
-> relative to the including grammar's place among them, through the bundle's
-> `Context`, so it works for a bundle in memory too. An absolute path, a `~`, or
-> a path that leaves the assets MUST be refused with an error, and loading a
-> grammar MUST NOT read the host's file system or depend on the working
-> directory.
+> [spec:drt:req:cg3.vislcg3.include+1]
+> A textual grammar's `INCLUDE` MUST be read from the bundle's own assets,
+> through the bundle's `Context`, so that it reads alike from a bundle in a
+> directory, in an archive file and in memory. The name it gives MUST be found
+> relative to the directory of the grammar that includes it, among the assets,
+> and the includes of an included grammar relative to that grammar. A name that
+> is absolute, starts with `~` or `@`, or reaches out of the assets MUST be
+> refused before anything is read, and the grammar MUST then fail to load with
+> an error naming the include as the grammar writes it. Loading a grammar MUST
+> read nothing but the bundle's assets: no other file of the host's, and
+> nothing found through the working directory. A dev pipeline's grammar at an
+> `@` path finds its includes relative to it in the same way, and they may
+> reach no further out than it does.
 
 > [spec:drt:req:cg3.stream.display-total]
 > Displaying a CG-3 stream MUST NOT fail: a line it cannot read is written
