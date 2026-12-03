@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T23:31:38.697879Z
+last_sync_at 2026-12-03T23:36:42.814431Z
 
 rule_versions (
     {id bundle, version 0}
@@ -10,7 +10,8 @@ rule_versions (
     {id bundle.assets.dev-paths, version 0}
     {id bundle.assets.glob, version 2}
     {id bundle.assets.glob-uniform, version 0}
-    {id bundle.assets.identity, version 0}
+    {id bundle.assets.identity, version 1}
+    {id bundle.assets.identity.rebuilt, version 0}
     {id bundle.assets.links, version 0}
     {id bundle.assets.read, version 0}
     {id bundle.context, version 0}
@@ -878,6 +879,13 @@ impl_evidence (
         {impl_name main, rule cg3.vislcg3.cache}
     ), rule_versions_seen (
         {id cg3.vislcg3.cache, version 0}
+    )}
+    {id hardening.modules.cg3-cache-drb, covered_rules (
+        bundle.assets.identity.rebuilt
+    ), covered_claims (
+        {impl_name main, rule bundle.assets.identity.rebuilt}
+    ), rule_versions_seen (
+        {id bundle.assets.identity.rebuilt, version 0}
     )}
     {id hardening.modules.cg3-display, covered_rules (
         cg3.stream.display-total

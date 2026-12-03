@@ -940,37 +940,37 @@ impl Context {
         }
     }
 
-    // [spec:drt:sem:bundle.assets.identity]
+    // [spec:drt:sem:bundle.assets.identity+1]
+    // [spec:drt:req:bundle.assets.identity.rebuilt]
     /// A process-wide identity for the file `path` resolves to, stable across
-    /// `Context` instances over the same bundle or directory. Filesystem paths
-    /// include length and mtime so an edited model reads as a different file.
+    /// `Context` instances over the same bundle or directory. A file on the
+    /// host, and an archive file for its members, is known by its length and
+    /// mtime as well as its path, so that an edited model, or an archive
+    /// rebuilt at the same path, reads as a different file.
     pub(crate) fn file_identity(&self, path: &str) -> Result<String, Error> {
         let resolved = self.resolve_path(path)?;
+        #[cfg(feature = "fs")]
+        let stamped = |file: &Path| -> Result<String, Error> {
+            let meta = std::fs::metadata(file)
+                .map_err(|e| Error::wrap(e).at_file(file.display().to_string()))?;
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            Ok(format!("{}:{}:{}", file.display(), meta.len(), mtime))
+        };
         match &self.data {
             DataRef::Memory(bundle) => Ok(format!("mem:{}:{}", bundle.id, resolved.display())),
             #[cfg(feature = "fs")]
             DataRef::BoxFile(bf) if !path.starts_with('@') => Ok(format!(
                 "box:{}:{}",
-                bf.path().display(),
+                stamped(bf.path())?,
                 resolved.display()
             )),
             #[cfg(feature = "fs")]
-            _ => {
-                let meta = std::fs::metadata(&resolved)
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let mtime = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
-                Ok(format!(
-                    "fs:{}:{}:{}",
-                    resolved.display(),
-                    meta.len(),
-                    mtime
-                ))
-            }
+            _ => Ok(format!("fs:{}", stamped(&resolved)?)),
         }
     }
 

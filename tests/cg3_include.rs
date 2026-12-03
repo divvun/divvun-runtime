@@ -178,6 +178,45 @@ async fn the_working_directory_is_never_searched() {
     }
 }
 
+// [spec:drt:req:bundle.assets.identity.rebuilt/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rebuilt_archive_is_read_on_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let drb = dir.path().join("bundle.drb");
+    let noun = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
+    let verb = "\"<viessu>\"\n\t\"viessut\" V Ind\n";
+    let grammar =
+        |tag: &str| format!("DELIMITERS = \"<.>\" ;\nLIST {tag} = {tag} ;\nSELECT {tag} ;\n");
+    archive(&drb, &[("main.cg3", grammar("N"))]).await;
+    let first = Bundle::from_bundle(&drb).await.unwrap();
+    assert_eq!(run(&first).await.as_deref(), Ok(noun));
+
+    // Built beside it and renamed over it, as an archive rebuilt in place
+    // would be, so that the archive `first` has open is left whole.
+    let rebuilt = dir.path().join("rebuilt.drb");
+    archive(&rebuilt, &[("main.cg3", grammar("V"))]).await;
+    assert_eq!(
+        std::fs::metadata(&rebuilt).unwrap().len(),
+        std::fs::metadata(&drb).unwrap().len(),
+        "the rebuilt archive differs from the first by its time alone"
+    );
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&rebuilt)
+        .and_then(|file| file.set_modified(later))
+        .unwrap();
+    std::fs::rename(&rebuilt, &drb).unwrap();
+    let second = Bundle::from_bundle(&drb).await.unwrap();
+
+    assert_eq!(
+        run(&second).await.as_deref(),
+        Ok(verb),
+        "the rebuilt archive"
+    );
+    assert_eq!(run(&first).await.as_deref(), Ok(noun), "the grammar held");
+}
+
 /// A grammar whose `EXTERNAL` rule, on line 3, would run a program.
 const EXTERNAL: &str =
     "DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE /nonexistent/cg3-external (*) ;\n";

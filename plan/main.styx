@@ -1761,12 +1761,22 @@ children (
                         id hardening.modules.cg3-cache-drb
                         title "The grammar cache keys a .drb's grammar on its path alone, so a rebuilt archive keeps the old grammar"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.identity.rebuilt])
+                        }
                         log (
                             {
                                 at 2026-12-03T17:10:46.533916Z
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "src/modules/mod.rs `Context::file_identity` (≈940): a box file's identity is `box:<archive path>:<entry>`, with no size, mtime or content hash, so a .drb rebuilt at the same path and loaded again in the same process (the playground, a long-running service) gets the cached grammar from the old archive. Give the archive's identity what the fs branch has (size + mtime of the archive, or the entry's CRC/hash). Correct cg3.vislcg3.cache if it needs it; test that a rebuilt .drb at one path gives the new rules."
+                            }
+
+                            {
+                                at 2026-12-03T23:32:56.70759Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
                             }
                         )
                     }

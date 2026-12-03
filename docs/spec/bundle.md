@@ -172,10 +172,19 @@ commands read the bundle's assets.
 > bundle is an archive on disk, an archive in memory or a directory, and a dev
 > pipeline's `@` paths MUST take the same patterns.
 
-> [spec:drt:sem:bundle.assets.identity]
+> [spec:drt:sem:bundle.assets.identity+1]
 > Each asset has a process-wide identity, `Context::file_identity`, that the
 > asset caches of the modules key loaded models by: `mem:<n>:<path>` for an
 > archive in memory, where `n` tells `MemoryBundle`s apart;
-> `box:<archive path>:<path>` for an archive file; and
-> `fs:<path>:<length>:<mtime>` for a file on the host. So two contexts over one
-> bundle share a model, and an edited model file reads as a different file.
+> `box:<archive path>:<length>:<mtime>:<path>` for an archive file, with the
+> archive's length and modification time; and `fs:<path>:<length>:<mtime>`
+> for a file on the host. So two contexts over one bundle share a model, and
+> an edited model file reads as a different file
+> (`bundle.assets.identity.rebuilt`).
+
+> [spec:drt:req:bundle.assets.identity.rebuilt]
+> An archive file rebuilt at the same path, with a different length or
+> modification time, MUST give each of its members an identity other than the
+> old archive's, so that a context that opens it reads its models and grammars
+> anew, in the same process, while those loaded from the old archive stay with
+> the commands that hold them.
