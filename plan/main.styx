@@ -2153,6 +2153,22 @@ children (
                 id hardening.checks
                 title "The commit checks skip the CLI's tests, the playground crate and the deno feature's tests"
                 kind @ci
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T15:37:00.143654Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T15:50:32.988505Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
         )
     }
