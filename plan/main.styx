@@ -1702,6 +1702,13 @@ children (
                                 kind @blocker
                                 text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
                             }
+
+                            {
+                                at 2026-12-03T10:23:59.423684Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
                         )
                     }
 

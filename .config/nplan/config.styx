@@ -7,12 +7,11 @@ platforms (
                 cmd "cargo fmt --all -- --check"
                 fix "cargo fmt --all"
             }
-            // The crate is not clippy-clean, so lints only warn, but for two
-            // that deny by default and fire today: never_loop on two loops
-            // used as blocks, and not_unsafe_ptr_arg_deref on the extern "C"
-            // functions cffi's #[marshal] generates.
+            // The crate is not clippy-clean, so lints only warn, but for one
+            // that denies by default and fires today: never_loop on two loops
+            // used as blocks.
             lint {
-                cmd "cargo clippy -p divvun-runtime -p divvun-runtime-cli --all-targets -- -A clippy::never_loop -A clippy::not_unsafe_ptr_arg_deref"
+                cmd "cargo clippy -p divvun-runtime -p divvun-runtime-cli --all-targets -- -A clippy::never_loop"
             }
             test {
                 cmd "cargo test -p divvun-runtime"
