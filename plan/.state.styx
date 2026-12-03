@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T23:21:25.160803Z
+last_sync_at 2026-12-03T23:25:20.36794Z
 
 rule_versions (
     {id bundle, version 0}
@@ -28,8 +28,9 @@ rule_versions (
     {id cg3.sentences, version 1}
     {id cg3.sentences-mode-optional, version 0}
     {id cg3.sentences.break-line, version 0}
-    {id cg3.sentences.drt, version 1}
+    {id cg3.sentences.drt, version 2}
     {id cg3.sentences.mode, version 1}
+    {id cg3.sentences.rate, version 0}
     {id cg3.stream, version 0}
     {id cg3.stream.blocks, version 0}
     {id cg3.stream.display, version 1}
@@ -948,6 +949,13 @@ impl_evidence (
         {impl_name main, rule hfst.tokenize.ssml.leading-break}
     ), rule_versions_seen (
         {id hfst.tokenize.ssml.leading-break, version 0}
+    )}
+    {id hardening.modules.ssml-signed-rate, covered_rules (
+        cg3.sentences.rate
+    ), covered_claims (
+        {impl_name main, rule cg3.sentences.rate}
+    ), rule_versions_seen (
+        {id cg3.sentences.rate, version 0}
     )}
     {id hardening.modules.suggest.added-cohort-blank, covered_rules (
         divvun.suggest.added-blank

@@ -1713,12 +1713,22 @@ children (
                         id hardening.modules.ssml-signed-rate
                         title "An SSML rate of +10% slows speech to a tenth of its pace"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:cg3.sentences.rate])
+                        }
                         log (
                             {
                                 at 2026-12-03T17:10:46.379453Z
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "src/modules/cg3.rs `rate_to_pace_multiplier` (≈1060) parses \"+10%\" as 10.0 and returns 0.1, so speech runs at a tenth of its pace; \"-10%\" is ignored. A signed percentage (SSML 1.0, and what most engines accept) is a relative change: +10% → 1.1, -10% → 0.9, refusing a result ≤ 0. An unsigned one stays absolute (200% → 2.0). Correct cg3.sentences.drt (or the rule that states rate) and test both forms."
+                            }
+
+                            {
+                                at 2026-12-03T23:22:39.909761Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
                             }
                         )
                     }

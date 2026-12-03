@@ -6,7 +6,7 @@ fn sentences(cg3: &str) -> Vec<String> {
 }
 
 // [spec:drt:req:hfst.tokenize.ssml.leading-break/test]
-// [spec:drt:req:cg3.sentences.drt+1/test]
+// [spec:drt:req:cg3.sentences.drt+2/test]
 #[test]
 fn break_before_ends_the_sentence_before_it() {
     let cg3 = "\"<a>\"\n\t\"a\" N\n\"<b>\"\n\t\"b\" N <DRT-BREAK-BEFORE:300>\n\"<c>\"\n\t\"c\" N\n";
@@ -15,7 +15,7 @@ fn break_before_ends_the_sentence_before_it() {
 }
 
 // [spec:drt:req:hfst.tokenize.ssml.leading-break/test]
-// [spec:drt:req:cg3.sentences.drt+1/test]
+// [spec:drt:req:cg3.sentences.drt+2/test]
 #[test]
 fn break_before_is_not_an_option() {
     let cg3 = "\"<a>\"\n\t\"a\" N <DRT-PROSODY-RATE:fast> <DRT-BREAK-BEFORE:300> <DRT-BREAK-AFTER:200>\n\"<b>\"\n\t\"b\" N\n";

@@ -245,7 +245,7 @@ in builds with `mod-cg3`.
 > `cg3.sentences`' `mode` argument MUST be optional, in its declaration and in
 > the TypeScript API, since the command defaults it.
 
-> [spec:drt:req:cg3.sentences.drt+1]
+> [spec:drt:req:cg3.sentences.drt+2]
 > `cg3.sentences` MUST carry the `<DRT-...>` tags `hfst.tokenize` puts on
 > SSML input through to `speech.tts`. A cohort with a kept reading tagged
 > `<DRT-BREAK-AFTER:ms>`, `ms` a whole number, MUST end its sentence,
@@ -258,10 +258,18 @@ in builds with `mod-cg3`.
 > `name=value`, joined with `;`, the name in lower case and the value
 > percent-decoded, the first reading's value winning when two give one name,
 > sorted by name; and in front of them `pace=` and a multiplier of the
-> synthesizer's pace when there is a `prosody-rate` it understands: `x-slow`
-> 0.5, `slow` 0.75, `medium` and `default` 1, `fast` 1.25, `x-fast` 1.5, and
-> `N%` N/100 for a positive N. A sentence whose first cohort has none of
-> these tags has no such prefix.
+> synthesizer's pace when there is a `prosody-rate` it understands
+> (`cg3.sentences.rate`). A sentence whose first cohort has none of these
+> tags has no such prefix.
+
+> [spec:drt:req:cg3.sentences.rate]
+> `cg3.sentences` MUST read a `prosody-rate` as a multiplier of the
+> synthesizer's pace: `x-slow` 0.5, `slow` 0.75, `medium` and `default` 1,
+> `fast` 1.25 and `x-fast` 1.5; a percentage with no sign, `N%`, as N/100,
+> so that `200%` is 2; and a signed one, `+N%` or `-N%`, as a change of N
+> percent from the pace, 1 + N/100 or 1 − N/100, so that `+10%` is 1.1 and
+> `-10%` is 0.9. A rate whose multiplier is not a finite number above 0, such
+> as `0%` or `-100%`, and any other rate, give no `pace`.
 
 > [spec:drt:req:cg3.sentences.break-line]
 > A line of the stream that is `<DRT-BREAK:ms>`, `ms` a whole number, which

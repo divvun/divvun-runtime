@@ -141,8 +141,10 @@ is tokenized on its own. These elements change what `speech.tts` gives:
   gives one value of silence as long as its breaks added up (none when they
   add up to 0).
 - `<prosody rate>`: `x-slow` 0.5, `slow` 0.75, `medium` and `default` 1,
-  `fast` 1.25, `x-fast` 1.5, or a percentage above 0 (`150%` is 1.5). A
-  sentence is spoken at the run's `pace` multiplied by the rate around its
+  `fast` 1.25, `x-fast` 1.5, or a percentage: one with no sign is the rate
+  itself (`150%` is 1.5), and a signed one changes the rate by that much
+  (`+10%` is 1.1, `-10%` is 0.9). A rate that comes to 0 or less is ignored.
+  A sentence is spoken at the run's `pace` multiplied by the rate around its
   first word.
 - `<sub alias="...">`: the alias is spoken in place of the content.
 
