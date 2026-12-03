@@ -139,7 +139,7 @@ fn pending_path(dir: &Path, name: &str) -> std::path::PathBuf {
     ))
 }
 
-// [spec:drt:req:ts-api.package+1]
+// [spec:drt:req:ts-api.package+2]
 /// Writes the pipeline-authoring API as a TypeScript package that
 /// documentation tools read: the files [`generate`] writes, an `index.ts`
 /// that exports what `mod.ts` exports and each module file as a namespace of
@@ -186,7 +186,7 @@ const PACKAGE_INDEX_HEADER: &str = r#"/**
  */
 "#;
 
-// [spec:drt:req:ts-api.package+1]
+// [spec:drt:req:ts-api.package+2]
 /// The package's `index.ts`, whose namespaces come in the order of the
 /// modules' names because [`get_modules`](crate::modules::get_modules) gives
 /// the modules in that order.
@@ -202,10 +202,13 @@ fn package_index() -> String {
     index
 }
 
+// [spec:drt:req:ts-api.package.tsconfig]
+/// Deno takes `ESNext` for `module` but not `ES2022`, which it reads as
+/// `NodeNext`, and then refuses `bundler` resolution.
 const PACKAGE_TSCONFIG: &str = r#"{
   "compilerOptions": {
     "target": "ES2022",
-    "module": "ES2022",
+    "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM"],
     "strict": true,
@@ -585,7 +588,7 @@ fn header_imports_are_exported_by_mod_ts() {
     }
 }
 
-// [spec:drt:req:ts-api.package+1/test]
+// [spec:drt:req:ts-api.package+2/test]
 #[test]
 fn a_package_exports_every_module_as_a_namespace() {
     let dir = tempfile::tempdir().unwrap();

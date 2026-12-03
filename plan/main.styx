@@ -1682,6 +1682,17 @@ children (
                         id hardening.ts-api.package-tsconfig
                         title "Deno 2.9 rejects the generated package's tsconfig.json"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:ts-api.package.tsconfig])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T12:11:04.480333Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }
