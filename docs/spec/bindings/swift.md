@@ -78,12 +78,11 @@ for macOS and iOS.
 > never freed while another thread is in a call with it. A pipeline keeps
 > running after the last reference to its bundle goes.
 
-> [spec:drt:req:swift.c-module]
-> Every source file that uses the C module MUST import it with
-> `@_implementationOnly`, so that no C type appears in the binding's public
-> interface and importing `DivvunRuntime` does not import `CDivvunRuntime`. The
-> public types hold the native objects as `UnsafeMutableRawPointer`, and take
-> and give only Swift and Foundation types.
+> [spec:drt:req:swift.c-module+1]
+> Every source file that uses the C module MUST import it with a plain
+> `import CDivvunRuntime`. No C type MAY appear in the binding's public
+> interface: the public types hold the native objects as
+> `UnsafeMutableRawPointer`, and take and give only Swift and Foundation types.
 
 ## Threads
 

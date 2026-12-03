@@ -1,5 +1,5 @@
-// [spec:drt:req:swift.c-module]
-@_implementationOnly import CDivvunRuntime
+// [spec:drt:req:swift.c-module+1]
+import CDivvunRuntime
 import Foundation
 
 // [spec:drt:def:swift.pipeline]

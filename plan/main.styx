@@ -374,6 +374,14 @@ children (
                 id docs.spec-guides
                 title "Correct and split spec rules, and check the TTS and grammar guides against the code"
                 kind @docs
+                log (
+                    {
+                        at 2026-12-03T11:53:59.827914Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also: docs/spec/modules/cg3.md (and any other spec file with one) still heads its fixed rules \"These state behaviour the code does not have yet\", which is no longer true of them. Fold each \"More defects to fix\" section's rules into their proper sections, now that the code has the behaviour."
+                    }
+                )
             }
 
             {
@@ -412,6 +420,22 @@ children (
                     {
                         id docs.fieldbook-gaps.swift-modulemaps
                         title "The Swift binding imports CDivvunRuntime @_implementationOnly because Fieldbook passes no module maps"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T11:57:07.575638Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T12:04:43.050934Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {
@@ -2008,6 +2032,12 @@ children (
                         text "Todo → Doing (nplan start)"
                     }
                 )
+            }
+
+            {
+                id hardening.checks
+                title "The commit checks skip the CLI's tests, the playground crate and the deno feature's tests"
+                kind @ci
             }
         )
     }
