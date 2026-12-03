@@ -921,7 +921,7 @@ impl FromStr for SentenceMode {
     }
 }
 
-// [spec:drt:sem:cg3.sentences]
+// [spec:drt:sem:cg3.sentences+1]
 /// Splits a CG3 stream into sentences and gives each as its own string, so a
 /// command after it, such as `speech.tts`, runs once per sentence.
 ///
@@ -936,7 +936,9 @@ impl FromStr for SentenceMode {
 /// by one. The other `<DRT-NAME:value>` tags of a sentence's first cohort go
 /// in front of the sentence as `OPTS:name=value;...` between U+001F
 /// characters, names in lower case, with a `pace` worked out from any
-/// `<prosody rate>`.
+/// `<prosody rate>`. A line `<DRT-BREAK:ms>`, which `hfst.tokenize` gives for
+/// breaks with no cohort to go on, ends the sentence before it and gives a
+/// pause marker of its own.
 #[derive(facet::Facet)]
 struct Sentences {
     /// The text a cohort gives: `"surface"`, the default, for its word form,
@@ -1094,8 +1096,10 @@ fn format_sentence(text: String, opts: &std::collections::BTreeMap<String, Strin
     format!("\x1FOPTS:{body}\x1F{text}")
 }
 
-// [spec:drt:sem:cg3.sentences]
+// [spec:drt:sem:cg3.sentences+1]
 // [spec:drt:req:cg3.sentences.drt+1]
+// [spec:drt:req:cg3.sentences.break-line]
+// [spec:drt:req:speech.tts.ssml.breaks-only]
 fn extract_sentences(
     input: &str,
     mode: SentenceMode,
@@ -1108,6 +1112,20 @@ fn extract_sentences(
         std::collections::BTreeMap::new();
 
     for block in output.iter().filter_map(Result::ok) {
+        if let Block::Text(line) = block
+            && let Some(ms) = line
+                .strip_prefix("<DRT-BREAK:")
+                .and_then(|rest| rest.strip_suffix('>'))
+                .and_then(|ms| ms.parse::<u32>().ok())
+        {
+            if !current.is_empty() {
+                sentences.push(format_sentence(current.join(" "), &current_opts));
+                current.clear();
+                current_opts.clear();
+            }
+            sentences.push(format!("\x1FBREAK:{ms}\x1F"));
+            continue;
+        }
         if let Block::Cohort(cohort) = block {
             if let Some(ms) = break_ms(&cohort, "<DRT-BREAK-BEFORE:") {
                 if !current.is_empty() {
@@ -1143,7 +1161,7 @@ fn extract_sentences(
     sentences
 }
 
-// [spec:drt:sem:cg3.sentences]
+// [spec:drt:sem:cg3.sentences+1]
 #[async_trait]
 impl CommandRunner for Sentences {
     async fn forward(
@@ -1491,6 +1509,9 @@ mod display_tests;
 mod break_before_tests;
 
 #[cfg(test)]
+mod break_line_tests;
+
+#[cfg(test)]
 mod cache_tests;
 
 #[cfg(test)]
@@ -1499,7 +1520,7 @@ mod sentences_tests {
 
     const SOUTH_SAMI: &str = "\"<Gïelejarngi>\"\n\t\"gïelejarnge\" N Sem/Plc Pl Gen <W:0.0> @>N #1->2 \"gïelejarngi\"phon\n: \n\"<darjomh>\"\n\t\"darjome\" N Sem/Feat Pl Nom <W:0.0> @SUBJ> #2->3 \"darjomh\"phon\n: \n\"<viehkiehtieh>\"\n\t\"viehkiehtidh\" <mv> V TV Ind Prs Pl3 <W:0.0> @FMV #3->0 \"viehkiehtieh\"phon\n: \n\"<saemien>\"\n\t\"saemien\" A Attr <W:0.0> @>N #4->5 \"saemien\"phon\n: \n\"<gïelem>\"\n\t\"gïele\" N Sem/Lang_Tool Sg Acc <W:0.0> @<OBJ #5->3 \"gïelem\"phon\n: \n\"<våajnoes>\"\n\t\"våajnoes\" Adv <W:0.0> @<ADVL #6->3 \"våajnoes\"phon\n: \n\"<darjodh>\"\n\t\"darjodh\" <mv> V TV Inf <W:0.0> @IMV #7->3 \"darjodh\"phon\n: \n\"<voengesne>\"\n\t\"voenge\" N Sem/Plc-abstr Sg Ine <W:0.0> @<ADVL #8->7 \"voengesne\"phon\n\"<.>\"\n\t\".\" CLB <W:0.0> #9->3 \".\"phon\n: \n\"<Gïelejarngh>\"\n\t\"gïelejarnge\" N Sem/Plc Pl Nom <W:0.0> @SUBJ> #1->5 \"gïelejarngh\"phon\n: \n\"<sijjen>\"\n\t\"sijjieh\" Pron Logo Pl3 Gen <W:0.0> @>N #2->3 \"sijjen\"phon\n: \n\"<gïeledajvh>\"\n\t\"gïeledajve\" N Sem/Plc Pl Nom <W:0.0> @SUBJ> #3->5 \"gïeledajvh\"phon\n: \n\"<våaroeminie>\"\n\t\"våarome\" N Sem/Semcon Ess <W:0.0> @ADVL> #4->5 \"våaroeminie\"phon\n: \n\"<utnieh>\"\n\t\"utnedh\" <mv> V <TH-Acc-Any><RO-Ess-Any> TV Ind Prs Pl3 <W:0.0> @FMV #5->0 \"utnieh\"phon\n\"<,>\"\n\t\",\" CLB <W:0.0> #6->7 \",\"phon\n: \n\"<jïh>\"\n\t\"jïh\" CC <W:0.0> @CNP #7->5 \"jïh\"phon\n: \n\"<råajvarimmiejgujmie>\"\n\t\"råajvarimmie\" N Sem/Act Pl Com NoUml <W:0.0> @<ADVL #8->5 \"råajvarimmiejgujmie\"phon\n: \n\"<nierhkieh>\"\n\t\"nïerhkedh\" <mv> V TV Ind Prs Pl3 Uml <W:0.0> @FMV #9->5 \"nierhkieh\"phon\n: \n\"<mah>\"\n\t\"mij\" Pron Interr Pl Nom <W:0.0> @SUBJ> #10->11 \"mah\"phon\n: \n\"<leah>\"\n\t\"lea\" <aux> V IV Ind Prs Pl3 <W:0.0> @FAUX #11->5 \"leah\"phon\n: \n\"<daerpiesvoetide>\"\n\t\"daerpiesvoete\" N Sem/Perc-phys Pl Acc <W:0.0> @OBJ> #12->13 \"daerpiesvoetide\"phon\n: \n\"<sjïehtedamme>\"\n\t\"sjïehtedidh\" v1 <mv> V TV PrfPrc <W:0.0> @IMV #13->11 \"sjïehtedamme\"phon\n: \n\"<dejnie>\"\n\t\"dïhte\" Pron Dem Pl Ine <W:0.0> @>N #14->16 \"dejnie\"phon\n: \n\"<ovmessie>\"\n\t\"ovmessie\" A Attr <W:0.0> @>N #15->16 \"ovmessie\"phon\n: \n\"<dajvine>\"\n\t\"dajve\" N Sem/Plc Pl Ine <W:0.0> @<ADVL #16->13 \"dajvine\"phon\n\"<?>\"\n\t\"?\" CLB <W:0.0> #17->5 \"?\"phon\n";
 
-    // [spec:drt:sem:cg3.sentences/test]
+    // [spec:drt:sem:cg3.sentences+1/test]
     #[test]
     fn south_sami_splits_into_two_sentences_surface() {
         let breakers = crate::modules::cg3_util::default_sentence_breakers();
@@ -1779,7 +1800,7 @@ mod sentences_tests {
         assert_eq!(Output::new(cg3).to_string(), cg3);
     }
 
-    // [spec:drt:sem:cg3.sentences/test]
+    // [spec:drt:sem:cg3.sentences+1/test]
     /// A CLB the grammar removed must not still break the sentence — that is
     /// exactly the disambiguation the rule just rejected.
     #[test]

@@ -128,6 +128,13 @@ module is in builds with `mod-speech`.
 > `pace` that is not a number leaves the run's, and a prefix with no closing
 > U+001F is spoken as part of the text.
 
+> [spec:drt:req:speech.tts.ssml.breaks-only]
+> An SSML document with `<break>`s but no text that `hfst.tokenize` gives a
+> cohort for MUST, through `hfst.tokenize`, `cg3.sentences` and `speech.tts`,
+> give one audio value: silence as long as its breaks' pauses added up, at
+> the sample rate the voice speaks at, 22050 samples a second. A document
+> with neither text nor a pause, or whose pauses add up to 0, gives no value.
+
 > [spec:drt:req:speech.tts-config]
 > `speech.tts` MUST NOT require its `config` argument, which it never reads:
 > the generated TypeScript type MUST declare `config` optional and document

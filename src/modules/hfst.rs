@@ -194,8 +194,10 @@ fn run_tokenizer(
 /// `<break>` adds `<DRT-BREAK-AFTER:ms>` to the readings of the last cohort
 /// before it, or, when no cohort comes before it, `<DRT-BREAK-BEFORE:ms>` to
 /// those of the first cohort after it, the milliseconds taken from its
-/// `time`, else its `strength`, else 500. A `<sub>` is tokenized as its
-/// `alias` in place of its content.
+/// `time`, else its `strength`, else 500. When the document has no cohort at
+/// all, its breaks' pauses, added up, end the stream as a line of their own,
+/// `<DRT-BREAK:ms>`. A `<sub>` is tokenized as its `alias` in place of its
+/// content.
 /// `cg3.sentences` turns these tags into instructions for `speech.tts`.
 ///
 /// `model_path` names the tokenizer, a `.pmhfst` file in the bundle's assets.
@@ -321,6 +323,8 @@ struct SsmlFrame {
 // [spec:drt:req:hfst.tokenize.ssml]
 // [spec:drt:req:hfst.tokenize.ssml.break]
 // [spec:drt:req:hfst.tokenize.ssml.leading-break]
+// [spec:drt:req:hfst.tokenize.ssml.breaks-only]
+// [spec:drt:req:speech.tts.ssml.breaks-only]
 // [spec:drt:req:module.blocking-errors]
 #[cfg(feature = "mod-ssml")]
 impl Tokenize {
@@ -459,10 +463,13 @@ impl Tokenize {
             }
         }
 
-        if pending_break_ms > 0
-            && let Some(last) = fragments.iter().rposition(|f| has_cohort(f))
-        {
-            fragments[last] = inject_break_after_tag(&fragments[last], pending_break_ms);
+        if pending_break_ms > 0 {
+            match fragments.iter().rposition(|f| has_cohort(f)) {
+                Some(last) => {
+                    fragments[last] = inject_break_after_tag(&fragments[last], pending_break_ms);
+                }
+                None => fragments.push(format!("<DRT-BREAK:{pending_break_ms}>\n")),
+            }
         }
 
         Ok(fragments.concat().into())

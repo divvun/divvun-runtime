@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T15:01:33.164369Z
+last_sync_at 2026-12-03T15:15:11.814499Z
 
 rule_versions (
     {id bundle, version 0}
@@ -24,8 +24,9 @@ rule_versions (
     {id cg3.parse-advances, version 0}
     {id cg3.phon-tag, version 0}
     {id cg3.reading-depth, version 0}
-    {id cg3.sentences, version 0}
+    {id cg3.sentences, version 1}
     {id cg3.sentences-mode-optional, version 0}
+    {id cg3.sentences.break-line, version 0}
     {id cg3.sentences.drt, version 1}
     {id cg3.sentences.mode, version 1}
     {id cg3.stream, version 0}
@@ -134,6 +135,7 @@ rule_versions (
     {id hfst.tokenize.model, version 0}
     {id hfst.tokenize.ssml, version 0}
     {id hfst.tokenize.ssml.break, version 0}
+    {id hfst.tokenize.ssml.breaks-only, version 0}
     {id hfst.tokenize.ssml.leading-break, version 0}
     {id java, version 1}
     {id java.bundle, version 0}
@@ -216,6 +218,7 @@ rule_versions (
     {id speech.tts.args-errors, version 0}
     {id speech.tts.recover, version 0}
     {id speech.tts.ssml, version 0}
+    {id speech.tts.ssml.breaks-only, version 0}
     {id spell.suggest, version 0}
     {id spell.suggest-output, version 0}
     {id spell.suggest.models, version 0}
@@ -870,6 +873,19 @@ impl_evidence (
         {impl_name main, rule speech.stream-blanks}
     ), rule_versions_seen (
         {id speech.stream-blanks, version 0}
+    )}
+    {id hardening.modules.ssml-breaks-only, covered_rules (
+        cg3.sentences.break-line
+        hfst.tokenize.ssml.breaks-only
+        speech.tts.ssml.breaks-only
+    ), covered_claims (
+        {impl_name main, rule cg3.sentences.break-line}
+        {impl_name main, rule hfst.tokenize.ssml.breaks-only}
+        {impl_name main, rule speech.tts.ssml.breaks-only}
+    ), rule_versions_seen (
+        {id cg3.sentences.break-line, version 0}
+        {id hfst.tokenize.ssml.breaks-only, version 0}
+        {id speech.tts.ssml.breaks-only, version 0}
     )}
     {id hardening.modules.ssml-leading-break, covered_rules (
         hfst.tokenize.ssml.leading-break

@@ -1553,6 +1553,17 @@ children (
                         id hardening.modules.ssml-breaks-only
                         title "An SSML input with breaks but no text gives no values"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:hfst.tokenize.ssml.breaks-only] [spec:drt:req:cg3.sentences.break-line] [spec:drt:req:speech.tts.ssml.breaks-only])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T15:10:41.938323Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

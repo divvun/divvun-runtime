@@ -66,3 +66,10 @@ The module is in builds with `mod-hfst`.
 > cohort after it MUST carry `<DRT-BREAK-BEFORE:ms>`, and `cg3.sentences` and
 > `speech.tts` MUST pause for that long before speaking it. No `<break>` MAY be
 > dropped or moved after the text that follows it.
+
+> [spec:drt:req:hfst.tokenize.ssml.breaks-only]
+> When no run of an SSML document gives a cohort, so that no cohort can carry
+> the pauses of its `<break>`s, `hfst.tokenize` MUST give them, added up, on a
+> line of their own at the end of the stream, `<DRT-BREAK:ms>`, unless they
+> add up to 0. A document with neither text nor a pause gives an empty
+> stream.

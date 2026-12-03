@@ -149,17 +149,19 @@ in builds with `mod-cg3`.
 
 ## sentences
 
-> [spec:drt:sem:cg3.sentences]
+> [spec:drt:sem:cg3.sentences+1]
 > Running `cg3.sentences` on a CG-3 stream gives each of its sentences as a
 > value of its own, so that a command after it, such as `speech.tts`, runs
 > once for each; the command is registered as returning `[string]`. A
 > sentence is the text of its cohorts joined with single spaces, blanks,
-> stream commands and text lines playing no part, and it ends after a
+> stream commands and text lines playing no part in it, and it ends after a
 > cohort whose word form is `.`, `!` or `?` and which has a kept reading
-> tagged `CLB`; what follows the last such cohort is a sentence too. A
-> stream with no cohorts gives no values. A reading line that does not
-> parse is skipped. (What a word-form line that does not parse does to the
-> command is not settled here: see `cg3.parse-advances`.)
+> tagged `CLB`; what follows the last such cohort is a sentence too. Among
+> the sentences come the pause markers of `cg3.sentences.drt` and
+> `cg3.sentences.break-line`, each a value of its own. A stream with no
+> cohorts gives no values but those of its `<DRT-BREAK:ms>` lines. A reading
+> line that does not parse is skipped. (What a word-form line that does not
+> parse does to the command is not settled here: see `cg3.parse-advances`.)
 
 > [spec:drt:req:cg3.sentences.mode+1]
 > `cg3.sentences`'s `mode` argument MUST choose the text a cohort gives:
@@ -186,6 +188,13 @@ in builds with `mod-cg3`.
 > 0.5, `slow` 0.75, `medium` and `default` 1, `fast` 1.25, `x-fast` 1.5, and
 > `N%` N/100 for a positive N. A sentence whose first cohort has none of
 > these tags has no such prefix.
+
+> [spec:drt:req:cg3.sentences.break-line]
+> A line of the stream that is `<DRT-BREAK:ms>`, `ms` a whole number, which
+> `hfst.tokenize` gives for SSML breaks that have no cohort to go on, MUST
+> end the sentence before it, if one has begun, and give a value of its own,
+> `BREAK:ms` between two U+001F characters: the pause marker that follows a
+> cohort tagged `<DRT-BREAK-AFTER:ms>`.
 
 ## Fixes
 

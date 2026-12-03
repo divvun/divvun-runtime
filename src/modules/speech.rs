@@ -1172,6 +1172,7 @@ async fn speak_sentence(
 // [spec:drt:sem:speech.tts]
 // [spec:drt:def:speech.tts.args+1]
 // [spec:drt:req:speech.tts.ssml]
+// [spec:drt:req:speech.tts.ssml.breaks-only]
 #[async_trait]
 impl CommandRunner for Tts {
     async fn forward(
