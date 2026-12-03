@@ -1,4 +1,7 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use async_trait::async_trait;
 use divvun_runtime_macros::rt_command;
@@ -12,23 +15,155 @@ use crate::{
 use super::{CommandRunner, Context, DataRef, PipelineValue, PipelineValues};
 
 // [spec:drt:req:runtime.forward]
-// [spec:drt:req:runtime.forward.reuse]
+// [spec:drt:req:runtime.forward.reuse+1]
+// [spec:drt:req:runtime.forward.bound]
 /// Runs its input through the default pipeline of another bundle: the
 /// `.drb` archive `pipeline_path` names among this bundle's assets, read as
 /// any command reads its models. The configuration the command runs with is
 /// that pipeline's configuration, and the values that pipeline gives for an
-/// input, of whatever type, are the command's. That pipeline is started once
-/// for each configuration the command runs with, and every input given that
-/// configuration goes through it.
+/// input, of whatever type, are the command's. It keeps the pipelines of the
+/// last few configurations it ran with running, and every input given one of
+/// those configurations goes through its pipeline.
 #[derive(facet::Facet)]
 pub struct Forward {
     #[facet(opaque)]
     bundle: Bundle,
-    /// The pipeline started for each configuration, compared as JSON
-    /// values, so the order of an object's keys does not matter. Kept for as
-    /// long as the command is.
     #[facet(opaque)]
-    pipelines: tokio::sync::Mutex<Vec<(serde_json::Value, Arc<PipelineHandle>)>>,
+    pipelines: Mutex<Pipelines>,
+    /// Held while a pipeline starts, so inputs that arrive together with a
+    /// new configuration start one between them.
+    #[facet(opaque)]
+    starting: tokio::sync::Mutex<()>,
+}
+
+// [spec:drt:req:runtime.forward.bound]
+/// The most pipelines a [`Forward`] keeps while no more than this many
+/// configurations have inputs in flight. Each holds a task per command of the
+/// other pipeline and the channels between them, but no models of its own:
+/// those are the bundle's, which every pipeline shares. A caller that moves
+/// between a few configurations keeps them all running; one that gives every
+/// input another configuration starts a pipeline for each, and keeps only
+/// the last few.
+const KEPT_PIPELINES: usize = 4;
+
+/// The pipelines a [`Forward`] keeps, by configuration.
+#[derive(Default)]
+struct Pipelines {
+    kept: Vec<Kept>,
+    /// Counts the uses of every pipeline, to order them.
+    clock: u64,
+}
+
+struct Kept {
+    /// Compared as JSON values, so the order of an object's keys does not
+    /// matter.
+    config: serde_json::Value,
+    handle: Arc<PipelineHandle>,
+    in_flight: usize,
+    /// The [`clock`](Pipelines::clock) when it was last used.
+    used: u64,
+}
+
+impl Pipelines {
+    /// Gives the pipeline kept for `config` to one more input.
+    fn take(&mut self, config: &serde_json::Value) -> Option<Arc<PipelineHandle>> {
+        self.clock += 1;
+        let kept = self.kept.iter_mut().find(|kept| kept.config == *config)?;
+        kept.in_flight += 1;
+        kept.used = self.clock;
+        Some(kept.handle.clone())
+    }
+
+    // [spec:drt:req:runtime.forward.bound]
+    /// Takes out the least recently used pipelines with no input in flight
+    /// until [`KEPT_PIPELINES`] are kept or none is idle, for the caller to
+    /// drop, which closes them, once the lock is let go.
+    fn trim(&mut self) -> Vec<Kept> {
+        let mut closed = Vec::new();
+        while self.kept.len() > KEPT_PIPELINES {
+            let idle = self
+                .kept
+                .iter()
+                .enumerate()
+                .filter(|(_, kept)| kept.in_flight == 0)
+                .min_by_key(|(_, kept)| kept.used);
+            let Some((index, _)) = idle else { break };
+            closed.push(self.kept.remove(index));
+        }
+        closed
+    }
+}
+
+/// One input's hold on the pipeline it runs through, which keeps the
+/// pipeline from being closed. Dropped when the input ends or is given up.
+struct Hold<'a> {
+    forward: &'a Forward,
+    handle: Arc<PipelineHandle>,
+}
+
+// [spec:drt:req:runtime.forward.bound]
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        let mut pipelines = self.forward.lock();
+        pipelines.clock += 1;
+        let clock = pipelines.clock;
+        let held = pipelines
+            .kept
+            .iter_mut()
+            .find(|kept| Arc::ptr_eq(&kept.handle, &self.handle));
+        if let Some(kept) = held {
+            kept.in_flight -= 1;
+            kept.used = clock;
+        }
+        let closed = pipelines.trim();
+        drop(pipelines);
+        drop(closed);
+    }
+}
+
+impl Forward {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Pipelines> {
+        self.pipelines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    // [spec:drt:req:runtime.forward.reuse+1]
+    // [spec:drt:req:runtime.forward.bound]
+    /// Gives one input the pipeline kept for `config`, starting it if none is.
+    async fn hold(&self, config: &serde_json::Value) -> Result<Hold<'_>, crate::modules::Error> {
+        let hold = |handle| Hold {
+            forward: self,
+            handle,
+        };
+        if let Some(handle) = self.lock().take(config) {
+            return Ok(hold(handle));
+        }
+        let _starting = self.starting.lock().await;
+        // Another input may have started it while this one waited.
+        if let Some(handle) = self.lock().take(config) {
+            return Ok(hold(handle));
+        }
+        let handle = Arc::new(
+            self.bundle
+                .create(config.clone())
+                .await
+                .map_err(crate::modules::Error::wrap)?,
+        );
+        let mut pipelines = self.lock();
+        pipelines.clock += 1;
+        let used = pipelines.clock;
+        pipelines.kept.push(Kept {
+            config: config.clone(),
+            handle: handle.clone(),
+            in_flight: 1,
+            used,
+        });
+        let closed = pipelines.trim();
+        drop(pipelines);
+        drop(closed);
+        Ok(hold(handle))
+    }
 }
 
 // [spec:drt:req:runtime.forward]
@@ -78,12 +213,13 @@ impl Forward {
         Ok(Arc::new(Self {
             bundle,
             pipelines: Default::default(),
+            starting: Default::default(),
         }) as _)
     }
 }
 
 // [spec:drt:req:runtime.forward]
-// [spec:drt:req:runtime.forward.reuse]
+// [spec:drt:req:runtime.forward.reuse+1]
 #[async_trait]
 impl CommandRunner for Forward {
     async fn forward(
@@ -92,25 +228,8 @@ impl CommandRunner for Forward {
         config: Arc<serde_json::Value>,
     ) -> Result<PipelineValues, crate::modules::Error> {
         let input = input.try_into_string()?;
-        let handle = {
-            // Held while a pipeline starts, so inputs that arrive together
-            // with a new configuration start one between them.
-            let mut pipelines = self.pipelines.lock().await;
-            match pipelines.iter().find(|(seen, _)| *seen == *config) {
-                Some((_, handle)) => handle.clone(),
-                None => {
-                    let handle = Arc::new(
-                        self.bundle
-                            .create((*config).clone())
-                            .await
-                            .map_err(crate::modules::Error::wrap)?,
-                    );
-                    pipelines.push(((*config).clone(), handle.clone()));
-                    handle
-                }
-            }
-        };
-        let mut stream = handle.forward(PipelineValue::String(input)).await;
+        let hold = self.hold(&config).await?;
+        let mut stream = hold.handle.forward(PipelineValue::String(input)).await;
         let mut values = Vec::new();
         while let Some(value) = stream.next().await {
             values.push(value?);
@@ -123,6 +242,8 @@ impl CommandRunner for Forward {
     }
 }
 
+#[cfg(test)]
+mod bound_tests;
 #[cfg(test)]
 mod reuse_tests;
 

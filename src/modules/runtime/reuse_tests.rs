@@ -5,7 +5,7 @@ use serde_json::json;
 use super::Forward;
 use crate::{bundle::Bundle, modules::PipelineValue};
 
-// [spec:drt:req:runtime.forward.reuse/test]
+// [spec:drt:req:runtime.forward.reuse+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn each_configuration_starts_one_pipeline() {
     let dir = tempfile::tempdir().unwrap();
@@ -82,5 +82,5 @@ async fn each_configuration_starts_one_pipeline() {
     let (_, forward) = bundle
         .command::<Forward>(Some("fwd"))
         .expect("fwd is a runtime.forward");
-    assert_eq!(forward.pipelines.lock().await.len(), 2);
+    assert_eq!(forward.lock().kept.len(), 2);
 }

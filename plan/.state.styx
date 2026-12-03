@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T14:52:13.60063Z
+last_sync_at 2026-12-03T15:01:33.164369Z
 
 rule_versions (
     {id bundle, version 0}
@@ -200,8 +200,9 @@ rule_versions (
     {id pipeline.output-entry, version 1}
     {id playground.typescript, version 0}
     {id runtime.forward, version 0}
+    {id runtime.forward.bound, version 0}
     {id runtime.forward.output, version 0}
-    {id runtime.forward.reuse, version 0}
+    {id runtime.forward.reuse, version 1}
     {id speech.normalize, version 0}
     {id speech.normalize.expansion, version 0}
     {id speech.phon, version 0}
@@ -854,7 +855,14 @@ impl_evidence (
         {impl_name main, rule runtime.forward.reuse}
     ), rule_versions_seen (
         {id runtime.forward.output, version 0}
-        {id runtime.forward.reuse, version 0}
+        {id runtime.forward.reuse, version 1}
+    )}
+    {id hardening.modules.runtime-forward-cache, covered_rules (
+        runtime.forward.bound
+    ), covered_claims (
+        {impl_name main, rule runtime.forward.bound}
+    ), rule_versions_seen (
+        {id runtime.forward.bound, version 0}
     )}
     {id hardening.modules.speech-blanks, covered_rules (
         speech.stream-blanks

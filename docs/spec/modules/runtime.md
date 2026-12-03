@@ -31,7 +31,19 @@ This states behaviour the code does not have yet.
 > pipeline gives, not a string, so the TypeScript API and the CLI describe its
 > output truthfully.
 
-> [spec:drt:req:runtime.forward.reuse]
-> `runtime.forward` MUST start the other bundle's pipeline once for each
-> configuration it is run with, and run every input given that configuration
-> through that one pipeline.
+> [spec:drt:req:runtime.forward.reuse+1]
+> `runtime.forward` MUST run every input given one configuration through the
+> one pipeline of the other bundle that it keeps for that configuration, and
+> start that pipeline only when it keeps none for it: for the first input
+> given that configuration, or the first after the pipeline was closed.
+> Configurations are the same when they are equal as JSON values, whatever
+> the order of an object's keys.
+
+> [spec:drt:req:runtime.forward.bound]
+> `runtime.forward` MUST keep at most four of the other bundle's pipelines,
+> except while more than four configurations each have an input in flight.
+> After it starts a pipeline, and after an input ends or is given up, it
+> closes the least recently used of its pipelines that have no input in
+> flight, until it keeps four or none of them is idle. A pipeline is used
+> when an input is given to it and when one ends. A pipeline with an input in
+> flight is never closed.

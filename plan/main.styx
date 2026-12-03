@@ -381,6 +381,13 @@ children (
                         kind @note
                         text "Also: docs/spec/modules/cg3.md (and any other spec file with one) still heads its fixed rules \"These state behaviour the code does not have yet\", which is no longer true of them. Fold each \"More defects to fix\" section's rules into their proper sections, now that the code has the behaviour."
                     }
+
+                    {
+                        at 2026-12-03T14:53:54.892722Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also: README.md:139-143 links to the old MkDocs URLs (/quick-start/, /tts/overview/, …). Fieldbook puts the guides under /guide/…, so point them at the Fieldbook site's real paths, checked against a `fieldbook build`."
+                    }
                 )
             }
 
@@ -1529,6 +1536,17 @@ children (
                         id hardening.modules.runtime-forward-cache
                         title "runtime.forward keeps a running pipeline for every configuration it has seen"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:runtime.forward.bound])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T14:57:04.945557Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {
@@ -2128,6 +2146,14 @@ children (
                 id tests.rest
                 title "Tests for every other untested rule: pipelines, bundles, modules, wasm and the bindings"
                 deps (docs.spec-guides)
+                log (
+                    {
+                        at 2026-12-03T14:53:55.014215Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Include swift.c-module: with a plain `import CDivvunRuntime` (7cb29f6), the compiler no longer enforces that no C type appears in the Swift binding's public API. Verify it with a test, e.g. one that extracts the symbol graph, or checks the public declarations, and fails on any CDivvunRuntime type or raw pointer."
+                    }
+                )
             }
         )
     }
