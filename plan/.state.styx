@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T10:29:20.633466Z
+last_sync_at 2026-12-03T10:31:53.197874Z
 
 rule_versions (
     {id bundle, version 0}
@@ -737,6 +737,13 @@ impl_evidence (
         {impl_name main, rule ffi.abi.unsafe}
     ), rule_versions_seen (
         {id ffi.abi.unsafe, version 0}
+    )}
+    {id hardening.cffi.vec-capacity, covered_rules (
+        ffi.memory.exact
+    ), covered_claims (
+        {impl_name main, rule ffi.memory.exact}
+    ), rule_versions_seen (
+        {id ffi.memory.exact, version 0}
     )}
     {id hardening.cli.bundle-missing-pipeline, covered_rules (
         cli.bundle.missing-pipeline

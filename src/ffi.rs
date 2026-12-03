@@ -57,6 +57,9 @@ use miette::MietteDiagnostic as Message;
 use crate::{ast::PipelineHandle, bundle::Bundle, modules::PipelineValue};
 
 // [spec:drt:req:ffi.memory]
+// [spec:drt:req:ffi.memory.exact]
+/// Hands bytes out as a boxed slice, whose allocation holds exactly `len`
+/// bytes, and frees them as one.
 type U8VecMarshaler = cffi::VecMarshaler<u8>;
 // [spec:drt:def:ffi.abi.handles]
 type BundleArcMarshaler = cffi::ArcMarshaler<Bundle>;
@@ -289,19 +292,19 @@ pub unsafe extern "C" fn DRT_PipelineHandle_cancel(handle: *const PipelineHandle
 
 // [spec:drt:req:ffi.memory]
 // [spec:drt:req:ffi.memory.drop]
+// [spec:drt:req:ffi.memory.exact]
 // [spec:drt:req:ffi.abi.unsafe]
-/// Frees bytes this library returned. A slice whose data is null does
-/// nothing.
+/// Frees bytes this library returned, as the allocation of exactly `len`
+/// bytes they were handed out in. A slice whose data is null, or whose length
+/// is 0, holds no allocation and does nothing.
 ///
 /// # Safety
 ///
-/// `vec` is a slice this library returned, unchanged, that nothing has
-/// freed.
+/// `vec` has null data, or is a slice this library returned, unchanged, that
+/// nothing has freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DRT_Vec_drop(vec: cffi::Slice<u8>) {
-    if !vec.data.is_null() {
-        drop(unsafe { Vec::from_raw_parts(vec.data, vec.len, vec.len) });
-    }
+    unsafe { U8VecMarshaler::free(vec) }
 }
 
 // [spec:drt:req:ffi.pipeline.first-value]
