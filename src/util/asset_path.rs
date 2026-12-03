@@ -3,7 +3,7 @@
 
 use std::path::{Component, Path};
 
-// [spec:drt:req:bundle.assets.confined]
+// [spec:drt:req:bundle.assets.confined+1]
 /// Fails, saying why, for a path that names something outside whatever
 /// directory it is read from, whatever its `..`s: an absolute path, one on a
 /// Windows drive, one in a home directory, and one with a backslash, which
@@ -29,7 +29,7 @@ pub(crate) fn unrooted(path: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-// [spec:drt:req:bundle.assets.confined]
+// [spec:drt:req:bundle.assets.confined+1]
 /// `path`, an asset path, read lexically as [`Lexical`] reads it. Fails,
 /// saying why, for one that is [`unrooted`] or whose `..`s climb out of the
 /// assets.
@@ -40,6 +40,45 @@ pub(crate) fn normalise(path: &str) -> Result<String, &'static str> {
         return Err("outside the bundle's assets");
     }
     Ok(lexical.to_string())
+}
+
+// [spec:drt:req:bundle.assets.links]
+/// Fails, saying which link leads where, when `path`, a normalised asset path
+/// under the directory `assets`, leads through a link to anything outside the
+/// real path of `assets`. Only what is there is followed: a path whose next
+/// component is missing, or a link that does not resolve, leads nowhere a
+/// read could reach, and passes, as does any path under an `assets` that is
+/// not there.
+#[cfg(feature = "fs")]
+pub(crate) fn linked_within(assets: &Path, path: &str) -> Result<(), String> {
+    let Ok(root) = std::fs::canonicalize(assets) else {
+        return Ok(());
+    };
+    let mut on_disk = assets.to_path_buf();
+    let mut link = String::new();
+    for part in path.split('/').filter(|part| !part.is_empty()) {
+        on_disk.push(part);
+        if !link.is_empty() {
+            link.push('/');
+        }
+        link.push_str(part);
+        match std::fs::symlink_metadata(&on_disk) {
+            Ok(meta) if meta.file_type().is_symlink() => {}
+            Ok(_) => continue,
+            Err(_) => return Ok(()),
+        }
+        match std::fs::canonicalize(&on_disk) {
+            Ok(real) if real.starts_with(&root) => {}
+            Ok(real) => {
+                return Err(format!(
+                    "`{link}` links to `{}`, outside the bundle's assets",
+                    real.display()
+                ));
+            }
+            Err(_) => return Ok(()),
+        }
+    }
+    Ok(())
 }
 
 /// A `/`-separated path read lexically: `.` and empty components dropped, and
@@ -90,7 +129,7 @@ impl std::fmt::Display for Lexical<'_> {
 mod tests {
     use super::*;
 
-    // [spec:drt:req:bundle.assets.confined/test]
+    // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
     fn paths_within_the_assets_are_read_lexically() {
         for (path, read) in [
@@ -105,7 +144,7 @@ mod tests {
         }
     }
 
-    // [spec:drt:req:bundle.assets.confined/test]
+    // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
     fn paths_that_could_leave_the_assets_are_refused() {
         for (path, why) in [
@@ -125,7 +164,7 @@ mod tests {
         }
     }
 
-    // [spec:drt:req:bundle.assets.confined/test]
+    // [spec:drt:req:bundle.assets.confined+1/test]
     /// What a grammar's includes rely on: `unrooted` judges a path by how it
     /// starts and what it holds, and leaves its `..`s to whoever knows where
     /// the path is read from.
@@ -139,7 +178,7 @@ mod tests {
         }
     }
 
-    // [spec:drt:req:bundle.assets.confined/test]
+    // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
     fn a_lexical_path_counts_how_far_it_climbs() {
         for (path, ups, read) in [
@@ -157,7 +196,37 @@ mod tests {
         }
     }
 
-    // [spec:drt:req:bundle.assets.confined/test]
+    // [spec:drt:req:bundle.assets.links/test]
+    #[cfg(all(unix, feature = "fs"))]
+    #[test]
+    fn the_first_link_that_leaves_is_named() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        let assets = root.path().join("assets");
+        std::fs::create_dir_all(assets.join("a")).unwrap();
+        std::fs::create_dir_all(root.path().join("out")).unwrap();
+        symlink("../../out", assets.join("a/out")).unwrap();
+        symlink("a", assets.join("in")).unwrap();
+        symlink("a/nowhere", assets.join("dangling")).unwrap();
+        let out = std::fs::canonicalize(root.path().join("out")).unwrap();
+        let out = out.display();
+
+        for (path, why) in [
+            ("a/out/x", format!("`a/out` links to `{out}`, outside")),
+            ("in/out/x", format!("`in/out` links to `{out}`, outside")),
+            ("in/out", format!("`in/out` links to `{out}`, outside")),
+        ] {
+            let refused = linked_within(&assets, path).unwrap_err();
+            assert!(refused.starts_with(&why), "{path}: {refused}");
+        }
+        for path in ["", "a", "in", "in/x", "missing/out/x", "dangling/x"] {
+            assert_eq!(linked_within(&assets, path), Ok(()), "{path}");
+        }
+        assert_eq!(linked_within(&root.path().join("none"), "a/out/x"), Ok(()));
+    }
+
+    // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
     fn a_normalised_path_reads_the_same_again() {
         for path in ["a/./b/../c", "x//y/", "a/b/c/../../d", "./."] {

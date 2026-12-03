@@ -7,7 +7,7 @@ use std::{collections::HashSet, path::Path};
 #[cfg(feature = "fs")]
 use crate::modules::Error;
 
-// [spec:drt:req:bundle.assets.glob+1]
+// [spec:drt:req:bundle.assets.glob+2]
 // [spec:drt:req:bundle.assets.glob-uniform]
 /// A glob over asset paths. Its components are what `/` separates, empty
 /// ones and `.` left out. In a component, `*` matches any run of characters
@@ -27,13 +27,14 @@ pub(crate) struct AssetGlob<'a> {
     literal: usize,
 }
 
-// [spec:drt:req:bundle.assets.glob+1]
+// [spec:drt:req:bundle.assets.glob+2]
 // [spec:drt:req:bundle.assets.glob-uniform]
 impl<'a> AssetGlob<'a> {
     pub(crate) fn new(pattern: &'a str) -> Self {
         let dev = pattern.starts_with('@');
-        let pattern = pattern.strip_prefix('@').unwrap_or(pattern);
         let components: Vec<&str> = pattern
+            .strip_prefix('@')
+            .unwrap_or(pattern)
             .split('/')
             .filter(|c| !c.is_empty() && *c != ".")
             .collect();
@@ -75,18 +76,26 @@ impl<'a> AssetGlob<'a> {
     /// under `dir`, the host directory [`dir`](Self::dir) names, that match,
     /// links followed. A `dir` that does not exist, or is not a directory,
     /// has none; one that cannot be read fails, naming it. Names that are not
-    /// UTF-8 name no asset, and are passed over.
+    /// UTF-8 name no asset, and are passed over. Before entering a directory
+    /// through a link, the walk calls `enter` with its asset path, and stops
+    /// at the first error that gives.
     #[cfg(feature = "fs")]
-    pub(crate) fn walk(&self, dir: &Path) -> Result<Vec<String>, Error> {
+    pub(crate) fn walk(
+        &self,
+        dir: &Path,
+        enter: &mut dyn FnMut(&str) -> Result<(), Error>,
+    ) -> Result<Vec<String>, Error> {
         let rest = &self.components[self.literal..];
         let depth = (!rest.contains(&"**")).then_some(rest.len());
         let mut found = Vec::new();
         let mut seen = HashSet::new();
-        walk_dir(dir, &mut Vec::new(), depth, &mut seen, &mut |relative| {
+        let mut link = |relative: &[String]| enter(&self.asset_path(relative));
+        let mut file = |relative: &[String]| {
             if match_components(rest, relative) {
                 found.push(self.asset_path(relative));
             }
-        })?;
+        };
+        walk_dir(dir, &mut Vec::new(), depth, &mut seen, &mut link, &mut file)?;
         Ok(found)
     }
 
@@ -156,15 +165,17 @@ fn match_component(pattern: &str, name: &str) -> bool {
 }
 
 /// Calls `found` with the path, relative to the walk's start, of each file
-/// under `dir`, `depth` levels down at most, every level when `None`. An
-/// unbounded walk enters each directory once, so a link that loops is not
-/// followed round.
+/// under `dir`, `depth` levels down at most, every level when `None`, and
+/// `enter` with that of each directory it is about to enter through a link,
+/// stopping at the first error `enter` gives. An unbounded walk enters each
+/// directory once, so a link that loops is not followed round.
 #[cfg(feature = "fs")]
 fn walk_dir(
     dir: &Path,
     relative: &mut Vec<String>,
     depth: Option<usize>,
     seen: &mut HashSet<std::path::PathBuf>,
+    enter: &mut dyn FnMut(&[String]) -> Result<(), Error>,
     found: &mut dyn FnMut(&[String]),
 ) -> Result<(), Error> {
     if depth == Some(0) {
@@ -197,8 +208,12 @@ fn walk_dir(
         };
         let path = entry.path();
         relative.push(name);
-        if path.is_dir() {
-            walk_dir(&path, relative, depth.map(|d| d - 1), seen, found)?;
+        let below = depth.map(|d| d - 1);
+        if path.is_dir() && below != Some(0) {
+            if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+                enter(relative)?;
+            }
+            walk_dir(&path, relative, below, seen, enter, found)?;
         } else if path.is_file() {
             found(relative);
         }
@@ -211,7 +226,7 @@ fn walk_dir(
 mod tests {
     use super::*;
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[test]
     fn a_star_stays_within_its_component() {
         let glob = AssetGlob::new("errors-*.ftl");
@@ -222,7 +237,7 @@ mod tests {
         assert!(!glob.matches("errors-en.ftl.bak"));
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[test]
     fn stars_and_question_marks_backtrack() {
         assert!(match_component("a*b*c", "aXbYbZc"));
@@ -233,7 +248,7 @@ mod tests {
         assert!(match_component("é?", "éü"));
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[test]
     fn double_star_takes_any_number_of_components() {
         let glob = AssetGlob::new("models/**/*.hfst");
@@ -243,7 +258,7 @@ mod tests {
         assert!(AssetGlob::new("**").matches("a/b/c"));
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[test]
     fn a_trailing_double_star_takes_one_or_more() {
         let glob = AssetGlob::new("models/**");
@@ -254,7 +269,7 @@ mod tests {
         assert!(!AssetGlob::new("**").matches(""));
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[test]
     fn the_literal_directory_is_where_walks_start() {
         assert_eq!(AssetGlob::new("./models//sub/*.hfst").dir(), "models/sub");
@@ -283,12 +298,12 @@ mod tests {
     fn walked(pattern: &str, root: &Path) -> Vec<String> {
         let glob = AssetGlob::new(pattern);
         let dir = root.join(glob.dir().trim_start_matches('@'));
-        let mut found = glob.walk(&dir).unwrap();
+        let mut found = glob.walk(&dir, &mut |_| Ok(())).unwrap();
         found.sort();
         found
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[cfg(feature = "fs")]
     #[test]
     fn a_walk_gives_asset_paths_from_its_root() {
@@ -312,7 +327,7 @@ mod tests {
         assert!(walked("m", root).is_empty());
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
     fn walks_go_only_as_deep_as_the_pattern() {
@@ -322,8 +337,8 @@ mod tests {
         let locked = dir.path().join("m/locked");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
         let readable = std::fs::read_dir(&locked).is_ok();
-        let shallow = AssetGlob::new("m/*.hfst").walk(&dir.path().join("m"));
-        let deep = AssetGlob::new("m/**/*.hfst").walk(&dir.path().join("m"));
+        let shallow = AssetGlob::new("m/*.hfst").walk(&dir.path().join("m"), &mut |_| Ok(()));
+        let deep = AssetGlob::new("m/**/*.hfst").walk(&dir.path().join("m"), &mut |_| Ok(()));
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         assert_eq!(shallow.unwrap(), ["m/a.hfst"]);
@@ -333,7 +348,7 @@ mod tests {
         }
     }
 
-    // [spec:drt:req:bundle.assets.glob+1/test]
+    // [spec:drt:req:bundle.assets.glob+2/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
     fn links_are_followed_but_not_round_loops() {
@@ -345,13 +360,52 @@ mod tests {
         std::os::unix::fs::symlink(dir.path(), dir.path().join("sub/back")).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("sub/out")).unwrap();
 
-        let mut found = AssetGlob::new("**/*.ftl").walk(dir.path()).unwrap();
+        let mut found = AssetGlob::new("**/*.ftl")
+            .walk(dir.path(), &mut |_| Ok(()))
+            .unwrap();
         found.sort();
         assert_eq!(found, ["sub/out/y.ftl", "x.ftl"]);
         let mut found = AssetGlob::new("sub/*/*.ftl")
-            .walk(&dir.path().join("sub"))
+            .walk(&dir.path().join("sub"), &mut |_| Ok(()))
             .unwrap();
         found.sort();
         assert_eq!(found, ["sub/back/x.ftl", "sub/out/y.ftl"]);
+    }
+
+    // [spec:drt:req:bundle.assets.links/test]
+    #[cfg(all(unix, feature = "fs"))]
+    #[test]
+    fn a_walk_asks_before_entering_a_linked_directory() {
+        let dir = tree(&["m/a.ftl", "x.ftl"]);
+        std::os::unix::fs::symlink("m", dir.path().join("n")).unwrap();
+        std::os::unix::fs::symlink("x.ftl", dir.path().join("y.ftl")).unwrap();
+
+        let mut asked = Vec::new();
+        let mut found = AssetGlob::new("*/*.ftl")
+            .walk(dir.path(), &mut |link| {
+                asked.push(link.to_string());
+                Ok(())
+            })
+            .unwrap();
+        found.sort();
+        assert_eq!(found, ["m/a.ftl", "n/a.ftl"]);
+        assert_eq!(asked, ["n"]);
+
+        let mut asked = Vec::new();
+        let found = AssetGlob::new("*.ftl")
+            .walk(dir.path(), &mut |link| {
+                asked.push(link.to_string());
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(found.len(), 2, "x.ftl and y.ftl");
+        assert!(asked.is_empty(), "{asked:?}");
+
+        let refused = AssetGlob::new("**/*.ftl")
+            .walk(dir.path(), &mut |link| {
+                Err(Error::msg(format!("no {link}")))
+            })
+            .unwrap_err();
+        assert_eq!(refused.to_string(), "no n");
     }
 }

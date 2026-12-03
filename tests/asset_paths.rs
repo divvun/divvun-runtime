@@ -98,7 +98,7 @@ async fn disambiguate(bundle: &Bundle) -> String {
     }
 }
 
-// [spec:drt:req:bundle.assets.confined/test]
+// [spec:drt:req:bundle.assets.confined+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn nested_asset_paths_still_load() {
     for path in ["a/b.cg3", "./a//b.cg3", "a/../a/b.cg3"] {
@@ -114,7 +114,7 @@ async fn nested_asset_paths_still_load() {
     }
 }
 
-// [spec:drt:req:bundle.assets.confined/test]
+// [spec:drt:req:bundle.assets.confined+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn arguments_leaving_the_assets_are_refused() {
     let refused = [
@@ -158,7 +158,7 @@ async fn arguments_leaving_the_assets_are_refused() {
     }
 }
 
-// [spec:drt:req:bundle.assets.confined/test]
+// [spec:drt:req:bundle.assets.confined+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_list_or_map_path_is_located() {
     let located = [
@@ -185,7 +185,7 @@ async fn a_refused_list_or_map_path_is_located() {
     }
 }
 
-// [spec:drt:req:bundle.assets.confined/test]
+// [spec:drt:req:bundle.assets.confined+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn context_methods_refuse_paths_leaving_the_assets() {
     let root = tempfile::tempdir().unwrap();
@@ -236,7 +236,7 @@ async fn context_methods_refuse_paths_leaving_the_assets() {
     }
 }
 
-// [spec:drt:req:bundle.assets.confined/test]
+// [spec:drt:req:bundle.assets.confined+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dev_pipeline_still_reads_at_paths() {
     let root = tempfile::tempdir().unwrap();

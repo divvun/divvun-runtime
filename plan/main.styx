@@ -1269,6 +1269,30 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.pipeline.asset-symlinks
+                        title "A symlink in a directory bundle's assets can lead to any file on the host"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.links])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T23:09:06.826583Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "The user chose \"Refuse outside links\" (q-ekbd, recorded on hardening.pipeline.asset-paths). 6d48a7a confines asset paths lexically, but a symlink inside a directory bundle's assets/ still leads wherever it points, and bundle.assets.glob says links are followed. Resolve each asset path a directory bundle opens (load_file, memory_map_file, load_files_glob's matches, cg3 INCLUDEs through AssetIncludes, file_identity) to its real path, and refuse one that leaves the assets' real path, with an error naming the asset path and the link. A link that stays inside still works. Dev pipelines' `@` paths are exempt, as before. Correct bundle.assets.glob and bundle.assets.confined (bump); test an outside link refused (file and directory links, and through a glob), an inside link accepted, for a directory bundle. Unix symlinks only; skip the test on Windows."
+                            }
+
+                            {
+                                at 2026-12-03T23:12:21.762911Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
                 )
             }
 

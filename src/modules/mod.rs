@@ -900,11 +900,13 @@ impl Context {
 
     // [spec:drt:def:bundle.assets+1]
     // [spec:drt:req:bundle.assets.dev-paths]
-    // [spec:drt:req:bundle.assets.confined]
+    // [spec:drt:req:bundle.assets.confined+1]
+    // [spec:drt:req:bundle.assets.links]
     /// Where the file `path` names lies: an asset path, read lexically, within
     /// the assets, or a dev pipeline's `@` path within the bundle's directory.
     /// Fails for an asset path that could name anything outside the assets,
-    /// and for an `@` path outside a dev pipeline.
+    /// in a directory through a link as well, and for an `@` path outside a
+    /// dev pipeline.
     fn resolve_path(&self, path: &str) -> Result<PathBuf, Error> {
         if let Some(relative_path) = path.strip_prefix('@') {
             // @ prefix - only allowed in dev mode
@@ -920,15 +922,20 @@ impl Context {
                 .ok_or_else(|| Error::msg("base_path not set for dev context"))?;
             Ok(base.join(relative_path))
         } else {
-            let asset = crate::util::asset_path::normalise(path).map_err(|why| {
-                Error::msg(format!("cannot read asset `{path}` ({why})")).at_file(path)
-            })?;
+            let refused =
+                |why: &str| Error::msg(format!("cannot read asset `{path}` ({why})")).at_file(path);
+            let asset = crate::util::asset_path::normalise(path).map_err(refused)?;
             match &self.data {
                 DataRef::Memory(_) => Ok(PathBuf::from(asset)),
                 #[cfg(feature = "fs")]
                 DataRef::BoxFile(_) => Ok(PathBuf::from(asset)),
                 #[cfg(feature = "fs")]
-                DataRef::Path(p) => Ok(p.join("assets").join(asset)),
+                DataRef::Path(p) => {
+                    let assets = p.join("assets");
+                    crate::util::asset_path::linked_within(&assets, &asset)
+                        .map_err(|why| refused(&why))?;
+                    Ok(assets.join(asset))
+                }
             }
         }
     }
@@ -1090,9 +1097,10 @@ impl Context {
         }
     }
 
-    // [spec:drt:req:bundle.assets.glob+1]
+    // [spec:drt:req:bundle.assets.glob+2]
     // [spec:drt:req:bundle.assets.glob-uniform]
-    // [spec:drt:req:bundle.assets.confined]
+    // [spec:drt:req:bundle.assets.confined+1]
+    // [spec:drt:req:bundle.assets.links]
     /// Reads every asset whose path matches `pattern`, each with its asset
     /// path, relative to the assets, sorted by path.
     ///
@@ -1100,21 +1108,22 @@ impl Context {
     /// left out. In a component, `*` matches any run of characters and `?`
     /// any one; a component that is `**` matches any number of components. It
     /// matches alike in a bundle archive, in a file or in memory, and in a
-    /// bundle's directory, links followed there. A pattern that starts with
-    /// `@` matches the files a dev pipeline's `@` paths name, and gives `@`
-    /// paths; it fails as any other `@` path does outside a dev pipeline. Any
-    /// other pattern is read lexically, as an asset path is, and fails as one
-    /// that could name anything outside the assets does.
+    /// bundle's directory, links followed there while they stay within the
+    /// assets. A pattern that starts with `@` matches the files a dev
+    /// pipeline's `@` paths name, and gives `@` paths; it fails as any other
+    /// `@` path does outside a dev pipeline. Any other pattern is read
+    /// lexically, as an asset path is, and fails as one that could name
+    /// anything outside the assets does.
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
-        let pattern = if pattern.starts_with('@') {
+        let refused = |why: &str, file: &str| {
+            Error::msg(format!("cannot match assets against `{pattern}` ({why})")).at_file(file)
+        };
+        let normalised = if pattern.starts_with('@') {
             pattern.to_string()
         } else {
-            crate::util::asset_path::normalise(pattern).map_err(|why| {
-                Error::msg(format!("cannot match assets against `{pattern}` ({why})"))
-                    .at_file(pattern)
-            })?
+            crate::util::asset_path::normalise(pattern).map_err(|why| refused(why, pattern))?
         };
-        let glob = crate::util::asset_glob::AssetGlob::new(&pattern);
+        let glob = crate::util::asset_glob::AssetGlob::new(&normalised);
         let mut paths: Vec<String> = match &self.data {
             DataRef::Memory(bundle) if !glob.is_dev() => bundle
                 .files
@@ -1134,7 +1143,13 @@ impl Context {
                 let dir = self.resolve_path(&glob.dir())?;
                 #[cfg(feature = "fs")]
                 {
-                    glob.walk(&dir)?
+                    glob.walk(&dir, &mut |link| match &self.data {
+                        DataRef::Path(p) if !glob.is_dev() => {
+                            crate::util::asset_path::linked_within(&p.join("assets"), link)
+                                .map_err(|why| refused(&why, link))
+                        }
+                        _ => Ok(()),
+                    })?
                 }
                 #[cfg(not(feature = "fs"))]
                 return Err(Error::msg("no file system to match a glob in")

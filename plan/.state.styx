@@ -1,16 +1,17 @@
 schema_version 7
 
-last_sync_at 2026-12-03T17:02:03.423596Z
+last_sync_at 2026-12-03T23:21:25.160803Z
 
 rule_versions (
     {id bundle, version 0}
     {id bundle.archive, version 0}
     {id bundle.assets, version 1}
-    {id bundle.assets.confined, version 0}
+    {id bundle.assets.confined, version 1}
     {id bundle.assets.dev-paths, version 0}
-    {id bundle.assets.glob, version 1}
+    {id bundle.assets.glob, version 2}
     {id bundle.assets.glob-uniform, version 0}
     {id bundle.assets.identity, version 0}
+    {id bundle.assets.links, version 0}
     {id bundle.assets.read, version 0}
     {id bundle.context, version 0}
     {id bundle.definition, version 0}
@@ -371,6 +372,7 @@ derived_priorities (
     {id hardening.modules.trickle-args, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.tts-recover, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.asset-paths, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
+    {id hardening.pipeline.asset-symlinks, priority 0, derived_at 2026-12-03T23:18:30.590396Z}
     {id hardening.pipeline.assets-glob, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.backpressure, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.entry-type, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
@@ -1015,7 +1017,14 @@ impl_evidence (
     ), covered_claims (
         {impl_name main, rule bundle.assets.confined}
     ), rule_versions_seen (
-        {id bundle.assets.confined, version 0}
+        {id bundle.assets.confined, version 1}
+    )}
+    {id hardening.pipeline.asset-symlinks, covered_rules (
+        bundle.assets.links
+    ), covered_claims (
+        {impl_name main, rule bundle.assets.links}
+    ), rule_versions_seen (
+        {id bundle.assets.links, version 0}
     )}
     {id hardening.pipeline.assets-glob, covered_rules (
         bundle.assets.glob-uniform

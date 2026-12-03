@@ -115,7 +115,7 @@ const PATTERNS: &[(&str, &[&str])] = &[
 ];
 
 // [spec:drt:req:bundle.assets.glob-uniform/test]
-// [spec:drt:req:bundle.assets.glob+1/test]
+// [spec:drt:req:bundle.assets.glob+2/test]
 #[tokio::test]
 async fn archives_and_directories_glob_alike() {
     let dir = tempfile::tempdir().unwrap();
@@ -143,7 +143,7 @@ async fn archives_and_directories_glob_alike() {
 }
 
 // [spec:drt:req:bundle.assets.glob-uniform/test]
-// [spec:drt:req:bundle.assets.glob+1/test]
+// [spec:drt:req:bundle.assets.glob+2/test]
 #[tokio::test]
 async fn dev_paths_take_the_same_patterns() {
     let dir = tempfile::tempdir().unwrap();
@@ -172,7 +172,7 @@ async fn dev_paths_take_the_same_patterns() {
 }
 
 // [spec:drt:req:bundle.assets.glob-uniform/test]
-// [spec:drt:req:bundle.assets.glob+1/test]
+// [spec:drt:req:bundle.assets.glob+2/test]
 #[tokio::test]
 async fn only_a_dev_pipeline_globs_at_paths() {
     let dir = tempfile::tempdir().unwrap();

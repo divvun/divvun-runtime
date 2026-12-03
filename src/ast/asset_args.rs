@@ -4,7 +4,7 @@
 use super::{Command, Value};
 use crate::modules::Error;
 
-// [spec:drt:req:bundle.assets.confined]
+// [spec:drt:req:bundle.assets.confined+1]
 /// Fails for the first argument of `command`, by name, of a type that holds
 /// paths (`path`, `[path]`, `{path}`), that gives a path which could name
 /// anything outside the bundle's assets, or an `@` path when the pipeline is

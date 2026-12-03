@@ -825,7 +825,7 @@ impl PipelineHandle {
 
 impl Pipe {
     // [spec:drt:req:bundle.load+1]
-    // [spec:drt:req:bundle.assets.confined]
+    // [spec:drt:req:bundle.assets.confined+1]
     /// Initializes every command of `defn`, loading its models through
     /// `context`. Fails if a command's module or command is not in this
     /// build, if an argument gives a path that is no asset of the bundle's,

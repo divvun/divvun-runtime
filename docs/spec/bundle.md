@@ -107,9 +107,10 @@ commands read the bundle's assets.
 > starts with `@` is a development path, relative to the bundle's directory
 > instead, and joined to it as written.
 
-> [spec:drt:req:bundle.assets.confined]
+> [spec:drt:req:bundle.assets.confined+1]
 > An asset path MUST name nothing but one of the bundle's assets, alike in a
-> directory, an archive file and memory. One that is absolute, starts with a
+> directory, an archive file and memory, and in a directory whatever links it
+> leads through (`bundle.assets.links`). One that is absolute, starts with a
 > Windows drive (`C:`) or `~`, holds a backslash, or has a `..` that climbs out
 > of the assets MUST be refused before anything is read: by every `Context`
 > method that takes a path (`load_file`, `load_file_optional`,
@@ -122,6 +123,17 @@ commands read the bundle's assets.
 > path, located at the argument (`/commands/<id>/args/<name>`, and the index or
 > key within it) in `pipeline.json`. A path whose `..`s stay within the assets,
 > such as `a/../b.hfst`, names the asset it reads as, here `b.hfst`.
+
+> [spec:drt:req:bundle.assets.links]
+> In a bundle's directory, an asset path that leads through a link to anything
+> outside the real path of the `assets` directory MUST be refused before
+> anything is read through it: by every `Context` method that takes a path
+> (`load_file`, `load_file_optional`, `memory_map_file`, `file_identity` and
+> the models a command loads), by the `INCLUDE`s of a grammar, and by
+> `load_files_glob`, for a match and for a directory its walk would enter.
+> The error MUST name the asset path as its file, and say which link, by its
+> asset path, leads where. A link whose real path stays within the assets is
+> followed, and an `@` path in a development pipeline is not confined.
 
 > [spec:drt:req:bundle.assets.dev-paths]
 > A context MUST resolve an `@` path only for a development pipeline, as the
@@ -143,7 +155,7 @@ commands read the bundle's assets.
 > context`, neither naming a file; every other failure names the file, as its
 > error's file.
 
-> [spec:drt:req:bundle.assets.glob+1]
+> [spec:drt:req:bundle.assets.glob+2]
 > `Context::load_files_glob(pattern)` MUST give every asset whose path matches
 > `pattern`, each with its asset path, sorted by path. `pattern` is a glob of
 > the components `/` separates, empty ones and `.` left out: in a component,
@@ -152,7 +164,7 @@ commands read the bundle's assets.
 > matches itself. A pattern that starts with `@` matches, in the same way, the
 > files that `@` paths name, and gives each as an `@` path; it fails where an
 > `@` path does (`bundle.assets.dev-paths`). In a bundle's directory, links
-> are followed.
+> are followed as far as they stay within the assets (`bundle.assets.links`).
 
 > [spec:drt:req:bundle.assets.glob-uniform]
 > Matching a glob against a bundle's assets MUST accept the same patterns,
