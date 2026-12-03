@@ -60,11 +60,9 @@ export async function produce(producer: Producer, out: string, locale: string) {
 
   switch (producer) {
     case "rust":
-      // The path and workspace packages only: cg3 and hfst are git
-      // dependencies, and documenting every dependency takes long.
       await exec([
         "fieldbook-rust", "produce", "--crate", ".",
-        "--document-dependencies", "local", ...common,
+        "--document-dependencies", "all", ...common,
       ]);
       break;
     case "swift":

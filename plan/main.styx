@@ -410,6 +410,22 @@ children (
                 id docs.rust-deps
                 title "The Rust API bundle leaves links into dependencies and the standard library unresolved"
                 kind @docs
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T14:38:55.787184Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T14:52:13.428887Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

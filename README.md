@@ -149,8 +149,11 @@ pipeline API. Each producer runs through `./x produce`, which builds what
 it reads first (`build/fieldbook.ts`). It needs `fieldbook`,
 `fieldbook-rust`, `fieldbook-swift`, `fieldbook-jvm` and
 `fieldbook-typescript` on `PATH`, the nightly toolchain `fieldbook-rust`
-reads rustdoc JSON from, a JDK 17 or later, and macOS for the Swift
-bindings.
+reads rustdoc JSON from, with its `rust-docs-json` component (`rustup
+component add rust-docs-json --toolchain nightly`) for the standard
+library, a JDK 17 or later, and macOS for the Swift bindings. The Rust
+bundle documents every dependency of the crate too, so that the impls of
+their traits show the traits' items.
 
 ```bash
 fieldbook build   # the site, in target/fieldbook/site
