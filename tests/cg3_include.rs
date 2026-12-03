@@ -114,13 +114,15 @@ async fn bundles(
     ]
 }
 
+/// As [`run`] gives, for a bundle that may not have loaded.
+async fn disambiguate(bundle: Result<Bundle, String>) -> Result<String, String> {
+    run(&bundle?).await
+}
+
 /// What `bundle`'s pipeline gives for a cohort with a noun and a verb
 /// reading, or why it did not start.
-async fn disambiguate(bundle: Result<Bundle, String>) -> Result<String, String> {
-    let handle = bundle?
-        .create(json!({}))
-        .await
-        .map_err(|e| format!("{e}"))?;
+async fn run(bundle: &Bundle) -> Result<String, String> {
+    let handle = bundle.create(json!({})).await.map_err(|e| format!("{e}"))?;
     let stream = "\"<viessu>\"\n\t\"viessu\" N Sg\n\t\"viessut\" V Ind\n";
     let mut values = handle.forward(PipelineValue::String(stream.into())).await;
     match values.next().await {
@@ -243,4 +245,39 @@ async fn a_compiled_external_rule_is_refused_at_load() {
             "the {kind} bundle: {error}"
         );
     }
+}
+
+// [spec:drt:req:cg3.vislcg3.cache/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edited_include_is_read_on_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = "DELIMITERS = \"<.>\" ;\nINCLUDE rules.cg3 ;\n";
+    directory(
+        dir.path(),
+        &[
+            ("main.cg3", main),
+            ("rules.cg3", "LIST N = N ;\nSELECT N ;\n"),
+        ],
+    );
+    let noun = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
+    let verb = "\"<viessu>\"\n\t\"viessut\" V Ind\n";
+    let first = Bundle::from_path(dir.path()).await.unwrap();
+    assert_eq!(run(&first).await.as_deref(), Ok(noun));
+
+    let rules = dir.path().join("assets/rules.cg3");
+    std::fs::write(&rules, "LIST Verb = V ;\nSELECT Verb ;\n").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&rules)
+        .and_then(|file| file.set_modified(later))
+        .unwrap();
+    let second = Bundle::from_path(dir.path()).await.unwrap();
+
+    assert_eq!(
+        run(&second).await.as_deref(),
+        Ok(verb),
+        "the edited include"
+    );
+    assert_eq!(run(&first).await.as_deref(), Ok(noun), "the grammar held");
 }

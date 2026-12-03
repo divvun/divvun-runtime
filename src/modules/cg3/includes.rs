@@ -3,9 +3,10 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ::cg3::embed::{IncludeResolver, Included, UnreadableInclude};
+use ::cg3::grammar::GrammarCore;
 
 use crate::modules::{Context, DataRef, Error};
 use crate::util::asset_path::{Lexical, unrooted};
@@ -20,11 +21,55 @@ use crate::util::asset_path::{Lexical, unrooted};
 /// includes it is refused, before anything is read.
 pub(crate) struct AssetIncludes {
     context: Arc<Context>,
+    read: Read,
 }
+
+/// The asset path of each file a grammar's includes read, with its
+/// [`Context::file_identity`] from just before it was read.
+type Read = Arc<Mutex<Vec<(String, String)>>>;
 
 impl AssetIncludes {
     pub(crate) fn new(context: Arc<Context>) -> AssetIncludes {
-        AssetIncludes { context }
+        AssetIncludes {
+            context,
+            read: Read::default(),
+        }
+    }
+
+    // [spec:drt:req:cg3.vislcg3.cache]
+    /// The grammar loaded as `load` loads it, reading its includes through
+    /// these, kept with what they read so that [`Loaded::current`] can tell
+    /// when that has changed.
+    pub(crate) fn load(
+        self,
+        load: impl FnOnce(AssetIncludes) -> Result<Arc<GrammarCore>, Error>,
+    ) -> Result<Arc<Loaded>, Error> {
+        let read = Arc::clone(&self.read);
+        let core = load(self)?;
+        let read = std::mem::take(&mut *read.lock().unwrap_or_else(PoisonError::into_inner));
+        Ok(Arc::new(Loaded { core, read }))
+    }
+}
+
+// [spec:drt:req:cg3.vislcg3.cache]
+/// A loaded grammar, with each file its includes read and that file's
+/// identity when it was read.
+pub(crate) struct Loaded {
+    pub(crate) core: Arc<GrammarCore>,
+    read: Vec<(String, String)>,
+}
+
+impl Loaded {
+    // [spec:drt:req:cg3.vislcg3.cache]
+    /// Whether every file the grammar's includes read is as it was then, as
+    /// far as `context` can tell by each file's identity. One that cannot be
+    /// found any more has changed.
+    pub(crate) fn current(&self, context: &Context) -> bool {
+        self.read.iter().all(|(path, identity)| {
+            context
+                .file_identity(path)
+                .is_ok_and(|now| now == *identity)
+        })
     }
 }
 
@@ -34,8 +79,20 @@ impl IncludeResolver for AssetIncludes {
             path: name.to_string(),
             source: io::Error::new(io::ErrorKind::PermissionDenied, why),
         })?;
-        match read_asset(&self.context, &path) {
-            Ok(bytes) => Ok(Included { name: path, bytes }),
+        // The identity is taken before the read, so that a file changed in
+        // between reads as changed the next time rather than never.
+        let read = self
+            .context
+            .file_identity(&path)
+            .and_then(|identity| Ok((identity, read_asset(&self.context, &path)?)));
+        match read {
+            Ok((identity, bytes)) => {
+                self.read
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push((path.clone(), identity));
+                Ok(Included { name: path, bytes })
+            }
             Err(error) => Err(UnreadableInclude {
                 path,
                 source: io::Error::other(error.to_string()),

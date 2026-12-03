@@ -61,11 +61,26 @@ pub(crate) fn cache_get_or_load<T, E>(
     key: String,
     load: impl FnOnce() -> Result<Arc<T>, E>,
 ) -> Result<Arc<T>, E> {
+    cache_get_current_or_load(map, key, |_| true, load)
+}
+
+// [spec:drt:def:module.asset-cache]
+// [spec:drt:req:module.asset-cache.single-flight]
+// [spec:drt:req:cg3.vislcg3.cache]
+/// As [`cache_get_or_load`], but a live asset that `current` finds out of date
+/// is loaded again, and the key gives the new one from then on. Whoever holds
+/// the old one keeps it.
+pub(crate) fn cache_get_current_or_load<T, E>(
+    map: &AssetCache<T>,
+    key: String,
+    current: impl FnOnce(&T) -> bool,
+    load: impl FnOnce() -> Result<Arc<T>, E>,
+) -> Result<Arc<T>, E> {
     let slot = slot(map, key);
     let mut weak = slot
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(live) = weak.upgrade() {
+    if let Some(live) = weak.upgrade().filter(|live| current(live)) {
         return Ok(live);
     }
     let fresh = load()?;
@@ -75,7 +90,7 @@ pub(crate) fn cache_get_or_load<T, E>(
 
 #[cfg(test)]
 mod tests {
-    use super::{AssetCache, cache_get_or_load};
+    use super::{AssetCache, cache_get_current_or_load, cache_get_or_load};
     use std::convert::Infallible;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, Mutex};
@@ -110,6 +125,36 @@ mod tests {
         drop(reloaded);
         let _pruned = cache_get_or_load(&m, "live".into(), || ok("y")).unwrap();
         assert_eq!(m.lock().expect("test map lock").len(), 1);
+    }
+
+    // [spec:drt:req:cg3.vislcg3.cache/test]
+    #[test]
+    fn an_out_of_date_asset_is_loaded_again() {
+        let m = map();
+        let old = cache_get_or_load(&m, "k".into(), || ok("old")).unwrap();
+        let new = cache_get_current_or_load(&m, "k".into(), |v| v != "old", || ok("new")).unwrap();
+        assert_eq!(*old, "old", "the holder of the old asset keeps it");
+        assert_eq!(*new, "new");
+        let shared = cache_get_or_load(&m, "k".into(), || ok("other")).unwrap();
+        assert!(Arc::ptr_eq(&shared, &new));
+    }
+
+    // [spec:drt:req:cg3.vislcg3.cache/test]
+    #[test]
+    fn a_current_asset_is_shared_without_loading() {
+        let m = map();
+        let first = cache_get_or_load(&m, "k".into(), || ok("v")).unwrap();
+        let again = cache_get_current_or_load(&m, "k".into(), |v| v == "v", || ok("w")).unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
+        let failed: Result<Arc<String>, &str> =
+            cache_get_current_or_load(&m, "k".into(), |_| false, || Err("no"));
+        assert_eq!(failed.unwrap_err(), "no");
+        assert!(Arc::ptr_eq(&first, &cache_peek_live(&m)));
+    }
+
+    /// The asset `k` gives, which must be live.
+    fn cache_peek_live(m: &AssetCache<String>) -> Arc<String> {
+        super::cache_peek(m, "k").expect("a live asset")
     }
 
     // [spec:drt:req:module.asset-cache.retry/test]

@@ -1,0 +1,88 @@
+//! The grammar cache: one loaded grammar for every command over it, for as
+//! long as any holds it, and a new one once a file it read has changed.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use super::{GRAMMAR_CACHE, Vislcg3};
+use crate::ast;
+use crate::modules::{Context, DataRef};
+use crate::util::asset_cache::cache_peek;
+
+/// A bundle directory whose `main.cg3` includes `rules.cg3`.
+fn bundle() -> (tempfile::TempDir, Arc<Context>) {
+    let dir = tempfile::tempdir().unwrap();
+    let assets = dir.path().join("assets");
+    std::fs::create_dir(&assets).unwrap();
+    std::fs::write(
+        assets.join("main.cg3"),
+        "DELIMITERS = \"<.>\" ;\nINCLUDE rules.cg3 ;\n",
+    )
+    .unwrap();
+    std::fs::write(assets.join("rules.cg3"), "LIST N = N ;\nSELECT N ;\n").unwrap();
+    let context = Arc::new(Context {
+        data: DataRef::Path(dir.path().to_path_buf()),
+        dev: false,
+        base_path: None,
+    });
+    (dir, context)
+}
+
+fn args() -> HashMap<String, ast::Arg> {
+    let path = ast::Arg {
+        r#type: "path".into(),
+        value_type: None,
+        value: Some(ast::Value::String("main.cg3".into())),
+    };
+    HashMap::from([("model_path".to_string(), path)])
+}
+
+/// Rewrites `rules.cg3` under `dir` with a later modification time.
+fn edit_rules(dir: &Path) {
+    let rules = dir.join("assets/rules.cg3");
+    std::fs::write(&rules, "LIST V = V ;\nSELECT (V) ;\n").unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&rules)
+        .and_then(|file| file.set_modified(later))
+        .unwrap();
+}
+
+// [spec:drt:req:cg3.vislcg3.cache/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn commands_share_a_grammar_while_one_holds_it() {
+    let (_dir, context) = bundle();
+    let key = context.file_identity("main.cg3").unwrap();
+
+    let first = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+    let held = cache_peek(&GRAMMAR_CACHE, &key).expect("the command holds its grammar");
+    let second = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+    let shared = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
+    assert!(
+        Arc::ptr_eq(&held, &shared),
+        "the second command loaded again"
+    );
+
+    drop((first, second, held, shared));
+    assert!(cache_peek(&GRAMMAR_CACHE, &key).is_none());
+}
+
+// [spec:drt:req:cg3.vislcg3.cache/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edited_include_gives_a_new_grammar() {
+    let (dir, context) = bundle();
+    let key = context.file_identity("main.cg3").unwrap();
+
+    let _first = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+    let old = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
+    assert!(old.current(&context));
+
+    edit_rules(dir.path());
+    assert!(!old.current(&context));
+    let _second = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+    let new = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
+    assert!(!Arc::ptr_eq(&old, &new), "the edited include was not read");
+    assert!(new.current(&context));
+}

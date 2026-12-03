@@ -82,7 +82,7 @@ in builds with `mod-cg3`.
 > rather than failing it. Its `kind` is `cg3`, and a value that is not a
 > string fails.
 
-> [spec:drt:req:cg3.vislcg3.model]
+> [spec:drt:req:cg3.vislcg3.model+1]
 > `cg3.vislcg3` MUST take a `model_path` argument, the path of a grammar
 > among the bundle's assets, textual or compiled, a compiled one being told
 > apart by its starting with `CG3B`. It MUST load the grammar while the
@@ -92,9 +92,16 @@ in builds with `mod-cg3`.
 > naming the file. A load error MUST say what is wrong: every tag pattern
 > that would not compile, with its text and why; else the number of parse
 > errors, with the lines they are on quoted; else the engine's own error.
-> Every command built over the same file MUST share one loaded grammar for
-> as long as any of them holds it, cached process-wide by the file's
-> identity as `hfst.tokenize` caches its tokenizer.
+> Commands built over the same grammar share it as `cg3.vislcg3.cache`
+> says.
+
+> [spec:drt:req:cg3.vislcg3.cache]
+> Every command built over the same grammar MUST share one loaded grammar for
+> as long as any of them holds it, cached process-wide by the identity of the
+> grammar's file, as `hfst.tokenize` caches its tokenizer, and of every file
+> its includes read. A command built after any of those files has changed, or
+> gone, MUST load the grammar again, and the commands built before it keep
+> the grammar they hold.
 
 > [spec:drt:req:cg3.vislcg3.trace]
 > `cg3.vislcg3`'s optional `config` argument is a `Vislcg3Config`, read

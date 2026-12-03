@@ -7,21 +7,23 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::ast;
-use crate::util::asset_cache::{AssetCache, cache_get_or_load, cache_peek};
+use crate::util::asset_cache::{AssetCache, cache_get_current_or_load, cache_peek};
 use crate::util::worker::Worker;
 
 use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
 
 mod includes;
 
-// [spec:drt:req:cg3.vislcg3.model]
-/// Process-wide cache of loaded grammar cores, keyed by
-/// [`Context::file_identity`] — sibling of the hfst module's tokenizer-core
-/// cache, for the same reason: every pipeline handle owns its own `Context`
-/// over the same bundle, and the disambiguation grammar is the largest thing
-/// a bundle loads. Weak entries: a core lives exactly as long as some
-/// pipeline uses it.
-static GRAMMAR_CACHE: std::sync::LazyLock<AssetCache<::cg3::grammar::GrammarCore>> =
+// [spec:drt:req:cg3.vislcg3.cache]
+/// Process-wide cache of loaded grammar cores, keyed by the
+/// [`Context::file_identity`] of the grammar's own file — sibling of the hfst
+/// module's tokenizer-core cache, for the same reason: every pipeline handle
+/// owns its own `Context` over the same bundle, and the disambiguation grammar
+/// is the largest thing a bundle loads. Each core keeps the identities of the
+/// files its includes read, and one whose includes have changed since is
+/// loaded again. Weak entries: a core lives exactly as long as some pipeline
+/// uses it.
+static GRAMMAR_CACHE: std::sync::LazyLock<AssetCache<includes::Loaded>> =
     std::sync::LazyLock::new(Default::default);
 
 // ---------------------------------------------------------------------------
@@ -35,7 +37,7 @@ static GRAMMAR_CACHE: std::sync::LazyLock<AssetCache<::cg3::grammar::GrammarCore
 // here (see `crate::modules::cg3`).
 // ---------------------------------------------------------------------------
 
-// [spec:drt:req:cg3.vislcg3.model]
+// [spec:drt:req:cg3.vislcg3.model+1]
 /// Turn a grammar that wouldn't load into something a human can act on.
 ///
 /// The engine reports every bad tag from one load together, with the tag text
@@ -88,7 +90,7 @@ fn grammar_load_error(source: &str, error: ::cg3::error::Cg3Error) -> Error {
     Error::msg(msg).at_file(source)
 }
 
-// [spec:drt:req:cg3.vislcg3.model]
+// [spec:drt:req:cg3.vislcg3.model+1]
 // [spec:drt:req:cg3.vislcg3.include+1]
 // [spec:drt:req:cg3.vislcg3.external]
 /// Loads a CG-3 grammar, textual or compiled, and hands back its finished
@@ -218,7 +220,7 @@ mod grammar_load_tests {
         }
     }
 
-    // [spec:drt:req:cg3.vislcg3.model/test]
+    // [spec:drt:req:cg3.vislcg3.model+1/test]
     #[test]
     fn a_syntax_error_quotes_the_line_it_is_on() {
         let msg = load_error(
@@ -232,7 +234,7 @@ mod grammar_load_tests {
         assert!(msg.contains("SELECT N IF (-1"), "got: {msg}");
     }
 
-    // [spec:drt:req:cg3.vislcg3.model/test]
+    // [spec:drt:req:cg3.vislcg3.model+1/test]
     #[test]
     fn a_tag_pattern_that_will_not_compile_names_the_tag() {
         let msg = load_error(
@@ -243,7 +245,7 @@ mod grammar_load_tests {
         assert!(msg.contains("([a"), "got: {msg}");
     }
 
-    // [spec:drt:req:cg3.vislcg3.model/test]
+    // [spec:drt:req:cg3.vislcg3.model+1/test]
     #[test]
     fn an_empty_grammar_is_an_error_rather_than_a_panic() {
         let msg = load_error("nothing.cg3", "");
@@ -1256,6 +1258,10 @@ impl CommandRunner for Mwesplit {
 pub struct Vislcg3 {
     #[facet(opaque)]
     _context: Arc<Context>,
+    /// The grammar the worker runs, held so that its entry in the grammar
+    /// cache lives as long as the command does.
+    #[facet(opaque)]
+    _grammar: Arc<includes::Loaded>,
     #[facet(opaque)]
     worker: Worker<String, Option<String>>,
 }
@@ -1274,7 +1280,8 @@ struct Vislcg3Config {
     trace: bool,
 }
 
-// [spec:drt:req:cg3.vislcg3.model]
+// [spec:drt:req:cg3.vislcg3.model+1]
+// [spec:drt:req:cg3.vislcg3.cache]
 // [spec:drt:req:cg3.vislcg3.trace]
 #[rt_command(
     module = "cg3",
@@ -1316,10 +1323,11 @@ impl Vislcg3 {
 
         let identity = context.file_identity(&model_path)?;
         let includes = includes::AssetIncludes::new(Arc::clone(&context));
-        let core = match cache_peek(&GRAMMAR_CACHE, &identity) {
-            Some(core) => {
+        let cached = cache_peek(&GRAMMAR_CACHE, &identity).filter(|g| g.current(&context));
+        let grammar = match cached {
+            Some(loaded) => {
                 tracing::debug!("CG-3 grammar core shared from cache: {model_path}");
-                core
+                loaded
             }
             None => {
                 let mapped_model = context.memory_map_file(&model_path).await?;
@@ -1332,15 +1340,24 @@ impl Vislcg3 {
                 // a racing constructor waits there for the first load instead
                 // of repeating it.
                 let label = includes::root_name(&model_path);
+                let context = Arc::clone(&context);
                 crate::util::spawn_blocking(move || {
-                    cache_get_or_load(&GRAMMAR_CACHE, identity, || -> Result<_, Error> {
-                        let model_bytes = mapped_model.as_slice().map_err(|e| {
-                            Error::msg(format!("could not map CG-3 grammar {label}: {e}"))
-                        })?;
-                        let core = load_grammar_core(&model_bytes, &label, includes)?;
-                        tracing::debug!("loaded CG-3 grammar core: {label}");
-                        Ok(core)
-                    })
+                    let current = |loaded: &includes::Loaded| loaded.current(&context);
+                    cache_get_current_or_load(
+                        &GRAMMAR_CACHE,
+                        identity,
+                        current,
+                        || -> Result<_, Error> {
+                            let model_bytes = mapped_model.as_slice().map_err(|e| {
+                                Error::msg(format!("could not map CG-3 grammar {label}: {e}"))
+                            })?;
+                            let loaded = includes.load(|includes| {
+                                load_grammar_core(&model_bytes, &label, includes)
+                            })?;
+                            tracing::debug!("loaded CG-3 grammar core: {label}");
+                            Ok(loaded)
+                        },
+                    )
                 })
                 .await
                 .map_err(|e| {
@@ -1351,7 +1368,7 @@ impl Vislcg3 {
             }
         };
 
-        let applicator = Applicator::from_core(core);
+        let applicator = Applicator::from_core(Arc::clone(&grammar.core));
         applicator.set_trace(config.trace);
 
         let worker = Worker::spawn("cg3::vislcg3", move || {
@@ -1361,6 +1378,7 @@ impl Vislcg3 {
 
         Ok(Arc::new(Self {
             _context: context,
+            _grammar: grammar,
             worker,
         }) as _)
     }
@@ -1471,6 +1489,9 @@ mod display_tests;
 
 #[cfg(test)]
 mod break_before_tests;
+
+#[cfg(test)]
+mod cache_tests;
 
 #[cfg(test)]
 mod sentences_tests {

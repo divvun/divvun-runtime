@@ -1494,6 +1494,17 @@ children (
                         id hardening.modules.cg3-cache
                         title "The grammar cache keys on the root grammar alone, so an edited INCLUDEd file is missed"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:cg3.vislcg3.cache])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T11:44:03.691397Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }
