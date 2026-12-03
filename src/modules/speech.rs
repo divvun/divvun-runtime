@@ -91,61 +91,56 @@ impl Phon {
     // [spec:drt:sem:speech.phon]
     // [spec:drt:req:cg3.phon-tag]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
-        for reading in cohort.kept() {
-            let mut phon = cohort.word_form;
-            tracing::debug!("Reading tags: {:?}", reading.tags);
-            if let Some(cand) = reading
-                .tags
-                .iter()
-                .copied()
-                .find_map(crate::modules::cg3_util::phon_text)
-            {
-                tracing::debug!("Found phon tag text: {}", cand);
-                phon = cand;
-            } else if let Some(cand) = reading
-                .tags
-                .iter()
-                .find(|tag| tag.starts_with("\"<") && tag.ends_with(">\""))
-            {
-                tracing::debug!("Found re-analysed surface form: {}", cand);
-                phon = &cand[2..cand.len() - 2];
-            // } else if let Some(cand) = reading.tags.iter().find(|tag| tag.ends_with("\"MIDTAPE")) {
-            //     tracing::debug!("Found MIDTAPE tag: {}", cand);
-            //     phon = &cand[1..cand.len() - 8];
-            } else {
-                tracing::debug!("No phon tag found, using word form: {}", cohort.word_form);
-            }
-
-            let mut model = &self.model;
-            for (tag, tag_model) in self.tag_models.iter() {
-                if reading.tags.contains(&&**tag) {
-                    tracing::debug!("Using tag model: {}", tag);
-                    model = tag_model;
-                    break;
-                }
-            }
-
-            let expansions = crate::modules::hfst::lookup_tags(model, phon, false);
-            if expansions.is_empty() {
-                tracing::debug!("No expansions found");
-                return None;
-            }
-
-            let mut new_output = reading
-                .tags
-                .iter()
-                .filter(|tag| !tag.ends_with("\"phon"))
-                .map(|tag| tag.to_string())
-                .collect::<Vec<String>>();
-            tracing::debug!("New output: {:?}", new_output);
-            new_output.push(format!("\"{}\"phon", expansions.first().unwrap()));
-            return Some(format!(
-                "\t\"{}\" {}",
-                reading.base_form,
-                new_output.join(" ")
-            ));
+        let reading = cohort.kept().next()?;
+        let mut phon = cohort.word_form;
+        tracing::debug!("Reading tags: {:?}", reading.tags);
+        if let Some(cand) = reading
+            .tags
+            .iter()
+            .copied()
+            .find_map(crate::modules::cg3_util::phon_text)
+        {
+            tracing::debug!("Found phon tag text: {}", cand);
+            phon = cand;
+        } else if let Some(cand) = reading
+            .tags
+            .iter()
+            .find(|tag| tag.starts_with("\"<") && tag.ends_with(">\""))
+        {
+            tracing::debug!("Found re-analysed surface form: {}", cand);
+            phon = &cand[2..cand.len() - 2];
+        } else {
+            tracing::debug!("No phon tag found, using word form: {}", cohort.word_form);
         }
-        None
+
+        let mut model = &self.model;
+        for (tag, tag_model) in self.tag_models.iter() {
+            if reading.tags.contains(&&**tag) {
+                tracing::debug!("Using tag model: {}", tag);
+                model = tag_model;
+                break;
+            }
+        }
+
+        let expansions = crate::modules::hfst::lookup_tags(model, phon, false);
+        if expansions.is_empty() {
+            tracing::debug!("No expansions found");
+            return None;
+        }
+
+        let mut new_output = reading
+            .tags
+            .iter()
+            .filter(|tag| !tag.ends_with("\"phon"))
+            .map(|tag| tag.to_string())
+            .collect::<Vec<String>>();
+        tracing::debug!("New output: {:?}", new_output);
+        new_output.push(format!("\"{}\"phon", expansions.first().unwrap()));
+        Some(format!(
+            "\t\"{}\" {}",
+            reading.base_form,
+            new_output.join(" ")
+        ))
     }
 
     // [spec:drt:sem:speech.phon]
@@ -159,7 +154,7 @@ impl Phon {
                 cg3::Block::Cohort(cohort) => {
                     if let Some(normalized) = self.process_cohort(&cohort) {
                         result.push_str("\"<");
-                        result.push_str(&cohort.word_form);
+                        result.push_str(cohort.word_form);
                         result.push_str(">\"\n");
                         result.push_str(&normalized);
                         result.push('\n');
@@ -169,12 +164,12 @@ impl Phon {
                     }
                 }
                 cg3::Block::StreamCmd(text) | cg3::Block::Text(text) => {
-                    result.push_str(&text);
+                    result.push_str(text);
                     result.push('\n');
                 }
                 cg3::Block::Escaped(escaped) => {
-                    result.push_str(":");
-                    result.push_str(&escaped.to_string());
+                    result.push(':');
+                    result.push_str(escaped);
                     result.push('\n');
                 }
             }
@@ -481,7 +476,7 @@ impl Normalize {
             tracing::debug!("3. reanalysing: {}", phon);
 
             // Try reanalysis
-            let reanalyses = crate::modules::hfst::lookup_tags(&self.analyzer, &phon, false);
+            let reanalyses = crate::modules::hfst::lookup_tags(&self.analyzer, phon, false);
             for reanal in reanalyses {
                 if !reanal.contains("+Cmp") {
                     // Extract tags part from reanalysis (everything after first +)
@@ -618,7 +613,7 @@ impl Normalize {
 
             tracing::debug!("Regentags: {}", regentags);
             if let Some(result) =
-                self.try_regenerate_and_reanalyze(&normalized_form, &regentags, reading)
+                self.try_regenerate_and_reanalyze(normalized_form, &regentags, reading)
             {
                 tracing::debug!(
                     "Expansion '{}' succeeded, returning result",
@@ -787,7 +782,7 @@ impl Normalize {
         if let Some(normalizer) = normalizer {
             // Process with normalizer expansion
             let surface_form = self.extract_surface_form(cohort, reading);
-            result = self.process_expansion(normalizer, &surface_form, reading);
+            result = self.process_expansion(normalizer, surface_form, reading);
         } else if !node.subreadings.is_empty() {
             // Process main reading when subreadings exist (expandmain logic)
             let surface_form = reading.base_form.trim_matches('"');
@@ -854,7 +849,7 @@ impl Normalize {
 
         let normalized_form = if let Some(normalizer) = normalizer {
             // Try to get normalized form from expansion
-            if let Some(result) = self.process_expansion(normalizer, &surface_form, reading) {
+            if let Some(result) = self.process_expansion(normalizer, surface_form, reading) {
                 result.phonological_form
             } else {
                 surface_form.to_string()
@@ -882,7 +877,7 @@ impl Normalize {
                     if let Some(normalized) = self.process_cohort(&cohort) {
                         everything_has_failed = false;
                         result.push_str("\"<");
-                        result.push_str(&cohort.word_form);
+                        result.push_str(cohort.word_form);
                         result.push_str(">\"\n");
                         result.push_str(&normalized);
                         result.push('\n');
@@ -892,12 +887,12 @@ impl Normalize {
                     }
                 }
                 cg3::Block::StreamCmd(text) | cg3::Block::Text(text) => {
-                    result.push_str(&text);
+                    result.push_str(text);
                     result.push('\n');
                 }
                 cg3::Block::Escaped(escaped) => {
                     result.push(':');
-                    result.push_str(&escaped.to_string());
+                    result.push_str(escaped);
                     result.push('\n');
                 }
             }
@@ -1113,9 +1108,8 @@ fn parse_opts_prefix(s: &str, pace: f32) -> (f32, &str) {
         let Some((k, v)) = kv.split_once('=') else {
             continue;
         };
-        match k {
-            "pace" => multiplier = v.parse::<f32>().unwrap_or(1.0),
-            _ => {}
+        if k == "pace" {
+            multiplier = v.parse::<f32>().unwrap_or(1.0)
         }
     }
     (pace * multiplier, text)

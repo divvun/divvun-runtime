@@ -74,7 +74,7 @@ impl Suggest {
                 let results = input
                     .word_bound_indices()
                     .map(|(pos, word)| {
-                        let results = speller.clone().suggest(&word);
+                        let results = speller.clone().suggest(word);
                         serde_json::json!({ "index": pos, "word": word, "suggestions": results })
                     })
                     .collect();

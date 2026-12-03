@@ -554,10 +554,10 @@ impl<'a> Output<'a> {
 
         std::iter::from_fn(move || {
             loop {
-                if cohort.is_none() {
-                    if let Some(t) = text.pop_front() {
-                        return Some(Ok(t));
-                    }
+                if cohort.is_none()
+                    && let Some(t) = text.pop_front()
+                {
+                    return Some(Ok(t));
                 }
 
                 let Some(line) = lines.peek() else {
@@ -568,7 +568,7 @@ impl<'a> Output<'a> {
                     return None;
                 };
 
-                let ret = loop {
+                let ret = 'line: {
                     match line {
                         Line::WordForm(x) => {
                             if let Some(cohort) = cohort.take() {
@@ -576,10 +576,10 @@ impl<'a> Output<'a> {
                             }
 
                             let (Some(start), Some(end)) = (x.find("\"<"), x.find(">\"")) else {
-                                break Some(Err(ParseError::InvalidLine(x.to_string())));
+                                break 'line Some(Err(ParseError::InvalidLine(x.to_string())));
                             };
                             let Some(word_form) = x.get(start + 2..end) else {
-                                break Some(Err(ParseError::InvalidLine(x.to_string())));
+                                break 'line Some(Err(ParseError::InvalidLine(x.to_string())));
                             };
 
                             cohort = Some(Cohort {
@@ -587,7 +587,7 @@ impl<'a> Output<'a> {
                                 readings: Vec::new(),
                             });
 
-                            break None;
+                            break 'line None;
                         }
                         Line::Reading(x) | Line::Removed(x) => {
                             let removed = matches!(line, Line::Removed(_));
@@ -627,19 +627,19 @@ impl<'a> Output<'a> {
                             };
 
                             if read {
-                                break None;
+                                break 'line None;
                             }
                             let as_came = if removed {
                                 format!(";{x}")
                             } else {
                                 x.to_string()
                             };
-                            break Some(Err(ParseError::InvalidReading(as_came)));
+                            break 'line Some(Err(ParseError::InvalidReading(as_came)));
                         }
                         Line::StreamCmd(x) => {
                             text.push_back(Block::StreamCmd(x));
 
-                            break None;
+                            break 'line None;
                         }
                         Line::Text(x) => {
                             if let Some(rest) = x.strip_prefix(':') {
@@ -648,7 +648,7 @@ impl<'a> Output<'a> {
                                 text.push_back(Block::Text(x));
                             }
 
-                            break None;
+                            break 'line None;
                         }
                     }
                 };
@@ -995,10 +995,10 @@ fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
 fn break_ms(cohort: &Cohort<'_>, prefix: &str) -> Option<u32> {
     for r in cohort.kept() {
         for t in &r.tags {
-            if let Some(rest) = t.strip_prefix(prefix).and_then(|s| s.strip_suffix('>')) {
-                if let Ok(ms) = rest.parse::<u32>() {
-                    return Some(ms);
-                }
+            if let Some(rest) = t.strip_prefix(prefix).and_then(|s| s.strip_suffix('>'))
+                && let Ok(ms) = rest.parse::<u32>()
+            {
+                return Some(ms);
             }
         }
     }
@@ -1080,10 +1080,10 @@ fn format_sentence(text: String, opts: &std::collections::BTreeMap<String, Strin
     // Synthesise `pace=F` from `prosody-rate` for `speech.tts` to consume.
     // The raw `prosody-rate` is also preserved for fidelity / other consumers.
     let mut kvs: Vec<(String, String)> = Vec::with_capacity(opts.len() + 1);
-    if let Some(rate) = opts.get("prosody-rate") {
-        if let Some(p) = rate_to_pace_multiplier(rate) {
-            kvs.push(("pace".to_string(), p.to_string()));
-        }
+    if let Some(rate) = opts.get("prosody-rate")
+        && let Some(p) = rate_to_pace_multiplier(rate)
+    {
+        kvs.push(("pace".to_string(), p.to_string()));
     }
     for (k, v) in opts {
         kvs.push((k.clone(), v.clone()));

@@ -91,12 +91,11 @@ fn pipeline_definition(
         .flat_map(|x| x.commands.iter().map(|cmd| ((x.name, cmd.name), cmd)))
         .collect::<HashMap<_, _>>();
     for command in pipeline.commands.values_mut() {
-        if command.kind.is_none() {
-            if let Some(cmd_def) =
+        if command.kind.is_none()
+            && let Some(cmd_def) =
                 module_map.get(&(command.module.as_str(), command.command.as_str()))
-            {
-                command.kind = cmd_def.kind.map(str::to_string);
-            }
+        {
+            command.kind = cmd_def.kind.map(str::to_string);
         }
     }
 
@@ -335,7 +334,7 @@ impl Bundle {
         self.pipe
             .create_stream(Arc::new(config), None)
             .await
-            .map_err(|e| Error::Ast(e))
+            .map_err(Error::Ast)
     }
 
     // [spec:drt:req:pipeline.config.tap]
@@ -350,7 +349,7 @@ impl Bundle {
         self.pipe
             .create_stream(Arc::new(config), Some(tap))
             .await
-            .map_err(|e| Error::Ast(e))
+            .map_err(Error::Ast)
     }
 
     // [spec:drt:req:bundle.pipelines]

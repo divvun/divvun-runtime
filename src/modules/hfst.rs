@@ -1,4 +1,6 @@
-use std::{borrow::Cow, collections::HashMap, sync::Arc};
+#[cfg(feature = "mod-ssml")]
+use std::borrow::Cow;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use divvun_runtime_macros::rt_command;
@@ -458,10 +460,8 @@ impl Tokenize {
 
                     stack.push(frame);
                 }
-                ParserEvent::Close(_) => {
-                    if stack.len() > 1 {
-                        stack.pop();
-                    }
+                ParserEvent::Close(_) if stack.len() > 1 => {
+                    stack.pop();
                 }
                 _ => {}
             }

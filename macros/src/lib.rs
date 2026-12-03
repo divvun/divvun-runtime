@@ -137,7 +137,10 @@ fn expand_divvun_command(
         quote! { None }
     };
 
+    // A command's `new` builds it as the `Arc<dyn CommandRunner>` the registry
+    // calls, which is what `module.register` asks of it, not as `Self`.
     let expanded = quote! {
+        #[allow(clippy::new_ret_no_self)]
         #input_impl
 
         // Generate static command definition
@@ -176,8 +179,16 @@ struct CommandAttrs {
     config: Option<String>,
 }
 
+/// A parse failure, boxed: unsynn's error is large, and a parser returns it
+/// through every `?`.
+type ParseResult<T> = std::result::Result<T, Box<unsynn::Error>>;
+
+fn fail<T>(token_iter: &mut TokenIter, message: String) -> ParseResult<T> {
+    Error::other(None, token_iter, message).map_err(Box::new)
+}
+
 // [spec:drt:req:module.register+2]
-fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<CommandAttrs> {
+fn parse_command_attributes(token_iter: &mut TokenIter) -> ParseResult<CommandAttrs> {
     let mut module = None;
     let mut name = None;
     let mut output = None;
@@ -235,7 +246,7 @@ fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<Comman
                     ));
                 }
             }
-            _ => return Error::other(None, token_iter, "Unknown attribute".to_string()),
+            _ => return fail(token_iter, "Unknown attribute".to_string()),
         }
 
         // Try to parse comma separator
@@ -248,15 +259,15 @@ fn parse_command_attributes(token_iter: &mut TokenIter) -> unsynn::Result<Comman
 
     let module = match module {
         Some(m) => m,
-        None => return Error::other(None, token_iter, "module attribute required".to_string()),
+        None => return fail(token_iter, "module attribute required".to_string()),
     };
     let name = match name {
         Some(n) => n,
-        None => return Error::other(None, token_iter, "name attribute required".to_string()),
+        None => return fail(token_iter, "name attribute required".to_string()),
     };
     let output = match output {
         Some(o) => o,
-        None => return Error::other(None, token_iter, "output attribute required".to_string()),
+        None => return fail(token_iter, "output attribute required".to_string()),
     };
 
     Ok(CommandAttrs {
@@ -337,7 +348,7 @@ fn expand_rt_struct(
             .to_string();
 
         // Check if field is optional by looking for Option<T> in the type and extract TypeScript type
-        let (type_str, is_optional) = extract_field_type_info(&field)?;
+        let (type_str, is_optional) = extract_field_type_info(field)?;
 
         field_definitions.push(quote! {
             crate::modules::StructField {
@@ -383,10 +394,10 @@ fn extract_field_type_info(
 
     // Check if the field has a #[serde(default)] attribute to help determine optionality
     let has_serde_default = field.attrs.iter().any(|attr| {
-        if let Ok(meta) = attr.meta.require_list() {
-            if meta.path.is_ident("serde") {
-                return meta.tokens.to_string().contains("default");
-            }
+        if let Ok(meta) = attr.meta.require_list()
+            && meta.path.is_ident("serde")
+        {
+            return meta.tokens.to_string().contains("default");
         }
         false
     });
@@ -474,11 +485,11 @@ fn map_rust_type_to_ts(rust_type: &str) -> String {
 }
 
 // [spec:drt:def:module.struct]
-fn parse_struct_module(token_iter: &mut TokenIter) -> unsynn::Result<String> {
+fn parse_struct_module(token_iter: &mut TokenIter) -> ParseResult<String> {
     // Parse: module = "divvun"
     let ident: Ident = token_iter.parse()?;
-    if ident.to_string() != "module" {
-        return Error::other(None, token_iter, "Expected 'module' parameter".to_string());
+    if ident != "module" {
+        return fail(token_iter, "Expected 'module' parameter".to_string());
     }
 
     let _eq: Operator<'='> = token_iter.parse()?;

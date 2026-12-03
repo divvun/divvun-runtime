@@ -69,9 +69,9 @@ pub fn get_syntax_and_theme(
 
 pub fn get_syntax_set(syntax_name: &str) -> &'static SyntaxSet {
     if syntax_name == "cg3" {
-        &*CUSTOM_SYNTAX_SET
+        &CUSTOM_SYNTAX_SET
     } else {
-        &*DEFAULT_SYNTAX_SET
+        &DEFAULT_SYNTAX_SET
     }
 }
 
@@ -155,7 +155,7 @@ pub fn extract_command_colors(theme: &Theme) -> (CommandColors, Color) {
         if let Ok(scope) = Scope::from_str(scope_str) {
             let mut stack = ScopeStack::new();
             stack.push(scope);
-            let style = highlighter.style_for_stack(&stack.as_slice());
+            let style = highlighter.style_for_stack(stack.as_slice());
             style.foreground
         } else {
             theme.settings.foreground.unwrap_or(Color {

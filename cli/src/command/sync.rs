@@ -22,7 +22,7 @@ pub async fn sync(shell: &mut Shell, args: SyncArgs) -> miette::Result<()> {
         .status("Checking", "Deno installation")
         .into_diagnostic()?;
     let result = std::process::Command::new("deno")
-        .args(&["--version"])
+        .args(["--version"])
         .output();
 
     match result {

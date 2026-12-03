@@ -270,7 +270,7 @@ fn opens_placeable(source: &str, pos: usize) -> bool {
 fn placeable_span(source: &str, pos: usize) -> Range<usize> {
     let start = source[..pos].rfind('{').unwrap_or(pos);
     let end = source[pos..]
-        .find(|c| c == '}' || c == '\n')
+        .find(['}', '\n'])
         .map_or(source.len(), |i| pos + i + 1);
 
     start..end

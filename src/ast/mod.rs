@@ -192,16 +192,16 @@ impl PipelineDefinition {
     pub fn assets(&self) -> Vec<PathBuf> {
         self.commands
             .values()
-            .map(|cmd| {
+            .flat_map(|cmd| {
                 cmd.args
                     .values()
-                    .cloned()
-                    .filter(|x| {
+                    .filter(|&x| {
                         // Strictly speaking, this is a hack and should be parsed properly
                         x.r#type.contains("path")
                     })
+                    .cloned()
                     .filter_map(|x| x.value)
-                    .map(|x| {
+                    .flat_map(|x| {
                         if let Some(v) = x.try_as_map_path() {
                             v.into_iter().map(|(_, v)| v).collect::<Vec<_>>()
                         } else if let Some(v) = x.try_as_array_path() {
@@ -212,10 +212,8 @@ impl PipelineDefinition {
                             vec![]
                         }
                     })
-                    .flatten()
                     .collect::<Vec<_>>()
             })
-            .flatten()
             .collect::<Vec<_>>()
     }
 }
@@ -864,7 +862,7 @@ impl Pipe {
             );
             let cmd = (subcommand.init)(context.clone(), command.args.clone())
                 .await
-                .map_err(|e| Error::Command(e.in_command(&key)))?;
+                .map_err(|e| Error::Command(e.in_command(key)))?;
             tracing::info!("Initialized command: {key}");
 
             cache.insert(key.clone(), cmd);

@@ -12,7 +12,7 @@ pub fn is_sentence_boundary(cohort: &cg3::Cohort<'_>, breakers: &HashSet<String>
     if !breakers.contains(cohort.word_form) {
         return false;
     }
-    cohort.kept().any(|r| r.tags.iter().any(|t| *t == "CLB"))
+    cohort.kept().any(|r| r.tags.contains(&"CLB"))
 }
 
 // [spec:drt:req:cg3.phon-tag]

@@ -80,13 +80,13 @@ fn configure_menus(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error
     let app_menu = SubmenuBuilder::new(app, &app_name)
         .item(&PredefinedMenuItem::about(
             app,
-            Some("About Divvun Runtime Playground".into()),
+            Some("About Divvun Runtime Playground"),
             None,
         )?)
         .separator()
         .item(&PredefinedMenuItem::hide(
             app,
-            Some("Hide Divvun Runtime Playground".into()),
+            Some("Hide Divvun Runtime Playground"),
         )?)
         .item(&PredefinedMenuItem::hide_others(app, None)?)
         .item(&PredefinedMenuItem::show_all(app, None)?)
@@ -143,7 +143,7 @@ fn configure_menus(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error
             }
             "new_tab" => {
                 if let Some(window) = &window {
-                    let _ = window.eval(&format!(
+                    let _ = window.eval(format!(
                         "window.__TAURI_INTERNALS__.invoke('create_tab', {{ windowId: '{}' }})",
                         window.label()
                     ));

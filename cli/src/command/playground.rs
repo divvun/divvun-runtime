@@ -44,16 +44,16 @@ fn find_playground_binary() -> miette::Result<PathBuf> {
         }
     }
 
-    if let Ok(output) = Command::new("which").arg("divvun-rt-playground").output() {
-        if output.status.success() {
-            let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !path_str.is_empty() {
-                return Ok(PathBuf::from(path_str));
-            }
+    if let Ok(output) = Command::new("which").arg("divvun-rt-playground").output()
+        && output.status.success()
+    {
+        let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !path_str.is_empty() {
+            return Ok(PathBuf::from(path_str));
         }
     }
 
-    miette::bail!(
+    Err(miette::miette!(
         "Playground not installed. Install from: https://github.com/divvun/divvun-runtime"
-    )
+    ))
 }

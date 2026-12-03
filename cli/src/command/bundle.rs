@@ -74,12 +74,11 @@ pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
     utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
     let assets_path = args
         .assets_path
-        .as_ref()
-        .map(|p| p.clone())
+        .clone()
         .unwrap_or_else(|| PathBuf::from("./assets"));
 
     shell
-        .status("Processing", &pipeline_path.display())
+        .status("Processing", pipeline_path.display())
         .into_diagnostic()?;
     let value = divvun_runtime::ts::pipeline::dump_ast(&pipeline_path)
         .map_err(|e| miette::miette!("Error while processing pipeline file: {}", e))?;

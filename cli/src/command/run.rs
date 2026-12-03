@@ -234,7 +234,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         .theme()
         .and_then(|theme_name| {
             syntax_highlight::get_theme_by_name(theme_name)
-                .map(|theme| syntax_highlight::extract_command_colors(theme))
+                .map(syntax_highlight::extract_command_colors)
         })
         .map(|(colors, bg)| (Some(colors), Some(bg)))
         .unwrap_or((None, None));
@@ -372,7 +372,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         .into_diagnostic()?;
 
     loop {
-        let readline = rl.readline(&prompt);
+        let readline = rl.readline(prompt);
         let line = match readline {
             Ok(line) => {
                 rl.add_history_entry(&line).into_diagnostic()?;
@@ -432,9 +432,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
                     println!();
                 }
                 ":step" => {
-                    let cur = is_stepping
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(!v))
-                        .unwrap();
+                    let cur = is_stepping.fetch_xor(true, Ordering::Relaxed);
 
                     if !cur {
                         shell.status("Stepping", "enabled").into_diagnostic()?;
@@ -582,15 +580,14 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         }
 
         // Save the completed run for potential export
-        if let Ok(events) = current_events.lock() {
-            if !events.is_empty() {
-                if let Ok(mut run) = last_run.lock() {
-                    *run = Some(PipelineRun {
-                        input: line.to_string(),
-                        events: events.clone(),
-                    });
-                }
-            }
+        if let Ok(events) = current_events.lock()
+            && !events.is_empty()
+            && let Ok(mut run) = last_run.lock()
+        {
+            *run = Some(PipelineRun {
+                input: line.to_string(),
+                events: events.clone(),
+            });
         }
 
         tracing::debug!("DONE");
@@ -658,14 +655,12 @@ fn strip_ansi_codes(s: &str) -> String {
 fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> miette::Result<()> {
     use std::fmt::Write;
 
-    let run = match last_run.lock() {
-        Ok(run) => run.clone(),
-        Err(_) => miette::bail!("Failed to acquire lock on pipeline run"),
-    };
-
-    let run = match run {
-        Some(run) => run,
-        None => miette::bail!("No pipeline run to export"),
+    let Some(run) = last_run
+        .lock()
+        .map_err(|_| miette::miette!("Failed to acquire lock on pipeline run"))?
+        .clone()
+    else {
+        miette::bail!("No pipeline run to export");
     };
 
     let mut markdown = String::new();
@@ -779,10 +774,8 @@ async fn run_once(
         let captured = captured.clone();
         let tap = Arc::new(move |key: &str, cmd: &Command, event: &PipelineEvent| {
             let stop = key == step.as_str();
-            if stop {
-                if let PipelineEvent::Value(v) = event {
-                    *captured.lock().unwrap() = Some((v.clone(), cmd.clone()));
-                }
+            if stop && let PipelineEvent::Value(v) = event {
+                *captured.lock().unwrap() = Some((v.clone(), cmd.clone()));
             }
             async move {
                 if stop {
@@ -882,20 +875,20 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
     // --break-after <step>: run the pipeline up to the named step, print that
     // step's raw output, and stop — for inspecting an intermediate stage
     // non-interactively, like libdivvun's modes files (#40).
-    if let Some(step) = args.break_after.as_deref() {
-        if !bundle.definition().commands.contains_key(step) {
-            let mut steps = bundle
-                .definition()
-                .commands
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>();
-            steps.sort();
-            return Err(miette::miette!(
-                "no pipeline step named '{step}'; available steps: {}",
-                steps.join(", ")
-            ));
-        }
+    if let Some(step) = args.break_after.as_deref()
+        && !bundle.definition().commands.contains_key(step)
+    {
+        let mut steps = bundle
+            .definition()
+            .commands
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        steps.sort();
+        return Err(miette::miette!(
+            "no pipeline step named '{step}'; available steps: {}",
+            steps.join(", ")
+        ));
     }
 
     if let Some(input) = input {

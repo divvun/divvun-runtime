@@ -21,7 +21,6 @@ fn read(stream: &str) -> Vec<String> {
             Ok(other) => format!("block {other}"),
             Err(ParseError::InvalidLine(_)) => "invalid line".to_string(),
             Err(ParseError::InvalidReading(_)) => "invalid reading".to_string(),
-            Err(e) => format!("error {e}"),
         })
         .collect()
 }

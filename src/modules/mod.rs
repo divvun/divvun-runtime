@@ -304,7 +304,7 @@ impl AudioBuffer {
                 "audio channel count must be non-zero",
             ));
         }
-        if self.samples.len() % self.channels as usize != 0 {
+        if !self.samples.len().is_multiple_of(self.channels as usize) {
             return Err(IoError::new(
                 ErrorKind::InvalidInput,
                 "audio samples must contain complete channel frames",
@@ -859,7 +859,7 @@ impl Context {
                     .ok_or_else(|| Error::msg("Not a file").at_file("pipeline.json"))?;
                 let json: serde_json::Value = if record.compression == Compression::Stored {
                     let m = bf
-                        .memory_map(&record)
+                        .memory_map(record)
                         .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
                     serde_json::from_slice(
                         &m.as_slice()
@@ -906,7 +906,7 @@ impl Context {
     /// Fails for an asset path that could name anything outside the assets,
     /// and for an `@` path outside a dev pipeline.
     fn resolve_path(&self, path: &str) -> Result<PathBuf, Error> {
-        if path.starts_with('@') {
+        if let Some(relative_path) = path.strip_prefix('@') {
             // @ prefix - only allowed in dev mode
             if !self.dev {
                 return Err(
@@ -914,7 +914,6 @@ impl Context {
                 );
             }
             // Drop the @ and resolve relative to pipeline.ts location
-            let relative_path = &path[1..];
             let base = self
                 .base_path
                 .as_ref()
@@ -1380,7 +1379,7 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
     for command_def in inventory::iter::<&CommandDef>() {
         modules_map
             .entry(command_def.module)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(command_def);
     }
 
@@ -1405,7 +1404,7 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
 /// Every module of commands in this build, sorted by name, gathered on the
 /// first call from the commands `#[rt_command]` registered.
 pub fn get_modules() -> &'static Vec<Module> {
-    &*MODULES
+    &MODULES
 }
 
 // [spec:drt:def:module.struct]

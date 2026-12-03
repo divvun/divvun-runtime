@@ -209,7 +209,7 @@ fn process_cohort(
     tracing::debug!("other_tags: {:?}", other_tags);
 
     ret.push_str("\"<");
-    ret.push_str(&cohort.word_form);
+    ret.push_str(cohort.word_form);
     ret.push_str(">\"\n");
 
     for reading in &cohort.readings {
@@ -226,7 +226,7 @@ fn process_cohort(
             ret.push('\t');
         }
         ret.push('"');
-        ret.push_str(&reading.base_form);
+        ret.push_str(reading.base_form);
         ret.push('"');
 
         for tag in &reading.tags {

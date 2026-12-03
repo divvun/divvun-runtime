@@ -11,7 +11,6 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::hash::Hash;
-use std::ops::Deref;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
@@ -135,15 +134,6 @@ impl PartialEq for Id {
 }
 
 impl Eq for Id {}
-
-impl Hash for Id {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        match self {
-            Id::Explicit(value) => value.hash(state),
-            Id::Regex(regex) => regex.as_str().hash(state),
-        }
-    }
-}
 
 impl Id {
     // [spec:drt:req:divvun.suggest.errors-json]
@@ -339,7 +329,7 @@ impl CommandRunner for Suggest {
                     .iter()
                     .filter_map(|s| error_mappings.get(s.as_str()))
                     .flat_map(|ids| ids.clone())
-                    .collect::<HashSet<Id>>();
+                    .collect::<Vec<Id>>();
                 Some(ignore_tags)
             } else {
                 None
@@ -476,14 +466,14 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
         } else if *tag == "DELETE" {
             // Shorthand: the tag DELETE means R:DELETE:id_of_this_cohort
             delete_self = true;
-        } else if tag.starts_with("ID:") {
-            if let Ok(id) = tag[3..].parse::<u32>() {
+        } else if let Some(id) = tag.strip_prefix("ID:") {
+            if let Ok(id) = id.parse::<u32>() {
                 r.id = id;
             } else {
                 tracing::warn!("Couldn't parse ID integer: {}", tag);
             }
-        } else if tag.starts_with("R:") {
-            let parts: Vec<&str> = tag[2..].split(':').collect();
+        } else if let Some(rel) = tag.strip_prefix("R:") {
+            let parts: Vec<&str> = rel.split(':').collect();
             if parts.len() >= 2 {
                 if let Ok(target) = parts[1].parse::<u32>() {
                     r.rels.push((parts[0].to_string(), target));
@@ -511,9 +501,9 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
         {
             // COERROR errtype (case insensitive)
             r.coerrtypes.insert(tag[3..].to_string());
-        } else if tag.starts_with("&") {
+        } else if let Some(errtype) = tag.strip_prefix('&') {
             // Regular errtype
-            r.errtypes.insert(tag[1..].to_string());
+            r.errtypes.insert(errtype.to_string());
         } else if tag.starts_with("#")
             || tag.starts_with("@")
             || tag.starts_with("Sem/")
@@ -678,10 +668,11 @@ fn generate_group(
 
     // If the analysis contains "?" (unknown), fall back to the base form only.
     let mut paths = crate::modules::hfst::lookup_tags(generator, &ana, false);
-    if paths.is_empty() && ana.contains("+?") {
-        if let Some(pos) = ana.find('+') {
-            paths = crate::modules::hfst::lookup_tags(generator, &ana[..pos], false);
-        }
+    if paths.is_empty()
+        && ana.contains("+?")
+        && let Some(pos) = ana.find('+')
+    {
+        paths = crate::modules::hfst::lookup_tags(generator, &ana[..pos], false);
     }
     (ana, paths)
 }
@@ -877,10 +868,10 @@ fn do_delete(
         .collect();
     if errtypes_isect.is_empty() {
         // No matching err types at all on trg, we can't filter on errtype, allow deletion
-        return true;
+        true
     } else {
         // Not found with this errtype, but there is another possible match, don't allow deletion:
-        return false;
+        false
     }
 }
 
@@ -1006,13 +997,9 @@ fn build_squiggle_replacement(
     i_c: usize,
     src: &Cohort,
     sentence: &Sentence,
-    orig_beg: usize,
-    orig_end: usize,
-    i_left: usize,
-    i_right: usize,
+    (mut beg, mut end): (usize, usize),
+    (i_left, i_right): (usize, usize),
 ) -> Option<((usize, usize), Vec<String>)> {
-    let mut beg = orig_beg;
-    let mut end = orig_end;
     let mut deletions = HashSet::new();
     let mut src_applies_deletion = false;
     rel_on_match(&r.rels, &DELETE_REL, sentence, |_relname, _i_t, trg| {
@@ -1093,8 +1080,7 @@ fn build_squiggle_replacement(
                     // already authoritative (e.g. a speller correction that only
                     // changes initial case, keskitalo -> Keskitalo); don't re-case
                     // them back to match the input, or the case-only fix is lost (#44).
-                    let form_with_casing =
-                        with_casing(tr.fixedcase || tr.suggestwf, casing.clone(), sf);
+                    let form_with_casing = with_casing(tr.fixedcase || tr.suggestwf, casing, sf);
                     tracing::debug!("After casing: '{}'", form_with_casing);
                     weighted.push((tr.weight, (form_with_casing, tr.suggestwf)));
 
@@ -1205,7 +1191,7 @@ fn demote_error_to_coerror(
 }
 
 // [spec:drt:req:divvun.suggest.overlap]
-fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
+fn expand_errs(errs: &mut [GrammarErr], text: &str) {
     if errs.len() < 2 {
         return;
     }
@@ -1253,15 +1239,7 @@ fn byte_to_utf16_offset(text: &str, byte_offset: usize) -> usize {
 
 #[repr(transparent)]
 #[derive(Default)]
-struct IdSet(pub HashSet<Id>);
-
-impl Deref for IdSet {
-    type Target = HashSet<Id>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
+struct IdSet(pub Vec<Id>);
 
 impl IdSet {
     fn matches(&self, id_str: &str) -> bool {
@@ -1436,9 +1414,8 @@ impl<'a> Suggester<'a> {
                 c.added,
                 AddedStatus::AddedAfterBlank | AddedStatus::AddedBeforeBlank
             )
+            || self.ignores.matches(cg3_tag)
         {
-            return None;
-        } else if self.ignores.matches(cg3_tag) {
             return None;
         }
 
@@ -1496,9 +1473,9 @@ impl<'a> Suggester<'a> {
             // If there are LEFT/RIGHT added relations, add suggestions with those concatenated to our form
             // TODO: What about our current suggestions of the same error tag? Currently just using wordform
             let squiggle = squiggle_bounds(&r.rels, sentence, i_c);
-            if let Some((bounds, sforms)) = build_squiggle_replacement(
-                r, cg3_tag, i_c, c, sentence, start, end, squiggle.0, squiggle.1,
-            ) {
+            if let Some((bounds, sforms)) =
+                build_squiggle_replacement(r, cg3_tag, i_c, c, sentence, (start, end), squiggle)
+            {
                 start = bounds.0;
                 end = bounds.1;
                 suggestions.extend(sforms);
@@ -1544,12 +1521,12 @@ impl<'a> Suggester<'a> {
         for i_c in 0..sentence.cohorts.len() {
             for reading in &sentence.cohorts[i_c].readings {
                 for (rel_name, target_id) in &reading.rels {
-                    if LEFT_RIGHT_DELETE_REL.is_match(rel_name) {
-                        if let Some(&i_t) = sentence.ids_cohorts.get(target_id) {
-                            if i_t < sentence.cohorts.len() && i_t != i_c {
-                                targets_to_demote.push((i_t, i_c));
-                            }
-                        }
+                    if LEFT_RIGHT_DELETE_REL.is_match(rel_name)
+                        && let Some(&i_t) = sentence.ids_cohorts.get(target_id)
+                        && i_t < sentence.cohorts.len()
+                        && i_t != i_c
+                    {
+                        targets_to_demote.push((i_t, i_c));
                     }
                 }
             }
@@ -1608,7 +1585,7 @@ impl<'a> Suggester<'a> {
         }
         sentence.errs.extend(errs);
         // Postprocessing for overlapping errors:
-        expand_errs(&mut sentence.errs, &text);
+        expand_errs(&mut sentence.errs, text);
     }
 
     // [spec:drt:sem:divvun.suggest+3]

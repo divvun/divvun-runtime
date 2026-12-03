@@ -1133,12 +1133,12 @@ pub fn get_command_config_fields(
 ) -> Result<Option<Vec<ConfigFieldInfo>>, String> {
     tracing::info!("Getting config fields for command {}::{}", module, command);
 
-    if let Some(commands) = MODULES.get(&module) {
-        if let Some(cmd_def) = commands.get(&command) {
-            if let Some(config_shape) = cmd_def.config_shape {
-                let fields = if let facet::Type::User(facet::UserType::Struct(struct_type)) =
-                    config_shape.ty
-                {
+    if let Some(commands) = MODULES.get(&module)
+        && let Some(cmd_def) = commands.get(&command)
+    {
+        if let Some(config_shape) = cmd_def.config_shape {
+            let fields =
+                if let facet::Type::User(facet::UserType::Struct(struct_type)) = config_shape.ty {
                     struct_type
                         .fields
                         .iter()
@@ -1152,10 +1152,9 @@ pub fn get_command_config_fields(
                     Vec::new()
                 };
 
-                return Ok(Some(fields));
-            } else {
-                return Ok(None);
-            }
+            return Ok(Some(fields));
+        } else {
+            return Ok(None);
         }
     }
 

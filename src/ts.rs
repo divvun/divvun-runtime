@@ -267,14 +267,14 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
     for struct_def in crate::modules::get_structs() {
         if struct_def.module == module.name {
             // Extract doc comment from Shape if available
-            if let Some(shape) = struct_def.shape {
-                if !shape.doc.is_empty() {
-                    writeln!(&mut s, "/**")?;
-                    for line in shape.doc {
-                        writeln!(&mut s, " *{}", line)?;
-                    }
-                    writeln!(&mut s, " */")?;
+            if let Some(shape) = struct_def.shape
+                && !shape.doc.is_empty()
+            {
+                writeln!(&mut s, "/**")?;
+                for line in shape.doc {
+                    writeln!(&mut s, " *{}", line)?;
                 }
+                writeln!(&mut s, " */")?;
             }
 
             writeln!(&mut s, "export interface {} {{", struct_def.name)?;
@@ -368,14 +368,14 @@ fn generate_body(module: &Module) -> Result<String, std::fmt::Error> {
         }
 
         // Generate command function JSDoc from command struct's doc comments
-        if let Some(shape) = command.shape {
-            if !shape.doc.is_empty() {
-                writeln!(&mut s, "/**")?;
-                for line in shape.doc {
-                    writeln!(&mut s, " *{}", line)?;
-                }
-                writeln!(&mut s, " */")?;
+        if let Some(shape) = command.shape
+            && !shape.doc.is_empty()
+        {
+            writeln!(&mut s, "/**")?;
+            for line in shape.doc {
+                writeln!(&mut s, " *{}", line)?;
             }
+            writeln!(&mut s, " */")?;
         }
 
         // Generate overload signatures
