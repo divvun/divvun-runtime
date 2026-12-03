@@ -52,6 +52,10 @@ divvun-runtime run -c 'cmd-id={config}' -p bundle.drb "input"
 
 ## Common Configurations
 
+These examples give each command the id before the `=`, as in
+`divvun.suggest("suggest", input, { ... })`: the key must be the id the
+pipeline gives the command.
+
 ### suggest Module
 
 **Locale selection**:
@@ -76,10 +80,7 @@ divvun-runtime run -c 'cmd-id={config}' -p bundle.drb "input"
 config: { trace: true }
 ```
 
-Or at runtime:
-```bash
--c 'vislcg3={"config":{"trace":true}}'
-```
+`trace` is read when the command is built; `-c` does not change it.
 
 ### divvun.cgspell
 
@@ -87,9 +88,9 @@ Or at runtime:
 ```typescript
 config: {
     n_best: 10,          // Max suggestions
-    max_weight: 5000.0,  // Max edit distance
-    beam: 15.0,          // Quality range
-    recase: true         // Try case changes first
+    max_weight: 5000.0,  // Max weight of any suggestion
+    beam: 15.0,          // Weight range from best to worst
+    recase: true         // Try recasing first (on by default)
 }
 ```
 
@@ -100,12 +101,13 @@ config: {
 -c 'tts-cmd={"speaker":1}'
 ```
 
-## Configuration Layers
+## Arguments and Runtime Configuration
 
-Configuration merges in order:
-
-1. **Default values** - Built-in defaults
-2. **Pipeline config** - TypeScript configuration objects
-3. **Runtime config** - CLI `-c` flags
-
-Runtime config overrides pipeline config.
+A command's arguments, the options its TypeScript function takes, are fixed
+when the pipeline is loaded. The runtime configuration is separate: `-c`
+gives each command the value under its id on every run, and a command reads
+from it only the settings it documents, such as `divvun.suggest`'s
+`locales`, `ignore` and `encoding`, or `speech.tts`'s `speaker` and
+`language`, which override its arguments. A command reads nothing else from
+it, and one that takes no runtime configuration, such as `cg3.vislcg3`,
+ignores it.

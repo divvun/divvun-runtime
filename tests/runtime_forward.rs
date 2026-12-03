@@ -109,7 +109,8 @@ fn expected(input: &str) -> Vec<Result<String, String>> {
         .collect()
 }
 
-// [spec:drt:req:runtime.forward/test]
+// [spec:drt:req:runtime.forward+1/test]
+// [spec:drt:req:runtime.forward.run/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn forward_runs_a_bundle_in_the_assets() {
     let dir = tempfile::tempdir().unwrap();
@@ -155,7 +156,7 @@ async fn forward_runs_a_bundle_in_the_assets() {
     assert_eq!(run(&bundle, "ii").await, expected("ii"));
 }
 
-// [spec:drt:req:runtime.forward/test]
+// [spec:drt:req:runtime.forward.run/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_inner_error_fails_the_input() {
     let dir = tempfile::tempdir().unwrap();

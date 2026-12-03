@@ -119,6 +119,10 @@ children (
                         [spec:drt:req:hfst.tokenize.model]
                         [spec:drt:req:hfst.tokenize.ssml]
                         [spec:drt:req:hfst.tokenize.ssml.break]
+                        [spec:drt:req:hfst.tokenize.ssml.tags]
+                        [spec:drt:req:hfst.tokenize.ssml.escape]
+                        [spec:drt:req:hfst.tokenize.ssml.sub]
+                        [spec:drt:req:hfst.lookup]
                     )
                 }
                 deps (modules.registry)
@@ -203,6 +207,9 @@ children (
                         [spec:drt:req:divvun.cgspell.models-errors]
                         [spec:drt:req:divvun.cgspell.config-errors]
                         [spec:drt:req:divvun.suggest.message-files-errors]
+                        [spec:drt:req:divvun.suggest.span.alternatives]
+                        [spec:drt:req:divvun.suggest.span.blanks]
+                        [spec:drt:req:divvun.suggest.span.tidy]
                     )
                 }
                 deps (modules.cg3)
@@ -374,6 +381,7 @@ children (
                 id docs.spec-guides
                 title "Correct and split spec rules, and check the TTS and grammar guides against the code"
                 kind @docs
+                sealed true
                 log (
                     {
                         at 2026-12-03T11:53:59.827914Z
@@ -387,6 +395,20 @@ children (
                         author "brendan@necessary.nu"
                         kind @note
                         text "Also: README.md:139-143 links to the old MkDocs URLs (/quick-start/, /tts/overview/, …). Fieldbook puts the guides under /guide/…, so point them at the Fieldbook site's real paths, checked against a `fieldbook build`."
+                    }
+
+                    {
+                        at 2026-12-03T15:55:11.528125Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T16:26:15.946297Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }
@@ -640,7 +662,7 @@ children (
                 id fixes.runtime-forward
                 title "runtime.forward panics instead of running the other bundle"
                 implements {
-                    main ([spec:drt:req:runtime.forward])
+                    main ([spec:drt:req:runtime.forward] [spec:drt:req:runtime.forward.load] [spec:drt:req:runtime.forward.run])
                 }
                 deps (modules.registry bundle)
                 log (
@@ -1009,6 +1031,9 @@ children (
                 [spec:drt:sem:wasm.output]
                 [spec:drt:req:wasm.sink]
                 [spec:drt:sem:wasm.test-hooks]
+                [spec:drt:req:wasm.host.start]
+                [spec:drt:req:wasm.host.worker]
+                [spec:drt:req:wasm.host.pool]
             )
             ts (
                 [spec:drt:def:wasm.package]
@@ -1065,6 +1090,12 @@ children (
                 [spec:drt:req:cli.repl.breakpoint]
                 [spec:drt:req:cli.repl.save]
                 [spec:drt:sem:cli.highlight]
+                [spec:drt:req:cli.run.stdin]
+                [spec:drt:req:cli.run.print]
+                [spec:drt:req:cli.bundle.dev]
+                [spec:drt:req:cli.bundle.missing-assets]
+                [spec:drt:req:cli.bundle.archive]
+                [spec:drt:req:cli.bundle.attributes]
             )
         }
         deps (bundle ts-api)
@@ -2206,6 +2237,13 @@ children (
                         author "brendan@necessary.nu"
                         kind @note
                         text "Include swift.c-module: with a plain `import CDivvunRuntime` (7cb29f6), the compiler no longer enforces that no C type appears in the Swift binding's public API. Verify it with a test, e.g. one that extracts the symbol graph, or checks the public declarations, and fails on any CDivvunRuntime type or raw pointer."
+                    }
+
+                    {
+                        at 2026-12-03T15:54:51.649611Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also, from batch 5: src/util/asset_cache.rs:179 (`racing_callers_share_one_load`) waits on a Barrier with no timeout, so a deadlock in the single-flight load hangs the test instead of failing it; give it a timeout. tests/ssml_breaks_only.rs duplicates the SSML helpers of tests/ssml_leading_break.rs; share them."
                     }
                 )
             }

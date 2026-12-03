@@ -34,6 +34,7 @@ fn run(entry: &str, input: &[u8]) -> (Output, Option<Vec<u8>>) {
 }
 
 // [spec:drt:req:cli.run.entry-type/test]
+// [spec:drt:req:cli.run.stdin/test]
 #[test]
 fn a_string_entry_takes_the_input_as_text() {
     let (output, written) = run("string", "viessu\n".as_bytes());

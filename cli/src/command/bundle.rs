@@ -9,10 +9,10 @@ use crate::{cli::BundleArgs, shell::Shell};
 
 use super::utils;
 
-// [spec:drt:req:cli.bundle]
+// [spec:drt:req:cli.bundle.archive]
 const BUNDLE_ALIGNMENT: u32 = 16;
 
-// [spec:drt:req:cli.bundle]
+// [spec:drt:req:cli.bundle.archive]
 async fn insert_assets(box_file: &mut BoxFileWriter, assets_path: &Path) -> miette::Result<()> {
     let mut files = WalkDir::new(assets_path)
         .into_iter()
@@ -50,8 +50,12 @@ async fn insert_assets(box_file: &mut BoxFileWriter, assets_path: &Path) -> miet
     Ok(())
 }
 
-// [spec:drt:req:cli.bundle]
+// [spec:drt:req:cli.bundle+1]
 // [spec:drt:req:cli.bundle.missing-pipeline]
+// [spec:drt:req:cli.bundle.dev]
+// [spec:drt:req:cli.bundle.missing-assets]
+// [spec:drt:req:cli.bundle.archive]
+// [spec:drt:req:cli.bundle.attributes]
 pub async fn bundle(shell: &mut Shell, args: BundleArgs) -> miette::Result<()> {
     let pipeline_path = args
         .pipeline_path
@@ -198,7 +202,7 @@ mod tests {
     use super::*;
     use box_format::BoxFileReader;
 
-    // [spec:drt:req:cli.bundle/test]
+    // [spec:drt:req:cli.bundle.archive/test]
     #[tokio::test]
     async fn nested_assets_are_stored_at_sixteen_byte_alignment() {
         let temp = tempfile::tempdir().unwrap();

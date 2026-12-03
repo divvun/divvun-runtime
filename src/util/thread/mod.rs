@@ -55,7 +55,7 @@ where
         .map(drop)
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.pool]
 /// Run `f` on a pooled thread, starting one if none is idle. Nothing waits
 /// for it to end. Pooled threads are shared, so `name` names none of them.
 #[cfg(all(threads, target_family = "wasm"))]
@@ -78,7 +78,7 @@ where
         .map_err(|e| BlockingTaskFailed(e.to_string()))
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.pool]
 /// Run `f`, which blocks, off the async executor: on a pooled thread.
 /// tokio's blocking pool starts its threads through std, which cannot start
 /// one on wasm32-unknown-unknown.
@@ -97,7 +97,7 @@ where
         .map_err(|_| BlockingTaskFailed("it panicked".to_owned()))
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.pool]
 /// Run `f`, which blocks, in place: there is no other thread to run it on.
 #[cfg(not(threads))]
 pub(crate) async fn spawn_blocking<F, R>(f: F) -> Result<R, BlockingTaskFailed>

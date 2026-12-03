@@ -97,7 +97,7 @@ impl Highlighter for ThemedHelper {
 
 impl Helper for ThemedHelper {}
 
-// [spec:drt:req:cli.run+2]
+// [spec:drt:req:cli.run.print]
 fn format_input_highlighted(
     input: &PipelineValue,
     command: Option<&Command>,
@@ -133,7 +133,7 @@ fn format_input_highlighted(
     }
 }
 
-// [spec:drt:req:cli.run+2]
+// [spec:drt:req:cli.run.print]
 fn print_input_highlighted(
     shell: &mut Shell,
     input: &PipelineValue,
@@ -222,7 +222,6 @@ struct PipelineRun {
 // [spec:drt:req:cli.repl.save]
 // [spec:drt:req:cli.repl.history-exit]
 // [spec:drt:req:cli.repl.help]
-// [spec:drt:req:cli.run+2]
 // [spec:drt:req:cli.run.entry-type]
 async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
     let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
@@ -757,6 +756,7 @@ impl<'a> OutputFile<'a> {
     }
 }
 
+// [spec:drt:req:cli.run.print]
 // [spec:drt:req:cli.run.break-after]
 // [spec:drt:req:cli.run-errors]
 // [spec:drt:req:cli.run.output-command]
@@ -837,7 +837,8 @@ async fn run_once(
     Ok(())
 }
 
-// [spec:drt:req:cli.run+2]
+// [spec:drt:req:cli.run+3]
+// [spec:drt:req:cli.run.stdin]
 // [spec:drt:req:cli.run.entry-type]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]

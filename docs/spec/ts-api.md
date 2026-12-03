@@ -28,6 +28,10 @@ every generated module file imports as `mod.ts`.
 > name a module file imports from `./mod.ts` MUST be one that `init.ts`
 > exports, or `deno check` fails on every synced pipeline.
 
+> [spec:drt:req:ts-api.generate.no-annotations]
+> The `mod.ts` that `generate` writes MUST NOT carry the runtime's own spec
+> annotations.
+
 > [spec:drt:def:ts-api.command-fn+2]
 > Each command becomes an exported function of its name with two overloads,
 > `(id: string, input: PipelineValue, …)` and `(input: PipelineValue, …)`, told
@@ -45,6 +49,10 @@ every generated module file imports as `mod.ts`.
 > runtime return type, its `schema`, `config` and `kind` when it has them, and
 > each argument as `new Arg("<runtime type>", options.<name>)`. Each struct a
 > module declares becomes an exported interface of its fields.
+
+> [spec:drt:req:ts-api.command-fn.optional-options]
+> A command function whose every option is optional MUST take its options
+> argument optionally, so `cg3.sentences(input)` type-checks.
 
 > [spec:drt:req:ts-api.jsdoc]
 > Doc comments MUST carry over from the Rust facet shapes. A command struct's
@@ -104,13 +112,3 @@ every generated module file imports as `mod.ts`.
 > a `Command`, its `ref` is the id `_current` records the command under, and
 > making one from a command `_current` does not hold throws. Made from a `Ref`,
 > it is that ref's `ref`; made from an `Entry`, it is `#/entry`.
-
-## More defects to fix
-
-> [spec:drt:req:ts-api.command-fn.optional-options]
-> A command function whose every option is optional MUST take its options
-> argument optionally, so `cg3.sentences(input)` type-checks.
-
-> [spec:drt:req:ts-api.generate.no-annotations]
-> The `mod.ts` that `generate` writes MUST NOT carry the runtime's own spec
-> annotations.

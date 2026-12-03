@@ -19,12 +19,22 @@ and that inputs are forwarded through.
 > definition does not name, such as the `type` marks the TypeScript API writes
 > on its objects, are ignored.
 
+> [spec:drt:req:pipeline.entry-type]
+> An entry's `value_type` MUST say what the pipeline takes, `string`, `bytes`
+> or `json`, and forwarding a value of another type MUST fail that input with
+> an error naming both. `path` is not a value type, and the TypeScript API has
+> no `PathEntry`.
+
 > [spec:drt:def:pipeline.definition.bundle]
 > A bundle's `pipeline.json` (`ast::PipelineBundle`) is an object of `version`,
 > the format version, `1` so far; `default`, the name of the pipeline loaded
 > when none is named; and `pipelines`, an object of pipeline definitions by
 > name, kept in the order the JSON gives them. Nothing checks that `default`
 > names one of the `pipelines`.
+
+> [spec:drt:req:pipeline.definition.version-check]
+> Reading `pipeline.json` MUST refuse a `version` other than `1` with an
+> error that names the version it found.
 
 > [spec:drt:req:pipeline.definition.legacy]
 > `PipelineBundle::from_json` MUST read JSON that has a `version` key as a
@@ -48,6 +58,14 @@ and that inputs are forwarded through.
 > is a ref, `{ "ref": id }` (`InputValue::Single`), or an array of refs
 > (`InputValue::Multiple`). A ref's id is the id of a command among the same
 > pipeline's `commands`, or `#/entry` for the pipeline's entry.
+
+> [spec:drt:req:pipeline.merge+1]
+> The TypeScript API's `merge(...inputs)` MUST NOT make a pipeline that names a
+> module the runtime does not have, such as a `std::merge` command: there is no
+> `std` module. Until the runtime runs commands with several inputs, calling
+> `merge` MUST fail while the pipeline function runs, with an error saying that
+> a command cannot yet take several inputs, so that the CLI reports it when it
+> reads the pipeline rather than when a bundle is loaded.
 
 > [spec:drt:def:pipeline.definition.arg+1]
 > An argument (`ast::Arg`) is `{ "type", "value" }`. `type` is the type the
@@ -75,6 +93,13 @@ and that inputs are forwarded through.
 > non-string in it, a number, a boolean and no value give none. A path named
 > twice is listed twice. `PipelineBundle::assets` MUST list those of every
 > pipeline that is not a development pipeline.
+
+> [spec:drt:req:pipeline.assets-map]
+> Reading an argument as a map MUST NOT panic on an object whose values are not
+> all strings. `Value::try_as_map_path` and `Value::try_as_map_string` MUST give
+> `None` for such an object, as `try_as_array_path` and `try_as_array_string`
+> do for an array with a non-string in it, and `PipelineDefinition::assets` and
+> `PipelineBundle::assets` MUST list no path for such an argument.
 
 ## Running a pipeline
 
@@ -120,6 +145,19 @@ and that inputs are forwarded through.
 > error naming the commands left unwired (`Pipeline stuck: …`), as for an input
 > that refers to an id the pipeline has no command for, or a cycle.
 
+> [spec:drt:req:pipeline.multiple-inputs]
+> `Bundle::create`, through `Pipe::create_stream`, MUST NOT panic on a pipeline
+> with a command that has several inputs (`InputValue::Multiple`). Until the
+> runtime can join several inputs, starting such a pipeline MUST fail with an
+> error that names the command, so that every caller, a host of the C ABI
+> among them, gets the error rather than a panic.
+
+> [spec:drt:req:pipeline.output-entry+2]
+> A pipeline whose `output` is its entry (`#/entry`) MUST give back each input
+> it is forwarded that is of the type its entry takes, unchanged, as that
+> input's one value. Starting it MUST NOT panic, though it starts no command
+> and so no command's channel carries its output.
+
 > [spec:drt:req:pipeline.handle.forward+2]
 > `PipelineHandle::forward(input)` MUST give a stream of the values the output
 > command gives for `input`, and for no other input, however many inputs
@@ -133,6 +171,11 @@ and that inputs are forwarded through.
 > at its input's `Error` it yields the error and ends. If the input cannot be
 > sent, the stream yields that error and ends; if the output closes first, it
 > yields the error `the pipeline stopped` and ends.
+
+> [spec:drt:req:pipeline.handle.routing]
+> Each stream `forward` returns MUST receive only its own input's values,
+> from a channel of its own that the handle fills as the last stage gives
+> them. A stream that is not read MUST hold up no other input's stream.
 
 > [spec:drt:req:pipeline.handle.drop-stream]
 > Dropping a stream `forward` gave before it ends MUST cancel its input, by
@@ -161,6 +204,13 @@ and that inputs are forwarded through.
 > their callers have not read yet; the channels lose nothing, however many
 > inputs are in flight and however many values a stage gives for one.
 
+> [spec:drt:req:pipeline.handle.lossless]
+> No event between two stages MAY be lost, however fast a stage gives
+> values or however slowly the next one takes them. A stage that gives values
+> faster than a stage it feeds takes them MUST wait for room, and that wait
+> MUST reach back to `forward`, which waits too. No stage MAY stop because
+> another fell behind.
+
 > [spec:drt:sem:pipeline.handle.drop]
 > Dropping a handle sends a `Close` into its entry and aborts the task of every
 > stage. A stream of the handle that is still running then ends: quietly if the
@@ -185,58 +235,3 @@ and that inputs are forwarded through.
 > stream goes on to its end. Errors, `Finish` and `Cancel` are not tapped, and
 > stages that override `forward_stream`, such as `debug::trickle`, do not call
 > the tap.
-
-## Defects to fix
-
-> [spec:drt:req:pipeline.multiple-inputs]
-> `Bundle::create`, through `Pipe::create_stream`, MUST NOT panic on a pipeline
-> with a command that has several inputs (`InputValue::Multiple`). Until the
-> runtime can join several inputs, starting such a pipeline MUST fail with an
-> error that names the command, so that every caller, a host of the C ABI
-> among them, gets the error rather than a panic.
-
-> [spec:drt:req:pipeline.merge]
-> The TypeScript API's `merge(...inputs)` MUST NOT make a pipeline that names a
-> module the runtime does not have; today it writes a `std::merge` command, and
-> there is no `std` module. Until the runtime runs commands with several
-> inputs, calling `merge` MUST fail while the pipeline function runs, with an
-> error saying that a command cannot yet take several inputs, so that the CLI
-> reports it when it reads the pipeline rather than when a bundle is loaded.
-
-> [spec:drt:req:pipeline.assets-map]
-> Reading an argument as a map MUST NOT panic on an object whose values are not
-> all strings. `Value::try_as_map_path` and `Value::try_as_map_string` MUST give
-> `None` for such an object, as `try_as_array_path` and `try_as_array_string`
-> do for an array with a non-string in it, and `PipelineDefinition::assets` and
-> `PipelineBundle::assets` MUST list no path for such an argument.
-
-> [spec:drt:req:pipeline.output-entry+1]
-> A pipeline whose `output` is its entry (`#/entry`) MUST give back each input
-> it is forwarded that is of the type its entry takes, unchanged, as that
-> input's one value. Starting it MUST NOT
-> panic: today `Pipe::create_stream` takes the output's channel from the
-> channels its commands made, and the entry is none of them.
-
-## More defects to fix
-
-> [spec:drt:req:pipeline.handle.lossless]
-> No event between two stages MAY be lost, however fast a stage gives
-> values or however slowly the next one takes them. A stage that gives values
-> faster than a stage it feeds takes them MUST wait for room, and that wait
-> MUST reach back to `forward`, which waits too. No stage MAY stop because
-> another fell behind.
-
-> [spec:drt:req:pipeline.handle.routing]
-> Each stream `forward` returns MUST receive only its own input's values,
-> from a channel of its own that the handle fills as the last stage gives
-> them. A stream that is not read MUST hold up no other input's stream.
-
-> [spec:drt:req:pipeline.definition.version-check]
-> Reading `pipeline.json` MUST refuse a `version` other than `1` with an
-> error that names the version it found.
-
-> [spec:drt:req:pipeline.entry-type]
-> An entry's `value_type` MUST say what the pipeline takes, `string`, `bytes`
-> or `json`, and forwarding a value of another type MUST fail that input with
-> an error naming both. `path` is not a value type, and the TypeScript API has
-> no `PathEntry`.

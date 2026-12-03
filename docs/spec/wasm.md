@@ -41,22 +41,30 @@ wraps them.
 > testing entry module, `js/runtime/testing.ts`, gives them to the tests as
 > `testing`, each called through the package's `Core`.
 
-> [spec:drt:req:wasm.host]
+> [spec:drt:req:wasm.host+1]
 > On the web every thread is a Web Worker, and a Web Worker does not start while
 > the thread that created it is blocked, so every one MUST be created by the
 > host: the thread that called `util::thread::start_host`, which never blocks.
 > Any thread may ask for one: `spawn` queues the request, and the host serves
-> the queue. `spawn` before `start_host` MUST fail (`NotFound`), and a second
-> `start_host` MUST fail (`AlreadyExists`). Each worker runs `worker.js` from a
-> blob URL: it imports the glue from the host's `glue_url`, instantiates the
-> module over the shared memory, and runs the closure it was sent, exactly
-> once. A closure that never runs, because its worker could not be made, could
-> not be sent it, or could not join the module, MUST be dropped, and the
-> failure logged. Threads are pooled: one that finishes its job waits for the
-> next. `execute` queues a job only when more threads are idle than jobs are
-> queued, and otherwise starts a thread whose first job it is; `start(n)` starts
-> `n` threads and waits until each is running. `spawn_blocking` runs its work on
-> a pooled thread, and, built without threads, in place.
+> the queue.
+
+> [spec:drt:req:wasm.host.start]
+> `spawn` before `start_host` MUST fail (`NotFound`), and a second
+> `start_host` MUST fail (`AlreadyExists`).
+
+> [spec:drt:req:wasm.host.worker]
+> Each worker MUST run `worker.js` from a blob URL: it imports the glue from
+> the host's `glue_url`, instantiates the module over the shared memory, and
+> runs the closure it was sent, exactly once. A closure that never runs,
+> because its worker could not be made, could not be sent it, or could not
+> join the module, MUST be dropped, and the failure logged.
+
+> [spec:drt:req:wasm.host.pool]
+> Threads MUST be pooled: one that finishes its job waits for the next.
+> `execute` queues a job only when more threads are idle than jobs are
+> queued, and otherwise starts a thread whose first job it is; `start(n)`
+> starts `n` threads and waits until each is running. `spawn_blocking` runs
+> its work on a pooled thread, and, built without threads, in place.
 
 > [spec:drt:req:wasm.sleep]
 > `util::time::sleep` MUST wait on tokio's timer on every target but
@@ -127,6 +135,11 @@ wraps them.
 > event's message followed by its other fields as ` name=value`. Spans are never
 > enabled, and an event below the level costs one cached check, which
 > `setLogLevel` rebuilds.
+
+> [spec:drt:req:wasm.sink.panics]
+> Every panic's message MUST reach the host, with the thread it happened on:
+> two threads that panic close together MUST each have their own message
+> reported.
 
 ## The package
 
@@ -209,6 +222,10 @@ wraps them.
 > holds the glue object so that wasm-bindgen's registry never frees it first. A
 > finalizer never throws.
 
+> [spec:drt:req:wasm.package.outputs-done]
+> Calling `next()` on an `Outputs` whose values have ended MUST resolve to
+> `{ done: true }` again, as every async iterator does, and MUST NOT reject.
+
 > [spec:drt:sem:wasm.package.forward]
 > `Bundle.load(source)` reads a bundle from a URL (a string is read as one), a
 > `Response` or its bytes, failing with `invalid-argument` when the fetch fails
@@ -234,16 +251,3 @@ wraps them.
 > value is `invalid-argument`, and the default is `warn`. A logger that throws
 > MUST NOT throw into the module: its error goes to `console.error`. An event
 > level the package does not know reads as `trace`.
-
-## Defects to fix
-
-> [spec:drt:req:wasm.package.outputs-done]
-> Calling `next()` on an `Outputs` whose values have ended MUST resolve to
-> `{ done: true }` again, as every async iterator does, and MUST NOT reject.
-
-## More defects to fix
-
-> [spec:drt:req:wasm.sink.panics]
-> Every panic's message MUST reach the host, with the thread it happened on:
-> two threads that panic close together MUST each have their own message
-> reported.

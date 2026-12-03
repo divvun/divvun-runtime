@@ -36,22 +36,35 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## Running a pipeline
 
-> [spec:drt:req:cli.run+2]
+> [spec:drt:req:cli.run+3]
 > `run` MUST load `--path`, by default the current directory, as an archive when
-> it ends in `.drb`, and otherwise as a TypeScript pipeline, a directory's
-> `pipeline.ts`: it regenerates `.divvun-rt` beside the pipeline, runs
-> `deno check` on it unless `--skip-check`, and loads the unpacked bundle at the
-> path. (Which `pipeline.json` it writes the pipeline's definition to and
-> reads it from is not settled here: see `cli.pipeline-json`.) `--pipeline`
-> picks a pipeline other than the default. When standard input is not a terminal, `run`
-> MUST read all of it as the input, in place of the positional input. Given an
-> input, it forwards it once, as a value of the type the pipeline's entry
-> takes (`cli.run.entry-type`), and prints each value the pipeline
-> gives until it ends or fails, highlighted only when standard output is a
+> it ends in `.drb`, and otherwise read the pipeline's definition as
+> `cli.pipeline-json` says, regenerating `.divvun-rt` beside a TypeScript
+> pipeline and running `deno check` on it unless `--skip-check`. `--pipeline`
+> picks a pipeline other than the default.
+> Given an input, it forwards it once, as a value of the type the pipeline's
+> entry takes (`cli.run.entry-type`); given none, it starts the REPL
+> (`cli.repl`).
+
+> [spec:drt:req:cli.run.stdin]
+> When standard input is not a terminal, `run` MUST read all of it as the
+> input, in place of the positional input.
+
+> [spec:drt:req:cli.run.print]
+> A one-shot `run` MUST print each value the pipeline gives for its input,
+> until the input ends or fails, highlighted only when standard output is a
 > terminal or `FORCE_COLOR` is set, and ending each with a newline unless it
-> ends in one already. Given none, it starts the REPL (`cli.repl`). Either way,
-> each result it prints is written to `--output-path`, and `--command` is run on
-> it, as `cli.repl.output` describes.
+> ends in one already.
+
+> [spec:drt:req:cli.pipeline-json+1]
+> `run` and `list` MUST read a pipeline's definition from the pipeline's own
+> directory. When the path names a `.ts` file, or a directory that holds
+> `pipeline.ts`, or a file in one, they MUST build the definition from that
+> TypeScript file in memory each time, as `dump-ast` gives it, and read the
+> pipeline's assets from that file's directory, where it lies once any link
+> to it is followed. When the directory holds only `pipeline.json`, as an
+> unpacked bundle does, they MUST read that file as it is. They MUST NOT write
+> `pipeline.json` anywhere.
 
 > [spec:drt:req:cli.run.entry-type]
 > `run` and the REPL MUST forward an input as a value of the type the
@@ -62,6 +75,10 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > JSON, MUST fail `run` with an error that says the input is not JSON, and the
 > REPL MUST report that error and read the next line. The REPL's input is
 > each line, without its line ending.
+
+> [spec:drt:req:cli.run-errors]
+> A `run` of one input whose pipeline fails MUST print the pipeline's error
+> and exit with a non-zero status.
 
 > [spec:drt:req:cli.run.config]
 > Each `-c key=value` MUST set the configuration of the command whose id is
@@ -75,6 +92,10 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > tap that keeps the first value `step` gives and stops the input there, runs
 > the input through, and prints only that value, as it came; if `step` gave
 > none, `run` fails.
+
+> [spec:drt:req:cli.run.output-command]
+> `--output-path` and `--command` MUST act in a one-shot `run` as they do in
+> the REPL.
 
 ## The REPL
 
@@ -148,6 +169,14 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > of both. With no run yet, it MUST report `No pipeline run to export` and
 > write nothing.
 
+> [spec:drt:req:cli.repl.help]
+> The REPL's `:help` MUST describe each command as it behaves: `:list`
+> lists the pipeline's commands.
+
+> [spec:drt:req:cli.repl.history-exit]
+> `:exit` MUST save the REPL's history, as the end of input and an interrupt
+> do.
+
 ## Highlighting
 
 > [spec:drt:sem:cli.highlight]
@@ -182,21 +211,43 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > `list` write `.divvun-rt` beside the pipeline the same way before they
 > type-check or read it. None of them deletes `.divvun-rt`.
 
-> [spec:drt:req:cli.bundle]
+> [spec:drt:req:cli.concurrent]
+> Any number of `run`, `list`, `sync` and `dump-ast` processes MUST be able to
+> use one pipeline at once, none waiting on another, and they MUST NOT write
+> anything that a concurrent one can find missing or read half written.
+> In particular none deletes `.divvun-rt` or writes `pipeline.json`, and each
+> file `ts::generate` replaces appears whole, as `ts-api.generate` says.
+
+> [spec:drt:req:cli.bundle+1]
 > `bundle` MUST package the pipeline at `--pipeline-path`, by default
 > `./pipeline.ts`, and the files under `--assets-path`, by default `./assets`,
 > as `./bundle.drb`, replacing any there. It regenerates `.divvun-rt` and
-> type-checks the pipeline unless `--skip-check`, fails when the pipeline file
-> is missing, drops the dev pipelines with a note, fails when none is left, and
-> makes the first pipeline left the default when the default was a dev one. It
-> MUST fail, listing them, when files the pipelines name are missing from the
-> assets directory. The archive holds `pipeline.json` and every file under the
-> assets directory at its path there, in path order, all stored uncompressed at
-> 16-byte alignment so that they can be memory-mapped; a missing default assets
-> directory adds no files, but a missing one that was named is an error.
-> `--type`, `--name`, `--vers` and `--locales` set the archive attributes
-> `drb.type`, `drb.name`, `drb.version` and `drb.locales`, the locales trimmed,
-> with empty ones dropped, and joined with commas.
+> type-checks the pipeline unless `--skip-check`.
+
+> [spec:drt:req:cli.bundle.dev]
+> `bundle` MUST leave the dev pipelines out of the archive, with a note naming
+> them, fail when none is left, and make the first pipeline left the default
+> when the default was a dev one.
+
+> [spec:drt:req:cli.bundle.missing-assets]
+> `bundle` MUST fail, listing them, when files the pipelines name are missing
+> from the assets directory.
+
+> [spec:drt:req:cli.bundle.archive]
+> The archive `bundle` writes MUST hold `pipeline.json` and every file under
+> the assets directory at its path there, in path order, all stored
+> uncompressed at 16-byte alignment so that they can be memory-mapped. A
+> missing default assets directory adds no files, but a missing one that was
+> named is an error.
+
+> [spec:drt:req:cli.bundle.attributes]
+> `bundle`'s `--type`, `--name`, `--vers` and `--locales` MUST set the archive
+> attributes `drb.type`, `drb.name`, `drb.version` and `drb.locales`, the
+> locales trimmed, with empty ones dropped, and joined with commas.
+
+> [spec:drt:req:cli.bundle.missing-pipeline]
+> `bundle` MUST report a missing pipeline file, by its path, before it
+> generates or checks anything.
 
 > [spec:drt:sem:cli.list+1]
 > `list` shows a bundle's pipelines, marking the default one and the dev ones.
@@ -218,44 +269,3 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 > at `/Applications/Divvun Runtime Playground.app`, then as
 > `divvun-rt-playground` on the `PATH`, and fails when there is none or it
 > fails.
-
-## Defects to fix
-
-> [spec:drt:req:cli.pipeline-json+1]
-> `run` and `list` MUST read a pipeline's definition from the pipeline's own
-> directory. When the path names a `.ts` file, or a directory that holds
-> `pipeline.ts`, or a file in one, they MUST build the definition from that
-> TypeScript file in memory each time, as `dump-ast` gives it, and read the
-> pipeline's assets from that file's directory, where it lies once any link
-> to it is followed. When the directory holds only `pipeline.json`, as an
-> unpacked bundle does, they MUST read that file as it is. They MUST NOT write
-> `pipeline.json` anywhere.
-
-> [spec:drt:req:cli.concurrent]
-> Any number of `run`, `list`, `sync` and `dump-ast` processes MUST be able to
-> use one pipeline at once, none waiting on another, and they MUST NOT write
-> anything that a concurrent one can find missing or read half written.
-> In particular none deletes `.divvun-rt` or writes `pipeline.json`, and each
-> file `ts::generate` replaces appears whole, as `ts-api.generate` says.
-
-> [spec:drt:req:cli.run-errors]
-> A `run` of one input whose pipeline fails MUST print the pipeline's error
-> and exit with a non-zero status.
-
-## More defects to fix
-
-> [spec:drt:req:cli.bundle.missing-pipeline]
-> `bundle` MUST report a missing pipeline file, by its path, before it
-> generates or checks anything.
-
-> [spec:drt:req:cli.repl.help]
-> The REPL's `:help` MUST describe each command as it behaves: `:list`
-> lists the pipeline's commands.
-
-> [spec:drt:req:cli.repl.history-exit]
-> `:exit` MUST save the REPL's history, as the end of input and an interrupt
-> do.
-
-> [spec:drt:req:cli.run.output-command]
-> `--output-path` and `--command` MUST act in a one-shot `run` as they do in
-> the REPL.

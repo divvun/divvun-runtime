@@ -10,8 +10,10 @@ source.
 ## Deno
 
 Install [Deno](https://deno.com) first (`brew install deno` on macOS). The CLI
-uses it for TypeScript pipelines: `init`, `sync`, `bundle`, `test`, and `run` on
-a `.ts` file. Running a `.drb` bundle does not need Deno.
+uses it for TypeScript pipelines: `init`, `sync`, `bundle`, `test`, and `run`
+and `list` on a `.ts` file or a directory holding `pipeline.ts`. The playground
+uses it to open a TypeScript pipeline. Running a `.drb` bundle, or an unpacked
+bundle's `pipeline.json`, does not need Deno.
 
 ## Prebuilt Binaries
 
@@ -91,7 +93,7 @@ requires the Tauri CLI (`cargo install tauri-cli`).
 ./x run-ui
 ```
 
-`divvun-runtime playground` opens a bundle in it.
+`divvun-runtime playground` opens a bundle or a TypeScript pipeline in it.
 
 ### Verify Installation
 

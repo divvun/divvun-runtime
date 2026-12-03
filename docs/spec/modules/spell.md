@@ -23,10 +23,6 @@ word of a text. The module has no feature, and is in every build.
 > is missing, with an error located at `/args/lexicon_path` or
 > `/args/mutator_path`.
 
-## Fixes
-
-This states behaviour the code does not have yet.
-
 > [spec:drt:req:spell.suggest-output]
 > `spell.suggest` MUST give its array as a JSON value, as its declaration
 > (`returns` `json`) says, not as a string holding the array's JSON text.

@@ -4,7 +4,7 @@ use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
 use futures_util::StreamExt;
 use serde_json::json;
 
-// [spec:drt:req:pipeline.output-entry+1/test]
+// [spec:drt:req:pipeline.output-entry+2/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_entry_output_gives_each_input_back() {
     let pipeline = json!({

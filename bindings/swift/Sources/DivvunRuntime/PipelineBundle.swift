@@ -24,7 +24,7 @@ public final class PipelineBundle: @unchecked Sendable {
         self.handle = handle
     }
 
-    // [spec:drt:req:swift.lifetime]
+    // [spec:drt:req:swift.lifetime+1]
     deinit {
         DRT_Bundle_drop(handle)
     }

@@ -20,6 +20,7 @@ use crate::util::worker::Worker;
 
 use super::{AssetBytes, CommandRunner, Context, PipelineValue, PipelineValues};
 
+// [spec:drt:req:hfst.lookup]
 // [spec:drt:req:divvun.blanktag.model-errors]
 // [spec:drt:req:speech.phon.models-errors]
 /// Load an optimized-lookup transducer for morphological lookup. The loaded
@@ -66,6 +67,7 @@ pub(crate) async fn load_lookup(
 static LOOKUP_CACHE: std::sync::LazyLock<AssetCache<AnyTransducer>> =
     std::sync::LazyLock::new(Default::default);
 
+// [spec:drt:req:hfst.lookup]
 /// Flag-diacritic-aware lookup. Returns one output string per result path,
 /// keeping only the non-diacritic symbols (`is_diacritic == false`) or only the
 /// flag-diacritic symbols (`is_diacritic == true`). Mirrors the old FFI
@@ -292,7 +294,7 @@ impl Tokenize {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml.tags]
 #[cfg(feature = "mod-ssml")]
 #[derive(Clone, Debug, Default)]
 struct SsmlFrame {
@@ -320,7 +322,9 @@ struct SsmlFrame {
     suppress: bool,
 }
 
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml+1]
+// [spec:drt:req:hfst.tokenize.ssml.tags]
+// [spec:drt:req:hfst.tokenize.ssml.sub]
 // [spec:drt:req:hfst.tokenize.ssml.break]
 // [spec:drt:req:hfst.tokenize.ssml.leading-break]
 // [spec:drt:req:hfst.tokenize.ssml.breaks-only]
@@ -490,7 +494,7 @@ impl Tokenize {
 }
 
 // [spec:drt:sem:hfst.tokenize]
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml+1]
 #[async_trait]
 impl CommandRunner for Tokenize {
     async fn forward(
@@ -553,7 +557,7 @@ fn break_ms(attrs: &ssml_parser::elements::BreakAttributes) -> u32 {
     DEFAULT_BREAK_MS
 }
 
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml.escape]
 /// Percent-encode characters that would break CG3 tag tokenisation
 /// (whitespace, `<`, `>`) or our OPTS-prefix encoding (`;`, `=`, `\x1F`).
 /// `%` is encoded too for round-trip integrity. Everything else passes through.
@@ -581,7 +585,8 @@ fn encode_tag_value(s: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml.tags]
+// [spec:drt:req:hfst.tokenize.ssml.escape]
 /// Build the space-prefixed tag string for the overrides in `frame`. Empty
 /// when no fields are set. The tag names mirror the SSML element/attr names
 /// (uppercased, hyphen-joined).
@@ -594,7 +599,7 @@ fn append_drt_tag(tags: &mut String, name: &str, value: &str) {
     tags.push('>');
 }
 
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml.tags]
 #[cfg(feature = "mod-ssml")]
 fn format_opts_tags(frame: &SsmlFrame) -> String {
     let mut tags = String::new();
@@ -655,7 +660,7 @@ fn format_opts_tags(frame: &SsmlFrame) -> String {
     tags
 }
 
-// [spec:drt:req:hfst.tokenize.ssml]
+// [spec:drt:req:hfst.tokenize.ssml.tags]
 /// Append the frame's `<DRT-*:V>` tags to every reading line in this CG3
 /// fragment. Applies to *every* cohort because the whole text-run was uttered
 /// inside the same SSML scope.
@@ -864,7 +869,7 @@ mod tests {
         panic!("no <break> in {ssml:?}");
     }
 
-    // [spec:drt:req:hfst.tokenize.ssml/test]
+    // [spec:drt:req:hfst.tokenize.ssml.tags/test]
     #[test]
     fn inject_opts_prosody_rate() {
         let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n\"<b>\"\n\t\"b\" N <W:0.0>\n";
@@ -878,7 +883,7 @@ mod tests {
         assert!(out.contains("\"<a>\"\n"), "cohort header untouched: {out}");
     }
 
-    // [spec:drt:req:hfst.tokenize.ssml/test]
+    // [spec:drt:req:hfst.tokenize.ssml.tags/test]
     #[test]
     fn inject_opts_multiple_attrs() {
         let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
@@ -898,7 +903,7 @@ mod tests {
         assert!(out.contains("<DRT-EMPHASIS:strong>"));
     }
 
-    // [spec:drt:req:hfst.tokenize.ssml/test]
+    // [spec:drt:req:hfst.tokenize.ssml.tags/test]
     #[test]
     fn inject_opts_no_overrides_is_passthrough() {
         let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
@@ -906,7 +911,7 @@ mod tests {
         assert_eq!(inject_opts_tags(frag, &frame), frag);
     }
 
-    // [spec:drt:req:hfst.tokenize.ssml/test]
+    // [spec:drt:req:hfst.tokenize.ssml.escape/test]
     #[test]
     fn encode_tag_value_passthrough_simple() {
         assert_eq!(encode_tag_value("fast"), "fast");
@@ -916,7 +921,7 @@ mod tests {
         assert_eq!(encode_tag_value("Alice,Bob"), "Alice,Bob");
     }
 
-    // [spec:drt:req:hfst.tokenize.ssml/test]
+    // [spec:drt:req:hfst.tokenize.ssml.escape/test]
     #[test]
     fn encode_tag_value_escapes_problematic() {
         // Spaces in contour expressions.
@@ -932,7 +937,7 @@ mod tests {
         assert_eq!(encode_tag_value("200%"), "200%25");
     }
 
-    // [spec:drt:req:hfst.tokenize.ssml/test]
+    // [spec:drt:req:hfst.tokenize.ssml.escape/test]
     #[test]
     fn inject_opts_encodes_problematic_values() {
         let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
@@ -950,3 +955,5 @@ mod tests {
 
 #[cfg(test)]
 pub(crate) mod att_tests;
+#[cfg(test)]
+mod lookup_tests;

@@ -14,7 +14,7 @@ use crate::{
 
 use super::{CommandRunner, Context, DataRef, PipelineValue, PipelineValues};
 
-// [spec:drt:req:runtime.forward]
+// [spec:drt:req:runtime.forward+1]
 // [spec:drt:req:runtime.forward.reuse+1]
 // [spec:drt:req:runtime.forward.bound]
 /// Runs its input through the default pipeline of another bundle: the
@@ -166,7 +166,8 @@ impl Forward {
     }
 }
 
-// [spec:drt:req:runtime.forward]
+// [spec:drt:req:runtime.forward+1]
+// [spec:drt:req:runtime.forward.load]
 // [spec:drt:req:runtime.forward.output]
 #[rt_command(
     module = "runtime",
@@ -218,7 +219,7 @@ impl Forward {
     }
 }
 
-// [spec:drt:req:runtime.forward]
+// [spec:drt:req:runtime.forward.run]
 // [spec:drt:req:runtime.forward.reuse+1]
 #[async_trait]
 impl CommandRunner for Forward {
@@ -254,7 +255,7 @@ mod tests {
 
     use super::*;
 
-    // [spec:drt:req:runtime.forward/test]
+    // [spec:drt:req:runtime.forward.load/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_bundle_that_does_not_load_fails_building() {
         let dir = tempfile::tempdir().unwrap();

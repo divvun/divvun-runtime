@@ -19,11 +19,25 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > `divvun_runtime`. Strings go in, and bytes come out, as a `rust_slice_t`,
 > `{ data, len }`; a string is UTF-8 and never NUL-terminated.
 
+> [spec:drt:req:ffi.abi.unsafe]
+> Every C-ABI function that dereferences a pointer it is given MUST be an
+> `unsafe extern "C"` function whose doc comment states what its pointers must
+> be, so that clippy's `not_unsafe_ptr_arg_deref` need not be allowed.
+
+> [spec:drt:req:ffi.abi.documented]
+> Every C-ABI function's doc comment MUST reach rustdoc, and the `ffi`
+> module MUST NOT allow `missing_docs`.
+
 > [spec:drt:def:ffi.abi.handles]
 > A bundle handle (`bundle_handle_t`) is an `Arc<Bundle>` given to the caller as
 > a pointer, and a pipeline handle (`pipeline_handle_t`) is a
 > `Box<PipelineHandle>`. A call that takes a bundle holds a reference of its own
 > to it until the call returns; a call that takes a pipeline borrows it.
+
+> [spec:drt:req:ffi.abi.nullable]
+> The header MUST mark nullable exactly the arguments the library accepts
+> null for, the handles the drop and cancel functions take among them, and
+> non-null the rest.
 
 > [spec:drt:req:ffi.abi.strings]
 > Each string argument MUST be a slice of valid UTF-8 whose data is not null; a
@@ -44,6 +58,23 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > place in parentheses, as in `(at pipeline.json:/commands/tok)`. A null
 > callback is not called, and the call returns the same.
 
+> [spec:drt:req:ffi.errors.arguments+1]
+> An argument the library cannot read MUST reach the error callback as a
+> message that names it as the header does, not as Rust's debug output:
+> ``argument `path` is null`` for a null handle, or for null data where a
+> string is required, and ``argument `path` is not valid UTF-8: `` followed by
+> where its bytes stop being UTF-8, for a string that is not.
+
+> [spec:drt:req:ffi.panics]
+> A panic inside a C-ABI call MUST NOT abort the host process: it MUST reach
+> the call's error callback as `panicked: ` followed by the panic's message,
+> and the call MUST then return what it returns on any other failure. The
+> host goes on running and may make further calls. The static and the shared
+> library are therefore built to unwind on panic: the workspace's `release`
+> profile, which `./x build-lib` and the bindings' builds use, MUST set
+> `panic = "unwind"`. Only the WebAssembly build, whose target cannot unwind,
+> aborts.
+
 > [spec:drt:req:ffi.memory]
 > Bytes a function returns MUST belong to the caller, who frees them once,
 > unchanged, with `DRT_Vec_drop`. A bundle MUST be freed with
@@ -51,11 +82,22 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > bundle leaves the pipelines created from it running; freeing a pipeline
 > stops its stages.
 
+> [spec:drt:req:ffi.memory.exact]
+> Bytes the library returns MUST be freed as the allocation they came
+> from: a returned buffer's capacity MUST equal its length when it is handed
+> out, whatever the allocator did with `shrink_to_fit`.
+
 > [spec:drt:req:ffi.memory.drop]
 > `DRT_Bundle_drop`, `DRT_PipelineHandle_drop`, `DRT_PipelineHandle_cancel` and
 > `DRT_Vec_drop` MUST take exactly the arguments the header declares, with no
 > error callback, and each MUST do nothing when given null, or for
 > `DRT_Vec_drop` a slice with null data.
+
+> [spec:drt:req:ffi.threads]
+> Every C-ABI call MUST drive the runtime on one Tokio runtime that every
+> calling thread shares, rather than on a runtime of each calling thread's own.
+> A pipeline MUST go on running after the thread that created it exits, and
+> threads that call the C ABI MUST NOT each start a pool of worker threads.
 
 ## Bundles
 
@@ -117,49 +159,3 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > still in flight, as `PipelineHandle::cancel` does, so that a
 > `DRT_PipelineHandle_forward` waiting for its first value on another thread
 > fails (`the pipeline gave no output`). The pipeline MUST stay usable.
-
-## Defects to fix
-
-> [spec:drt:req:ffi.threads]
-> Every C-ABI call MUST drive the runtime on one Tokio runtime that every
-> calling thread shares, rather than on a runtime of each calling thread's own.
-> A pipeline MUST go on running after the thread that created it exits, and
-> threads that call the C ABI MUST NOT each start a pool of worker threads.
-
-## More defects to fix
-
-> [spec:drt:req:ffi.abi.nullable]
-> The header MUST mark nullable exactly the arguments the library accepts
-> null for, the handles the drop and cancel functions take among them, and
-> non-null the rest.
-
-> [spec:drt:req:ffi.abi.documented]
-> Every C-ABI function's doc comment MUST reach rustdoc, and the `ffi`
-> module MUST NOT allow `missing_docs`.
-
-> [spec:drt:req:ffi.abi.unsafe]
-> Every C-ABI function that dereferences a pointer it is given MUST be an
-> `unsafe extern "C"` function whose doc comment states what its pointers must
-> be, so that clippy's `not_unsafe_ptr_arg_deref` need not be allowed.
-
-> [spec:drt:req:ffi.memory.exact]
-> Bytes the library returns MUST be freed as the allocation they came
-> from: a returned buffer's capacity MUST equal its length when it is handed
-> out, whatever the allocator did with `shrink_to_fit`.
-
-> [spec:drt:req:ffi.panics]
-> A panic inside a C-ABI call MUST NOT abort the host process: it MUST reach
-> the call's error callback as `panicked: ` followed by the panic's message,
-> and the call MUST then return what it returns on any other failure. The
-> host goes on running and may make further calls. The static and the shared
-> library are therefore built to unwind on panic: the workspace's `release`
-> profile, which `./x build-lib` and the bindings' builds use, MUST set
-> `panic = "unwind"`. Only the WebAssembly build, whose target cannot unwind,
-> aborts.
-
-> [spec:drt:req:ffi.errors.arguments+1]
-> An argument the library cannot read MUST reach the error callback as a
-> message that names it as the header does, not as Rust's debug output:
-> ``argument `path` is null`` for a null handle, or for null data where a
-> string is required, and ``argument `path` is not valid UTF-8: `` followed by
-> where its bytes stop being UTF-8, for a string that is not.

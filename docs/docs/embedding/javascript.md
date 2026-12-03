@@ -5,7 +5,8 @@ order 4
 # JavaScript
 
 `@divvun/runtime`, in `js/runtime`, is the runtime as WebAssembly, for Web
-Workers in browsers and in Deno. It runs every module but speech.
+Workers in browsers and in Deno. It runs every module but `speech` and
+`runtime`.
 
 The runtime's threads are Web Workers of its own, which share the
 module's memory, so:
@@ -30,9 +31,14 @@ pipeline.free();
 bundle.free();
 ```
 
-Each call that waits for the runtime returns a promise. Inputs to one
-pipeline may overlap, each `forward` yields its own input's values, and
-leaving a `for await` loop early cancels its input. Errors are
+Each call that waits for the runtime returns a promise.
+`bundle.create(name, config)` loads the pipeline `name`, or the default
+one, with each command's configuration by the command's name. Inputs to
+one pipeline may overlap, each `forward` yields its own input's values,
+and leaving a `for await` loop early cancels its input. Errors are
 `DivvunRuntimeError`s, whose `code` is one of
-`DIVVUN_RUNTIME_ERROR_CODES`. `js/runtime/README.md` says how to build and
-test the package.
+`DIVVUN_RUNTIME_ERROR_CODES`. A panic or trap on any of the module's
+threads poisons it: every call in flight and every later call fails with
+`poisoned`, naming the first panic or trap and, for a panic, the thread it
+was on. Start the worker again to recover. `js/runtime/README.md` says how
+to build and test the package.

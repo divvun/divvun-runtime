@@ -13,7 +13,9 @@ interface StepResult {
 
 type Report = { results: StepResult[] } | { error: string };
 
-// [spec:drt:req:wasm.host/test]
+// [spec:drt:req:wasm.host+1/test]
+// [spec:drt:req:wasm.host.worker/test]
+// [spec:drt:req:wasm.host.pool/test]
 // [spec:drt:req:wasm.sleep/test]
 // [spec:drt:req:wasm.runtime-thread/test]
 // [spec:drt:def:wasm.errors/test]

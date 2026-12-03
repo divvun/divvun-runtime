@@ -82,6 +82,10 @@ module is in builds with `mod-speech`.
 > `analyzer` gives it no analysis at all. When no expansion succeeds, the last one MUST be used
 > as both base form and `phon`.
 
+> [spec:drt:req:speech.stream-blanks]
+> `speech.phon` and `speech.normalize` MUST keep their input stream's blank
+> lines and add none: a cohort they leave unchanged is written as it came.
+
 ## speech.tts
 
 > [spec:drt:sem:speech.tts]
@@ -94,6 +98,10 @@ module is in builds with `mod-speech`.
 > one command share its synthesiser and take turns with it. An input that is
 > not a string fails the run.
 
+> [spec:drt:req:speech.tts.recover]
+> A panic while synthesising one input MUST fail only that input: the next
+> input MUST be synthesised as if the panic had not happened.
+
 > [spec:drt:def:speech.tts.args+1]
 > `speech.tts` takes `voice_model` and `vocoder_model`, the bundle assets
 > holding the two models, which are memory-mapped; `speaker` and
@@ -103,6 +111,12 @@ module is in builds with `mod-speech`.
 > arguments), `pace` (the speaking rate, 1 by default, higher being faster),
 > and `raw_audio` and `word_timings` (booleans, off by default); a value of
 > another type counts as not set.
+
+> [spec:drt:req:speech.tts-config]
+> `speech.tts` MUST NOT require its `config` argument, which it never reads:
+> the generated TypeScript type MUST declare `config` optional and document
+> it as unused, a pipeline that leaves it out MUST load, and an existing
+> pipeline that passes it MUST keep loading and synthesising as before.
 
 > [spec:drt:req:speech.tts.args-errors]
 > Building `speech.tts` MUST fail when `voice_model` or `vocoder_model` is
@@ -135,23 +149,7 @@ module is in builds with `mod-speech`.
 > the sample rate the voice speaks at, 22050 samples a second. A document
 > with neither text nor a pause, or whose pauses add up to 0, gives no value.
 
-> [spec:drt:req:speech.tts-config]
-> `speech.tts` MUST NOT require its `config` argument, which it never reads:
-> the generated TypeScript type MUST declare `config` optional and document
-> it as unused, a pipeline that leaves it out MUST load, and an existing
-> pipeline that passes it MUST keep loading and synthesising as before.
-
 > [spec:drt:req:speech.tts-pace]
 > An SSML rate (the `pace` of an `OPTS` marker) MUST multiply the pace the
 > run is configured with, as `cg3.sentences` defines it, and MUST NOT
 > replace it.
-
-## More defects to fix
-
-> [spec:drt:req:speech.tts.recover]
-> A panic while synthesising one input MUST fail only that input: the next
-> input MUST be synthesised as if the panic had not happened.
-
-> [spec:drt:req:speech.stream-blanks]
-> `speech.phon` and `speech.normalize` MUST keep their input stream's blank
-> lines and add none: a cohort they leave unchanged is written as it came.

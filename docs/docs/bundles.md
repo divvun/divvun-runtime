@@ -23,15 +23,17 @@ cd my-project
 divvun-runtime bundle
 ```
 
-Creates `bundle.drb` with all pipelines and assets.
+Creates `bundle.drb` in the current directory with the pipelines and assets.
+It fails, naming the path, when the pipeline file does not exist.
 
 ## Bundle Contents
 
 A bundle contains:
 
-- Compiled pipeline code
-- Assets directory (models, data files)
-- Metadata (pipeline names, default pipeline)
+- `pipeline.json`, the pipelines' definitions by name, and which is the default
+- The files under the assets directory (models, data files), at the archive's
+  root, where the pipelines' asset paths name them
+- Metadata (type, name, version and locales, when `bundle` is given them)
 
 Pipelines ending in `_dev` are automatically excluded from bundles. See [Pipelines](./pipelines.md#dev-pipelines) for details.
 

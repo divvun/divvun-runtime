@@ -45,6 +45,17 @@ in builds with `mod-cg3`.
 > a tab after the ones it starts with reads is not settled here: see
 > `cg3.reading-depth`.)
 
+> [spec:drt:req:cg3.reading-depth]
+> A reading's depth MUST be the number of tabs that begin its line, and its
+> base form the quoted string that follows them, whatever tabs come later in
+> the line.
+
+> [spec:drt:req:cg3.phon-tag]
+> A reading's phonological form is the text of a `"…"phon` tag between its
+> quotes. A tag that ends in `"phon` but is too short to hold that text MUST
+> be passed over, never read by a slice that panics: both `cg3.sentences`
+> and `speech.phon` read these tags.
+
 > [spec:drt:req:cg3.stream.iter+1]
 > `Output::iter` MUST give the stream's blocks in stream order, except that
 > a cohort is kept whole: it is given once the next word-form line, or the
@@ -58,6 +69,17 @@ in builds with `mod-cg3`.
 > `InvalidLine`, and with a word-form line whose first `>"` comes before its
 > `"<`, is not settled here: see `cg3.parse-advances`.)
 
+> [spec:drt:req:cg3.parse-advances]
+> Reading a CG-3 stream with `Output::iter` MUST make progress on every
+> line: each block or error it gives consumes the lines it was read from, so
+> a line the parser cannot read, such as a `"` line with no `"<...>"` in it
+> or one whose first `>"` comes before its `"<`, gives one `ParseError`, and
+> the next call reads the line after it. Reading MUST end for every input,
+> and MUST NOT panic on any. A caller that skips errors, as
+> `divvun.blanktag`, `divvun.suggest`, the `speech` commands and
+> `cg3.sentences` do, therefore sees every block of the stream that parses,
+> and reaches its end.
+
 > [spec:drt:req:cg3.stream.display+1]
 > Writing an `Output` out MUST write each block it reads as lines, each
 > ending in a newline: a cohort as `"<form>"` and then each of its readings,
@@ -68,6 +90,10 @@ in builds with `mod-cg3`.
 > come back unchanged, `--trace` output included. A line that does not parse
 > MUST be written as it came, where `iter` gives its error
 > (`cg3.stream.display-total`).
+
+> [spec:drt:req:cg3.stream.display-total]
+> Displaying a CG-3 stream MUST NOT fail: a line it cannot read is written
+> back as it came.
 
 ## vislcg3
 
@@ -95,6 +121,27 @@ in builds with `mod-cg3`.
 > Commands built over the same grammar share it as `cg3.vislcg3.cache`
 > says.
 
+> [spec:drt:req:cg3.vislcg3.include+1]
+> A textual grammar's `INCLUDE` MUST be read from the bundle's own assets,
+> through the bundle's `Context`, so that it reads alike from a bundle in a
+> directory, in an archive file and in memory. The name it gives MUST be found
+> relative to the directory of the grammar that includes it, among the assets,
+> and the includes of an included grammar relative to that grammar. A name that
+> is absolute, starts with `~` or `@`, or reaches out of the assets MUST be
+> refused before anything is read, and the grammar MUST then fail to load with
+> an error naming the include as the grammar writes it. Loading a grammar MUST
+> read nothing but the bundle's assets: no other file of the host's, and
+> nothing found through the working directory. A dev pipeline's grammar at an
+> `@` path finds its includes relative to it in the same way, and they may
+> reach no further out than it does.
+
+> [spec:drt:req:cg3.vislcg3.external]
+> A grammar loaded from a bundle MUST NOT start a process, at load or in any
+> run. A grammar, textual or compiled, that holds an `EXTERNAL` rule, in its
+> own text or in a file it includes, MUST be refused at load, so that building
+> `cg3.vislcg3` over it fails, with an error naming the rule's line, the file
+> it is written in when the grammar is textual, and the command it would run.
+
 > [spec:drt:req:cg3.vislcg3.cache]
 > Every command built over the same grammar MUST share one loaded grammar for
 > as long as any of them holds it, cached process-wide by the identity of the
@@ -112,6 +159,12 @@ in builds with `mod-cg3`.
 > for a rule on line 12, and a reading a rule removed stays in the output
 > behind a `;`. Without the argument, runs do not trace. The configuration
 > a pipeline handle is created with plays no part.
+
+> [spec:drt:req:cg3.vislcg3-config]
+> `cg3.vislcg3`'s `config` argument MUST read as a `Vislcg3Config` from
+> `{}` and from an object holding any subset of its fields, each field left
+> out taking its default, `trace` being false. The TypeScript API MUST
+> declare each field of the `Vislcg3Config` interface optional to match.
 
 ## mwesplit
 
@@ -147,6 +200,23 @@ in builds with `mod-cg3`.
 > or an object. With no entry, or an empty array or object, the command
 > MUST give its input unchanged.
 
+## to_json
+
+> [spec:drt:req:cg3.to-json]
+> Running `cg3.to_json`, which takes no arguments, on a CG-3 stream MUST
+> give a JSON array with an entry for each word-form line, reading line,
+> blank, `<STREAMCMD:FLUSH>` line and removed reading of the stream, in
+> stream order, so that an ordinary stream gives an entry for each of its
+> cohorts' word-form lines and each of their readings, not `[]`. Each entry
+> MUST cover exactly one line, never running on into the next, and MUST be
+> an array of nine items, each a string, or `null` where that part is not
+> on the line: the match and the whole line, which are the same text; the
+> word form of a word-form line, between its `"<` and `>"`; the tabs, the
+> quoted base form, and the tags, with the whitespace before them, of a
+> reading line; the text after a blank's `:`; the `<STREAMCMD:FLUSH>` of a
+> flush line; and a removed reading, its `;` included. Text and other
+> stream command lines give no entry.
+
 ## sentences
 
 > [spec:drt:sem:cg3.sentences+1]
@@ -170,6 +240,10 @@ in builds with `mod-cg3`.
 > and `speech.normalize` write it (`"text"phon`), falling back to its word
 > form when it has none. A `mode` that is missing, not a string, or neither of
 > these MUST mean `"surface"`.
+
+> [spec:drt:req:cg3.sentences-mode-optional]
+> `cg3.sentences`' `mode` argument MUST be optional, in its declaration and in
+> the TypeScript API, since the command defaults it.
 
 > [spec:drt:req:cg3.sentences.drt+1]
 > `cg3.sentences` MUST carry the `<DRT-...>` tags `hfst.tokenize` puts on
@@ -195,81 +269,3 @@ in builds with `mod-cg3`.
 > end the sentence before it, if one has begun, and give a value of its own,
 > `BREAK:ms` between two U+001F characters: the pause marker that follows a
 > cohort tagged `<DRT-BREAK-AFTER:ms>`.
-
-## Fixes
-
-These state behaviour the code does not have yet.
-
-> [spec:drt:req:cg3.to-json]
-> Running `cg3.to_json`, which takes no arguments, on a CG-3 stream MUST
-> give a JSON array with an entry for each word-form line, reading line,
-> blank, `<STREAMCMD:FLUSH>` line and removed reading of the stream, in
-> stream order, so that an ordinary stream gives an entry for each of its
-> cohorts' word-form lines and each of their readings, not `[]`. Each entry
-> MUST cover exactly one line, never running on into the next, and MUST be
-> an array of nine items, each a string, or `null` where that part is not
-> on the line: the match and the whole line, which are the same text; the
-> word form of a word-form line, between its `"<` and `>"`; the tabs, the
-> quoted base form, and the tags, with the whitespace before them, of a
-> reading line; the text after a blank's `:`; the `<STREAMCMD:FLUSH>` of a
-> flush line; and a removed reading, its `;` included. Text and other
-> stream command lines give no entry.
-
-> [spec:drt:req:cg3.parse-advances]
-> Reading a CG-3 stream with `Output::iter` MUST make progress on every
-> line: each block or error it gives consumes the lines it was read from, so
-> a line the parser cannot read, such as a `"` line with no `"<...>"` in it
-> or one whose first `>"` comes before its `"<`, gives one `ParseError`, and
-> the next call reads the line after it. Reading MUST end for every input,
-> and MUST NOT panic on any. A caller that skips errors, as
-> `divvun.blanktag`, `divvun.suggest`, the `speech` commands and
-> `cg3.sentences` do, therefore sees every block of the stream that parses,
-> and reaches its end.
-
-> [spec:drt:req:cg3.vislcg3-config]
-> `cg3.vislcg3`'s `config` argument MUST read as a `Vislcg3Config` from
-> `{}` and from an object holding any subset of its fields, each field left
-> out taking its default, `trace` being false. The TypeScript API MUST
-> declare each field of the `Vislcg3Config` interface optional to match.
-
-> [spec:drt:req:cg3.reading-depth]
-> A reading's depth MUST be the number of tabs that begin its line, and its
-> base form the quoted string that follows them, whatever tabs come later in
-> the line.
-
-> [spec:drt:req:cg3.phon-tag]
-> A reading's phonological form is the text of a `"…"phon` tag between its
-> quotes. A tag that ends in `"phon` but is too short to hold that text MUST
-> be passed over, never read by a slice that panics: both `cg3.sentences`
-> and `speech.phon` read these tags.
-
-> [spec:drt:req:cg3.sentences-mode-optional]
-> `cg3.sentences`' `mode` argument MUST be optional, in its declaration and in
-> the TypeScript API, since the command defaults it.
-
-## More defects to fix
-
-> [spec:drt:req:cg3.vislcg3.include+1]
-> A textual grammar's `INCLUDE` MUST be read from the bundle's own assets,
-> through the bundle's `Context`, so that it reads alike from a bundle in a
-> directory, in an archive file and in memory. The name it gives MUST be found
-> relative to the directory of the grammar that includes it, among the assets,
-> and the includes of an included grammar relative to that grammar. A name that
-> is absolute, starts with `~` or `@`, or reaches out of the assets MUST be
-> refused before anything is read, and the grammar MUST then fail to load with
-> an error naming the include as the grammar writes it. Loading a grammar MUST
-> read nothing but the bundle's assets: no other file of the host's, and
-> nothing found through the working directory. A dev pipeline's grammar at an
-> `@` path finds its includes relative to it in the same way, and they may
-> reach no further out than it does.
-
-> [spec:drt:req:cg3.vislcg3.external]
-> A grammar loaded from a bundle MUST NOT start a process, at load or in any
-> run. A grammar, textual or compiled, that holds an `EXTERNAL` rule, in its
-> own text or in a file it includes, MUST be refused at load, so that building
-> `cg3.vislcg3` over it fails, with an error naming the rule's line, the file
-> it is written in when the grammar is textual, and the command it would run.
-
-> [spec:drt:req:cg3.stream.display-total]
-> Displaying a CG-3 stream MUST NOT fail: a line it cannot read is written
-> back as it came.

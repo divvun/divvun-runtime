@@ -168,8 +168,11 @@ fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
 // [spec:drt:req:divvun.suggest.relations-multi/test]
 // [spec:drt:def:divvun.suggest.error-tags+1/test]
 // [spec:drt:req:divvun.suggest.messages+1/test]
-// [spec:drt:req:divvun.suggest.span+2/test]
-// [spec:drt:req:divvun.suggest.suggestwf-span+1/test]
+// [spec:drt:req:divvun.suggest.span+3/test]
+// [spec:drt:req:divvun.suggest.span.alternatives/test]
+// [spec:drt:req:divvun.suggest.span.blanks/test]
+// [spec:drt:req:divvun.suggest.span.tidy/test]
+// [spec:drt:req:divvun.suggest.suggestwf-span+2/test]
 // [spec:drt:req:divvun.suggest.suggestions+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn libdivvun_fixtures_give_libdivvun_results() {

@@ -21,7 +21,7 @@ final class DivvunRuntimeTests: XCTestCase {
     }
 
     // [spec:drt:def:swift.bundle+1/test]
-    // [spec:drt:req:swift.lifetime/test]
+    // [spec:drt:req:swift.lifetime+1/test]
     func testAPipelineRunsFromAnUnpackedBundle() throws {
         let pipeline = try PipelineBundle.fromPath(fixture("cg3")).create()
         assertDisambiguated(try pipeline.forward(input).string)
@@ -66,7 +66,7 @@ final class DivvunRuntimeTests: XCTestCase {
         XCTAssertEqual(try pipeline.forward("").string.trimmingCharacters(in: .whitespacesAndNewlines), "")
     }
 
-    // [spec:drt:sem:swift.concurrency/test]
+    // [spec:drt:sem:swift.concurrency+1/test]
     func testThreadsForwardThroughOnePipelineAtOnce() throws {
         let pipeline = try PipelineBundle.fromPath(fixture("cg3")).create()
         let outputs = Outputs()
@@ -79,7 +79,7 @@ final class DivvunRuntimeTests: XCTestCase {
         }
     }
 
-    // [spec:drt:sem:swift.concurrency/test]
+    // [spec:drt:sem:swift.concurrency+1/test]
     func testCancelEndsAForwardWaitingOnAnotherThread() throws {
         let pipeline = try PipelineBundle.fromPath(fixture("trickle")).create()
         let ended = expectation(description: "the forward ends")
@@ -96,7 +96,7 @@ final class DivvunRuntimeTests: XCTestCase {
         }
     }
 
-    // [spec:drt:sem:swift.concurrency/test]
+    // [spec:drt:sem:swift.concurrency+1/test]
     func testAPipelineIsReadyAfterACancel() throws {
         let pipeline = try PipelineBundle.fromPath(fixture("cg3")).create()
         pipeline.cancel()

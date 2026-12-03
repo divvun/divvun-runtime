@@ -156,6 +156,11 @@ configuration, and the errors commands fail with.
 > `pipeline.json` and `/args/<name>`, so that it reads
 > `pipeline.json:/commands/<id>/args/<name>`.
 
+> [spec:drt:req:module.error.asset-location]
+> An error about one of a command's assets MUST name one place: the asset
+> file, or `pipeline.json` at the command's JSON path. It MUST NOT name the
+> asset file with a JSON path, which belongs to `pipeline.json`.
+
 ## Workers
 
 > [spec:drt:def:module.worker]
@@ -197,6 +202,11 @@ configuration, and the errors commands fail with.
 > panicked on too; run in place, that panic unwinds through the caller whose
 > request it was.
 
+> [spec:drt:req:module.blocking-errors]
+> A command whose blocking work panics, or cannot be started, MUST fail the
+> input it was working on with an error, and its stage MUST keep running for
+> the next input.
+
 ## Asset caches
 
 > [spec:drt:def:module.asset-cache]
@@ -234,15 +244,3 @@ configuration, and the errors commands fail with.
 > the failure goes to the caller that ran it, and the next caller for the
 > key, one that was waiting among them, runs its own `load` rather than
 > taking the failure.
-
-## Defects to fix
-
-> [spec:drt:req:module.blocking-errors]
-> A command whose blocking work panics, or cannot be started, MUST fail the
-> input it was working on with an error, and its stage MUST keep running for
-> the next input.
-
-> [spec:drt:req:module.error.asset-location]
-> An error about one of a command's assets MUST name one place: the asset
-> file, or `pipeline.json` at the command's JSON path. It MUST NOT name the
-> asset file with a JSON path, which belongs to `pipeline.json`.

@@ -906,7 +906,7 @@ impl Pipe {
     // [spec:drt:req:pipeline.config]
     // [spec:drt:req:pipeline.config.tap]
     // [spec:drt:req:pipeline.multiple-inputs]
-    // [spec:drt:req:pipeline.output-entry+1]
+    // [spec:drt:req:pipeline.output-entry+2]
     /// Starts the pipeline: spawns a Tokio task per command from the entry
     /// to the output command, each reading a bounded channel of its own, and
     /// a router that gives each input's events to its stream; and gives the

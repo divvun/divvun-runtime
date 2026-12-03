@@ -44,6 +44,10 @@ for macOS and iOS.
 > that are not, `json()` reads it with `JSONSerialization`, fragments allowed,
 > and `decode(_:using:)` decodes it with a `JSONDecoder`.
 
+> [spec:drt:req:swift.names]
+> No public type of the Swift package MAY share its name with a Foundation
+> type, so an app that imports both never has to qualify one.
+
 ## Errors
 
 > [spec:drt:req:swift.errors+1]
@@ -71,8 +75,8 @@ for macOS and iOS.
 > library returns into `Data` and free them with `DRT_Vec_drop` exactly once,
 > whether or not there were any.
 
-> [spec:drt:req:swift.lifetime]
-> A `Bundle` or `PipelineHandle` MUST free its native object in `deinit`, with
+> [spec:drt:req:swift.lifetime+1]
+> A `PipelineBundle` or `PipelineHandle` MUST free its native object in `deinit`, with
 > `DRT_Bundle_drop` or `DRT_PipelineHandle_drop`, and nowhere else: there is no
 > `close()`. An object lives while any method runs on it, so its pointer is
 > never freed while another thread is in a call with it. A pipeline keeps
@@ -86,17 +90,12 @@ for macOS and iOS.
 
 ## Threads
 
-> [spec:drt:sem:swift.concurrency]
-> Any number of threads may use one `Bundle` or `PipelineHandle` at once.
+> [spec:drt:sem:swift.concurrency+1]
+> Any number of threads may use one `PipelineBundle` or `PipelineHandle` at
+> once.
 > Forwards from several threads through one pipeline run at the same time, each
 > getting its own input's value. The pipeline takes up to 16 inputs at a time,
 > the runtime's `MAX_INPUTS_IN_FLIGHT`, and a forward beyond that waits for one
 > of them to finish. A `cancel()` from another thread makes each forward still
 > waiting throw `DivvunRuntimeError`, and the pipeline then takes the next input
 > as before.
-
-## More defects to fix
-
-> [spec:drt:req:swift.names]
-> No public type of the Swift package MAY share its name with a Foundation
-> type, so an app that imports both never has to qualify one.

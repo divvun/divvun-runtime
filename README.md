@@ -136,11 +136,11 @@ The CLI crate only enables `mod-divvun` by default, so pass
 
 Full documentation: https://divvun.github.io/divvun-runtime/
 
-- [Quick Start](https://divvun.github.io/divvun-runtime/quick-start/)
-- [Pipelines](https://divvun.github.io/divvun-runtime/pipelines/)
-- [Modules & Commands](https://divvun.github.io/divvun-runtime/modules/)
-- [Grammar Checking Tutorial](https://divvun.github.io/divvun-runtime/grammar/overview/)
-- [Text-to-Speech Tutorial](https://divvun.github.io/divvun-runtime/tts/overview/)
+- [Quick Start](https://divvun.github.io/divvun-runtime/guide/quick-start/)
+- [Pipelines](https://divvun.github.io/divvun-runtime/guide/pipelines/)
+- [Modules & Commands](https://divvun.github.io/divvun-runtime/guide/modules/)
+- [Grammar Checking Tutorial](https://divvun.github.io/divvun-runtime/guide/grammar/)
+- [Text-to-Speech Tutorial](https://divvun.github.io/divvun-runtime/guide/tts/)
 
 The site is built with [Fieldbook](https://github.com/necessary-nu/fieldbook)
 from `fieldbook.styx`: the guides in `docs/docs`, and the API of the Rust

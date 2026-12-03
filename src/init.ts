@@ -209,7 +209,7 @@ export class Ref {
   }
 }
 
-// [spec:drt:req:pipeline.merge]
+// [spec:drt:req:pipeline.merge+1]
 /**
  * Would join the outputs of `inputs` into one input. The runtime cannot yet
  * run a command with several inputs, so it throws, while the pipeline

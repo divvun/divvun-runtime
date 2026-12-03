@@ -14,8 +14,10 @@ divvun-runtime = { git = "https://github.com/divvun/divvun-runtime", default-fea
 ```
 
 Each module is a feature: `mod-hfst`, `mod-cg3`, `mod-divvun` (which takes
-both), `mod-speech`, `mod-ssml` and `mod-jq`. A pipeline whose bundle
-names a module the build lacks does not load.
+both), `mod-speech`, `mod-ssml` and `mod-jq`; the `runtime` module, whose
+`forward` runs its input through another bundle's pipeline, comes with
+`fs`. A pipeline whose bundle names a module the build lacks does not
+load.
 
 ```rust
 use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
@@ -40,9 +42,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 - `Bundle::from_bundle` loads a `.drb`, `Bundle::from_path` an unpacked
-  bundle directory, and, without the `fs` feature, `Bundle::from_bytes` a
-  `.drb` held in memory. The `_named` variants load a pipeline other than
-  the default.
+  bundle directory, and `Bundle::from_bytes` a `.drb` held in memory,
+  which is how a build without the `fs` feature loads one. The `_named`
+  variants load a pipeline other than the default. A command's path
+  arguments name files within the bundle's assets: one that leaves them,
+  or an `@` path outside a development pipeline, fails the load.
 - `Bundle::create` starts the pipeline, a `PipelineHandle`, with each
   command's configuration by the command's name.
 - `PipelineHandle::forward` takes `&self` and returns a stream of the
@@ -50,7 +54,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
   type the pipeline's entry takes (`string`, `bytes` or `json`) fails, the
   stream giving one error. Inputs may overlap, each
   stream gets its own input's values, and dropping a stream before it
-  ends cancels its input. `PipelineHandle::cancel` cancels every input in
-  flight.
+  ends cancels its input. With `MAX_INPUTS_IN_FLIGHT` (16) inputs in
+  flight, `forward` waits until the stream of one of them ends or is
+  dropped. `PipelineHandle::cancel` cancels every input in flight.
 
 The runtime runs on Tokio, so it is driven from a Tokio runtime.

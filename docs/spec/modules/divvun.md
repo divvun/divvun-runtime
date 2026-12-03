@@ -87,6 +87,21 @@ builds with `mod-divvun`.
 > runs the speller in verbose mode, so that each suggestion carries its
 > weight breakdown.
 
+> [spec:drt:req:divvun.cgspell-config]
+> Every setting of `divvun.cgspell`'s speller configuration MUST take effect
+> when a TypeScript pipeline sets it under the snake_case name the generated
+> `SpellerConfig` and `ReweightingConfig` types declare for it (`n_best`,
+> `max_weight`, `beam`, `reweight`, `completion_marker`, `recase`,
+> `search_budget`, `word_split_weight`, `boundary_edit_weight`,
+> `initial_case_weight`, `astar_lookahead`, `search_dedup`,
+> `mutator_subsets`, and `start_penalty`, `end_penalty`, `mid_penalty` and
+> `curve` inside `reweight`), just as it does under the speller's
+> kebab-case name; `boundary_edit_weight` and `initial_case_weight` are no
+> exception. A setting the speller has a default for MUST be optional in
+> the generated types, the reweighting penalties included, so that a
+> pipeline can give `reweight` only the penalties it means to change and the
+> others keep their defaults.
+
 > [spec:drt:req:divvun.cgspell.config-errors]
 > A `config` given to `divvun.cgspell` that does not read as a speller
 > configuration MUST fail building the command, with an error located at
@@ -119,20 +134,11 @@ builds with `mod-divvun`.
 > acceptor accepts it or, with `recase` on, one of its case variants. The
 > empty string is refused (`divvun.cgspell.is-correct-input`).
 
-> [spec:drt:req:divvun.cgspell-config]
-> Every setting of `divvun.cgspell`'s speller configuration MUST take effect
-> when a TypeScript pipeline sets it under the snake_case name the generated
-> `SpellerConfig` and `ReweightingConfig` types declare for it (`n_best`,
-> `max_weight`, `beam`, `reweight`, `completion_marker`, `recase`,
-> `search_budget`, `word_split_weight`, `boundary_edit_weight`,
-> `initial_case_weight`, `astar_lookahead`, `search_dedup`,
-> `mutator_subsets`, and `start_penalty`, `end_penalty`, `mid_penalty` and
-> `curve` inside `reweight`), just as it does under the speller's
-> kebab-case name; `boundary_edit_weight` and `initial_case_weight` are no
-> exception. A setting the speller has a default for MUST be optional in
-> the generated types, the reweighting penalties included, so that a
-> pipeline can give `reweight` only the penalties it means to change and the
-> others keep their defaults.
+> [spec:drt:req:divvun.cgspell.is-correct-input]
+> `is_correct` MUST refuse the empty string with an error rather than
+> answer for it. A string with no letter in it, a number or punctuation, is
+> accepted, as the speller checks words alone, and every binding's
+> documentation of `isCorrect` MUST say so.
 
 ## divvun.suggest
 
@@ -153,13 +159,13 @@ builds with `mod-divvun`.
 > warning. (What a word-form line that does not parse does is not settled
 > here: see `cg3.parse-advances`.)
 
-> [spec:drt:req:divvun.suggest.blank-lines]
+> [spec:drt:req:divvun.suggest.blank-lines+1]
 > `divvun.suggest` MUST unescape each line of a blank on its own, as
 > libdivvun does, and put the lines' texts together in order. A line's text
 > is what follows the `:` that begins it, with the first `:` in it dropped
 > too, `\n` made a newline, any other `\x` made its `x`, a `\` that ends it
 > dropped, and `[` and `]` dropped. That is the blank both in the report's
-> `text` and where a suggestion puts it (`divvun.suggest.span`).
+> `text` and where a suggestion puts it (`divvun.suggest.span.blanks`).
 
 > [spec:drt:req:divvun.suggest.added-blank]
 > The blank after an added cohort MUST be in the report's `text`, as
@@ -175,6 +181,16 @@ builds with `mod-divvun`.
 > errors to leave out; and `format`, `"cg"` for CG-3 output instead of the
 > report. Each is optional. A configuration that does not parse as a
 > `SuggestConfig` is ignored as a whole, as if none were given.
+
+> [spec:drt:req:divvun.suggest-ignore]
+> `divvun.suggest`'s `ignore`, a list of keys of the bundle's `errors.json`,
+> MUST leave out of the report every error whose tag (the `name` of the
+> `&name` it came from, before it is mapped to an error id) equals one of
+> the `id` tags, or matches one of the `re` patterns, listed under any of
+> those keys, and no other error. The error's id MUST play no part in this:
+> an error is left out for its tag, whatever key it maps to, and is not
+> left out because its id happens to equal or match a listed tag or
+> pattern. A key `errors.json` lacks leaves nothing out.
 
 > [spec:drt:def:divvun.suggest.error-tags+1]
 > A cohort's *readings*, here, are its analyses: each depth-1 reading with
@@ -194,6 +210,14 @@ builds with `mod-divvun`.
 > No error comes from a cohort whose word form is empty or which is added,
 > nor from the error tags of a reading tagged `COERROR`, `&COERROR` or
 > `&LINK`: the cohort's other readings still give theirs.
+
+> [spec:drt:req:divvun.suggest.per-reading]
+> `divvun.suggest` MUST work out errors and suggestions per reading, as
+> libdivvun does: each top-level reading of a cohort, with its compound
+> parts, keeps its own error tags, co-error tags, `COERROR`, `<fixedcase>`,
+> `SUGGESTWF` forms and generated forms. A `COERROR` reading MUST hide only
+> that reading's error, casing MUST be decided for each reading's forms, and
+> an error's suggestions MUST come only from the readings that carry its tag.
 
 > [spec:drt:req:divvun.suggest.errors-json]
 > `divvun.suggest` MUST read the bundle's `errors.json`, when it has one, as
@@ -228,6 +252,11 @@ builds with `mod-divvun`.
 > no value, only attributes, counts as absent. Locales are compared as
 > exact strings, so a request for `se-NO` is not answered from `se`.
 
+> [spec:drt:req:divvun.suggest-fallback-order]
+> When neither the preferred locales nor `en` has a message, the locale the
+> message comes from MUST be the first, in sorted order, of those that have
+> it, so that one bundle gives the same message on every run.
+
 > [spec:drt:req:divvun.suggest.messages+1]
 > An error's `title` MUST be the value of the Fluent message whose id is the
 > error's id, looked up as it is and, when no locale has that, under the id
@@ -252,6 +281,13 @@ builds with `mod-divvun`.
 > configured `encoding` is exactly `utf-16`, and byte offsets into the UTF-8
 > `text` otherwise.
 
+> [spec:drt:req:divvun.suggest-encoding]
+> The `encoding` of `divvun.suggest`'s report MUST name the unit its error
+> positions are actually in: `utf-16` when `start` and `end` count UTF-16
+> code units, which they do when the configured `encoding` is `utf-16`, and
+> `utf-8` when they are byte offsets into the UTF-8 text, whatever other
+> string was configured (`"bytes"`, `"utf-32"`, …) and when none was.
+
 > [spec:drt:req:divvun.suggest.suggestions+1]
 > The forms a reading (`divvun.suggest.error-tags`) offers MUST be, for
 > each of its kept parts tagged `SUGGESTWF` (or `&SUGGESTWF`,
@@ -272,28 +308,62 @@ builds with `mod-divvun`.
 > and a reading tagged `<fixedcase>` or `SUGGESTWF` leaves its own forms as
 > they are.
 
-> [spec:drt:req:divvun.suggest.span+2]
+> [spec:drt:req:divvun.suggest.weights]
+> Suggestions MUST be ordered by the weights the speller gave them (the
+> `<W:>` of readings `cgspell` marked `<spelled>`), cheapest first, and keep
+> the stream's order otherwise; an analyser's `<W:>` MUST NOT reorder them.
+
+> [spec:drt:req:divvun.suggest.span+3]
 > An error MUST cover its cohort's word form, widened, for each of the
 > cohort's readings (`divvun.suggest.error-tags`) with the error's tag, to
 > the leftmost and the rightmost of the cohorts that reading's `LEFT`,
-> `RIGHT` and `DELETE`*n* relations point at. Its suggestions MUST be, for
-> each of those readings, every combination, left to right, of one
-> alternative from each cohort of its span: the empty string from a cohort
-> a `DELETE`*n* relation of the reading removes (when the error's cohort has
-> more than one error tag, only if that cohort has this error's tag or none
-> of the error cohort's tags); otherwise the cased forms of its readings
-> that carry the error's tag or co-error tag and change something (are
-> added, offer forms, or delete), else of its readings with that tag or no
-> error tag; and from a cohort with no alternatives its own word form, in
-> its place (`divvun.suggest-span-cohorts`). After the first cohort each
-> alternative is put behind the cohort's unescaped blank, except for a
-> cohort added before the blank or tagged `DROP-PRE-BLANK`, whose blank
-> goes after it instead. An added cohort covers no text, and one added
-> before the blank sits at the end of the cohort before it. Each
-> combination MUST have its runs of whitespace made one space and its ends
-> trimmed. A reading's suggestions are these combinations unless
-> `divvun.suggest.suggestwf-span` makes them its `SUGGESTWF` forms, and
-> suggestions equal to the covered text, and repeats, MUST be dropped.
+> `RIGHT` and `DELETE`*n* relations point at. An added cohort covers no
+> text, and one added before the blank sits at the end of the cohort before
+> it.
+
+> [spec:drt:req:divvun.suggest.span.alternatives]
+> An error's suggestions MUST be, for each of the readings
+> `divvun.suggest.span` widens it by, every combination, left to right, of
+> one alternative from each cohort of its span: the empty string from a
+> cohort a `DELETE`*n* relation of the reading removes (when the error's
+> cohort has more than one error tag, only if that cohort has this error's
+> tag or none of the error cohort's tags); otherwise the cased forms of its
+> readings that carry the error's tag or co-error tag and change something
+> (are added, offer forms, or delete), else of its readings with that tag or
+> no error tag; and from a cohort with no alternatives its own word form, in
+> its place (`divvun.suggest-span-cohorts`). A reading's suggestions are
+> these combinations unless `divvun.suggest.suggestwf-span` makes them its
+> `SUGGESTWF` forms.
+
+> [spec:drt:req:divvun.suggest.span.blanks]
+> In each combination, after the span's first cohort, each alternative MUST
+> be put behind its cohort's unescaped blank, except for a cohort added
+> before the blank or tagged `DROP-PRE-BLANK`, whose blank goes after it
+> instead.
+
+> [spec:drt:req:divvun.suggest.span.tidy]
+> Each combination MUST have its runs of whitespace made one space and its
+> ends trimmed, and an error's suggestions equal to the text it covers, and
+> repeats after the first, MUST be dropped.
+
+> [spec:drt:req:divvun.suggest-span-cohorts]
+> A suggestion that spans several cohorts MUST keep each cohort the error
+> does not change in its place, whether or not its form occurs elsewhere in
+> the text built so far.
+
+> [spec:drt:req:divvun.suggest.relations-multi]
+> A cohort's relations MUST keep every target of a relation name: two
+> `R:LEFT:n` tags on one reading both widen the error and both supply forms.
+
+> [spec:drt:req:divvun.suggest.suggestwf-span+2]
+> A `SUGGESTWF` form of the error's own cohort is a correction of the whole
+> span, as libdivvun's `reps_suggestwf` has it: when the alternatives the
+> error's cohort gives for a reading with the error's tag
+> (`divvun.suggest.span.alternatives`) include forms of readings tagged
+> `SUGGESTWF`, those forms, in the order they come and as they are written,
+> MUST be that reading's suggestions instead of the combinations over its
+> span, so that no word of the span is repeated after them. A `SUGGESTWF` form of another
+> cohort of the span MUST be an alternative of that cohort like any other.
 
 > [spec:drt:req:divvun.suggest.overlap]
 > Errors that overlap MUST each be widened over the other: an error that
@@ -323,41 +393,6 @@ builds with `mod-divvun`.
 > `errors.json` does not map has no entry. `Suggest::message_locales()`
 > MUST list the locales the bundle has a message file for, sorted.
 
-> [spec:drt:req:divvun.suggest-ignore]
-> `divvun.suggest`'s `ignore`, a list of keys of the bundle's `errors.json`,
-> MUST leave out of the report every error whose tag (the `name` of the
-> `&name` it came from, before it is mapped to an error id) equals one of
-> the `id` tags, or matches one of the `re` patterns, listed under any of
-> those keys, and no other error. The error's id MUST play no part in this:
-> an error is left out for its tag, whatever key it maps to, and is not
-> left out because its id happens to equal or match a listed tag or
-> pattern. A key `errors.json` lacks leaves nothing out.
-
-> [spec:drt:req:divvun.suggest-encoding]
-> The `encoding` of `divvun.suggest`'s report MUST name the unit its error
-> positions are actually in: `utf-16` when `start` and `end` count UTF-16
-> code units, which they do when the configured `encoding` is `utf-16`, and
-> `utf-8` when they are byte offsets into the UTF-8 text, whatever other
-> string was configured (`"bytes"`, `"utf-32"`, …) and when none was.
-
-> [spec:drt:req:divvun.suggest-span-cohorts]
-> A suggestion that spans several cohorts MUST keep each cohort the error
-> does not change in its place, whether or not its form occurs elsewhere in
-> the text built so far.
-
-> [spec:drt:req:divvun.suggest-fallback-order]
-> When neither the preferred locales nor `en` has a message, the locale the
-> message comes from MUST be the first, in sorted order, of those that have
-> it, so that one bundle gives the same message on every run.
-
-## More defects to fix
-
-> [spec:drt:req:divvun.cgspell.is-correct-input]
-> `is_correct` MUST refuse the empty string with an error rather than
-> answer for it. A string with no letter in it, a number or punctuation, is
-> accepted, as the speller checks words alone, and every binding's
-> documentation of `isCorrect` MUST say so.
-
 > [spec:drt:req:divvun.suggest.libdivvun-parity+1]
 > `divvun.suggest` MUST give the text, errors, spans, messages and
 > suggestions libdivvun's `divvun-suggest --json` gives for each of
@@ -370,31 +405,3 @@ builds with `mod-divvun`.
 > written in (`divvun.suggest.suggestions`), and an error tag of a cohort
 > that a `LEFT`, `RIGHT` or `DELETE`*n* relation of another cohort with that
 > tag points at becomes a co-error tag (`divvun.suggest.error-tags`).
-
-> [spec:drt:req:divvun.suggest.per-reading]
-> `divvun.suggest` MUST work out errors and suggestions per reading, as
-> libdivvun does: each top-level reading of a cohort, with its compound
-> parts, keeps its own error tags, co-error tags, `COERROR`, `<fixedcase>`,
-> `SUGGESTWF` forms and generated forms. A `COERROR` reading MUST hide only
-> that reading's error, casing MUST be decided for each reading's forms, and
-> an error's suggestions MUST come only from the readings that carry its tag.
-
-> [spec:drt:req:divvun.suggest.relations-multi]
-> A cohort's relations MUST keep every target of a relation name: two
-> `R:LEFT:n` tags on one reading both widen the error and both supply forms.
-
-> [spec:drt:req:divvun.suggest.suggestwf-span+1]
-> A `SUGGESTWF` form of the error's own cohort is a correction of the whole
-> span, as libdivvun's `reps_suggestwf` has it: when the alternatives the
-> error's cohort gives for a reading with the error's tag
-> (`divvun.suggest.span`) include forms of readings tagged `SUGGESTWF`, those
-> forms, in the order they come and as they are written, MUST be that
-> reading's suggestions instead of the combinations over its span, so that
-> no word of the span is repeated after them. A `SUGGESTWF` form of another
-> cohort of the span MUST be an alternative of that cohort like any other.
-
-> [spec:drt:req:divvun.suggest.weights]
-> Suggestions MUST be ordered by the weights the speller gave them (the
-> `<W:>` of readings `cgspell` marked `<spelled>`), cheapest first, and keep
-> the stream's order otherwise; an analyser's `<W:>` MUST NOT reorder them.
-

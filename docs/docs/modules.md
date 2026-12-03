@@ -30,7 +30,7 @@ Constraint Grammar disambiguation and processing.
 :details vislcg3
 Reference: [[cg3.vislcg3]]
 
-Apply CG3 rules from compiled grammar.
+Apply CG3 rules from a grammar, compiled or textual.
 
 ```typescript
 let x = cg3.vislcg3(input, {
@@ -39,10 +39,13 @@ let x = cg3.vislcg3(input, {
 });
 ```
 
+`config` is optional.
+
 **Input**: String (CG3) | **Output**: String (CG3)
 
 > [!TIP]
-> Enable tracing: `-c 'vislcg3={"config":{"trace":true}}'`
+> Enable tracing with `config: { trace: true }`. It is read when the command
+> is built, so a run's configuration (`-c`) does not change it.
 
 :end
 
@@ -89,7 +92,8 @@ let sentences = cg3.sentences(input, {
 `mode` is optional and `"surface"` by default, so `cg3.sentences(input)`
 does the same.
 
-**Input**: String (CG3) | **Output**: ArrayString
+**Input**: String (CG3) | **Output**: ArrayString, each sentence a value of
+its own, so the command after it runs once per sentence
 
 :end
 
@@ -153,15 +157,15 @@ Reference: [[divvun.suggest]]
 Generate error report with suggestions.
 
 ```typescript
-let errors = divvun.suggest(input, {
+let errors = divvun.suggest("suggest", input, {
     model_path: "generator.hfstol"
 });
 ```
 
-**Input**: String (CG3 with error tags) | **Output**: Json (error array)
+**Input**: String (CG3 with error tags) | **Output**: Json (`{ text, errors, encoding }`)
 
 > [!TIP]
-> Configure locales and filters: `-c 'suggest={"locales":["fo","en"],"ignore":["typo"]}'`
+> Configure locales and filters under the command's id: `-c 'suggest={"locales":["fo","en"],"ignore":["typo"]}'`
 
 :end
 
@@ -185,6 +189,8 @@ let x = speech.normalize(input, {
 });
 ```
 
+All three arguments are required.
+
 **Input**: String (CG3) | **Output**: String (CG3 with phonological forms)
 
 :end
@@ -201,6 +207,8 @@ let x = speech.phon(input, {
 });
 ```
 
+Both arguments are required; `tag_models` may be `{}`.
+
 **Input**: String (CG3) | **Output**: String (CG3 with phon tags)
 
 :end
@@ -211,19 +219,25 @@ Reference: [[speech.tts]]
 Synthesize speech.
 
 ```typescript
-let audio = speech.tts(sentences, {
-    voice_model: "voice.onnx",
-    univnet_model: "vocoder.onnx",
+let audio = speech.tts("tts-cmd", sentences, {
+    voice_model: "voice.pte",
+    vocoder_model: "vocoder.pte",
     speaker: 0,
-    language: 0,
-    alphabet: "sme"  // "sme", "smj", "sma", "smi"
+    language: 0
 });
 ```
 
-**Input**: String or ArrayString | **Output**: Bytes (WAV audio)
+`voice_model`, `vocoder_model`, `speaker` and `language` are required;
+`config`, any JSON, is optional and unused. The voice model carries its own
+alphabet, so there is no alphabet argument.
+
+**Input**: String (one sentence; after `cg3.sentences` it runs once per
+sentence) | **Output**: Bytes (a WAV file per input)
 
 > [!TIP]
-> Override speaker: `-c 'tts-cmd={"speaker":1}'`
+> Override speaker: `-c 'tts-cmd={"speaker":1}'`. The configuration under
+> the command's id can also set `language`, `pace` (1 by default, higher
+> being faster), `raw_audio` and `word_timings`.
 
 :end
 

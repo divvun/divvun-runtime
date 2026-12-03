@@ -45,7 +45,9 @@ pub fn thread_number() -> Option<u32> {
     NUMBER.get()
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host+1]
+// [spec:drt:req:wasm.host.start]
+// [spec:drt:req:wasm.host.worker]
 // [spec:drt:req:wasm.sleep]
 /// Make this thread the host, the one that creates every Web Worker, which
 /// import the glue from `glue_url` (wasm-bindgen's `--target web` output).
@@ -99,7 +101,7 @@ pub(crate) async fn sleep(duration: Duration) {
     }
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.worker]
 /// Run the closure at `job` on this thread, the worker the host numbered
 /// `number`. Only `worker.js` calls this, once, with what [`spawn`] queued.
 #[wasm_bindgen(js_name = "__divvun_runtime_thread_start")]
@@ -111,7 +113,9 @@ pub fn thread_start(job: usize, number: u32) {
     job();
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host+1]
+// [spec:drt:req:wasm.host.start]
+// [spec:drt:req:wasm.host.worker]
 /// Have the host start a Web Worker named `name` running `f`. Nothing waits
 /// for it to start or end.
 pub(super) fn spawn<F>(name: &str, f: F) -> io::Result<()>
@@ -137,7 +141,7 @@ where
         })
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.worker]
 // [spec:drt:req:wasm.sink+1]
 fn start_worker(
     script: &str,

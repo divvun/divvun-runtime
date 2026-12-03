@@ -97,6 +97,7 @@ async fn sentences_pause_before_a_leading_break() {
     assert_eq!(sentences, [BREAK_1S, "hello world"]);
 }
 
+// [spec:drt:req:hfst.tokenize.ssml+1/test]
 // [spec:drt:req:hfst.tokenize.ssml.leading-break/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn leading_break_stays_before_later_breaks() {
@@ -109,6 +110,7 @@ async fn leading_break_stays_before_later_breaks() {
 }
 
 // [spec:drt:req:hfst.tokenize.ssml.leading-break/test]
+// [spec:drt:req:hfst.tokenize.ssml.sub/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn leading_break_before_a_sub_alias() {
     let sentences = run(

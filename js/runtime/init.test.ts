@@ -18,7 +18,7 @@ Deno.test("an entry takes a string, bytes or JSON, and no path", () => {
   }
 });
 
-// [spec:drt:req:pipeline.merge/test]
+// [spec:drt:req:pipeline.merge+1/test]
 Deno.test("merge throws while the pipeline function runs, making no command", () => {
   _current.clear();
   const entry = new StringEntry();

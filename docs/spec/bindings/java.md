@@ -58,6 +58,10 @@ under `bindings/java`, which calls the native library through JNA.
 > UTF-8, and `json()` and `json(type)` read them with Jackson, failing with
 > `DivvunRuntimeException` when they are not JSON or do not fit `type`.
 
+> [spec:drt:req:java.response-pure]
+> Reading a `PipelineResponse`, as bytes, text or JSON, MUST NOT load the
+> native library.
+
 ## Loading the library
 
 > [spec:drt:req:java.library]
@@ -108,6 +112,11 @@ under `bindings/java`, which calls the native library through JNA.
 > `IllegalStateException`, and `isClosed()` is true once `close()` has
 > returned. Closing a bundle leaves the pipelines started from it running.
 
+> [spec:drt:req:java.close-cancels]
+> Closing a `PipelineHandle` while other threads forward through it MUST
+> first cancel their inputs, so that the close returns once their forwards
+> do. `cancel` and `close` MUST NOT wait on each other.
+
 > [spec:drt:sem:java.concurrency]
 > Any number of threads may use one `Bundle` or `PipelineHandle` at once.
 > Forwards from several threads through one pipeline run at the same time, each
@@ -116,16 +125,3 @@ under `bindings/java`, which calls the native library through JNA.
 > of them to finish. A `cancel()` from another thread makes each forward still
 > waiting throw `DivvunRuntimeException`, and the pipeline then takes the next
 > input as before.
-
-## Defects to fix
-
-> [spec:drt:req:java.close-cancels]
-> Closing a `PipelineHandle` while other threads forward through it MUST
-> first cancel their inputs, so that the close returns once their forwards
-> do. `cancel` and `close` MUST NOT wait on each other.
-
-## More defects to fix
-
-> [spec:drt:req:java.response-pure]
-> Reading a `PipelineResponse`, as bytes, text or JSON, MUST NOT load the
-> native library.

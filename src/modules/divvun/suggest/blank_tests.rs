@@ -1,6 +1,6 @@
 use super::test_support::plain_report;
 
-// [spec:drt:req:divvun.suggest.blank-lines/test]
+// [spec:drt:req:divvun.suggest.blank-lines+1/test]
 #[tokio::test]
 async fn each_blank_line_is_unescaped_on_its_own() {
     for (blanks, text) in [
@@ -14,7 +14,7 @@ async fn each_blank_line_is_unescaped_on_its_own() {
     }
 }
 
-// [spec:drt:req:divvun.suggest.blank-lines/test]
+// [spec:drt:req:divvun.suggest.blank-lines+1/test]
 #[tokio::test]
 async fn suggestions_take_blanks_unescaped_line_by_line() {
     let text = "\"<ja>\"\n\t\"ja\" CC &err R:RIGHT:2 ID:1\n:: \n::\\n\n\

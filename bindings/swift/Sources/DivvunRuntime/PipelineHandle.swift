@@ -3,7 +3,7 @@ import CDivvunRuntime
 import Foundation
 
 // [spec:drt:def:swift.pipeline]
-// [spec:drt:sem:swift.concurrency]
+// [spec:drt:sem:swift.concurrency+1]
 /// A running pipeline, which ``PipelineBundle/create(config:)`` starts.
 ///
 /// Its stages run until it is released, ready for one input after another.
@@ -17,7 +17,7 @@ public final class PipelineHandle: @unchecked Sendable {
         self.handle = handle
     }
 
-    // [spec:drt:req:swift.lifetime]
+    // [spec:drt:req:swift.lifetime+1]
     deinit {
         DRT_PipelineHandle_drop(handle)
     }
@@ -42,7 +42,7 @@ public final class PipelineHandle: @unchecked Sendable {
         return PipelineResponse(data: data)
     }
 
-    // [spec:drt:sem:swift.concurrency]
+    // [spec:drt:sem:swift.concurrency+1]
     /// Cancels every input in flight, so that each ``forward(_:)`` still
     /// waiting for one throws. The pipeline stays ready for the next input.
     public func cancel() {

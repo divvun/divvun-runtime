@@ -767,7 +767,7 @@ where
     }
 }
 
-// [spec:drt:req:divvun.suggest.span+2]
+// [spec:drt:req:divvun.suggest.span+3]
 /**
  * Calculate the left/right bounds of the error underline, as indices into sentence.
  */
@@ -805,7 +805,7 @@ fn squiggle_bounds(
     (left, right)
 }
 
-// [spec:drt:req:divvun.suggest.span+2]
+// [spec:drt:req:divvun.suggest.span.alternatives]
 /**
  * Return the readings of Cohort trg that have ErrId err_id and apply
  * some change; fallback to all the readings if no match.
@@ -839,7 +839,7 @@ fn readings_with_errtype(trg: &Cohort, err_id: &str, applies_deletion: bool) -> 
     }
 }
 
-// [spec:drt:req:divvun.suggest.span+2]
+// [spec:drt:req:divvun.suggest.span.alternatives]
 /**
  * CG relations unfortunately go from Cohort to Cohort. But we may
  * have several readings on one cohort with different error tags, only
@@ -931,7 +931,7 @@ fn get_casing(input: &str) -> Casing {
 }
 
 // [spec:drt:req:divvun.suggest.suggestions+1]
-// [spec:drt:req:divvun.suggest.span+2]
+// [spec:drt:req:divvun.suggest.span.tidy]
 /// Drop repeated suggestions, keeping the first occurrence in place.
 ///
 /// `Vec::dedup` collapses only *consecutive* repeats, which is not what these
@@ -993,10 +993,13 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     }
 }
 
-// [spec:drt:req:divvun.suggest.span+2]
+// [spec:drt:req:divvun.suggest.span+3]
+// [spec:drt:req:divvun.suggest.span.alternatives]
+// [spec:drt:req:divvun.suggest.span.blanks]
+// [spec:drt:req:divvun.suggest.span.tidy]
 // [spec:drt:req:divvun.suggest-span-cohorts]
-// [spec:drt:req:divvun.suggest.suggestwf-span+1]
-// [spec:drt:req:divvun.suggest.blank-lines]
+// [spec:drt:req:divvun.suggest.suggestwf-span+2]
+// [spec:drt:req:divvun.suggest.blank-lines+1]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1157,7 +1160,7 @@ fn build_squiggle_replacement(
     }
 }
 
-// [spec:drt:req:divvun.suggest.blank-lines]
+// [spec:drt:req:divvun.suggest.blank-lines+1]
 /// The text of one blank line, given its text after the `:` that begins it,
 /// unescaped as libdivvun's `clean_blank` unescapes it. A blank of several
 /// lines is each of its lines unescaped on its own, put together.
@@ -1415,7 +1418,8 @@ impl<'a> Suggester<'a> {
     }
 
     // [spec:drt:req:divvun.suggest.messages+1]
-    // [spec:drt:req:divvun.suggest.span+2]
+    // [spec:drt:req:divvun.suggest.span+3]
+    // [spec:drt:req:divvun.suggest.span.tidy]
     // [spec:drt:req:divvun.suggest-ignore]
     fn cohort_errs(
         &self,
@@ -1609,7 +1613,7 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:sem:divvun.suggest+3]
     // [spec:drt:req:divvun.suggest.libdivvun-parity+1]
-    // [spec:drt:req:divvun.suggest.blank-lines]
+    // [spec:drt:req:divvun.suggest.blank-lines+1]
     // [spec:drt:req:divvun.suggest.added-blank]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
         let input = cg3::Output::new(reader);

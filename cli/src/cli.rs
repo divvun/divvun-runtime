@@ -70,7 +70,7 @@ pub struct InitArgs {
     pub path: Option<PathBuf>,
 }
 
-// [spec:drt:req:cli.run+2]
+// [spec:drt:req:cli.run+3]
 // [spec:drt:req:cli.run.config]
 // [spec:drt:req:cli.run.break-after]
 #[derive(Parser, Debug)]
@@ -107,7 +107,8 @@ pub struct RunArgs {
     pub break_after: Option<String>,
 }
 
-// [spec:drt:req:cli.bundle]
+// [spec:drt:req:cli.bundle+1]
+// [spec:drt:req:cli.bundle.attributes]
 #[derive(Parser, Debug)]
 pub struct BundleArgs {
     #[clap(short, long)]

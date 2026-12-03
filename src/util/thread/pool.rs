@@ -46,7 +46,7 @@ fn start_thread(first: impl FnOnce() + Send + 'static) -> io::Result<()> {
         .map(drop)
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.pool]
 /// Queue `job`, starting a thread for it if no thread is idle.
 pub(super) fn execute(job: Job) -> io::Result<()> {
     let mut state = lock();
@@ -60,7 +60,7 @@ pub(super) fn execute(job: Job) -> io::Result<()> {
     start_thread(job)
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.pool]
 /// Start `n` threads, and wait until each is running and idle, so the first
 /// work does not wait for one to start.
 pub async fn start(n: usize) -> io::Result<()> {
@@ -79,7 +79,7 @@ pub async fn start(n: usize) -> io::Result<()> {
     Ok(())
 }
 
-// [spec:drt:req:wasm.host]
+// [spec:drt:req:wasm.host.pool]
 fn work() {
     let mut state = lock();
     loop {

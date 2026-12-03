@@ -89,6 +89,12 @@ commands read the bundle's assets.
 > `Bundle::command::<T>(None)` the first command that is a `T` in the order of
 > `commands`, each with its id.
 
+> [spec:drt:req:bundle.path-errors+1]
+> A path that cannot name a bundle, or a member of one, MUST make loading fail
+> with an error, never panic: an empty path given to `Bundle::from_path` or
+> `Bundle::metadata_from_path`, and a `.drb` whose `pipeline.json` or asset
+> path names a directory where a file is expected.
+
 ## Assets
 
 > [spec:drt:def:bundle.assets+1]
@@ -100,6 +106,22 @@ commands read the bundle's assets.
 > can name nothing outside the assets (`bundle.assets.confined`). A path that
 > starts with `@` is a development path, relative to the bundle's directory
 > instead, and joined to it as written.
+
+> [spec:drt:req:bundle.assets.confined]
+> An asset path MUST name nothing but one of the bundle's assets, alike in a
+> directory, an archive file and memory. One that is absolute, starts with a
+> Windows drive (`C:`) or `~`, holds a backslash, or has a `..` that climbs out
+> of the assets MUST be refused before anything is read: by every `Context`
+> method that takes a path (`load_file`, `load_file_optional`,
+> `memory_map_file`, `file_identity`, the models a command loads, and
+> `load_files_glob`, for a pattern that is not an `@` one), with an error
+> naming the path as its file. A command's argument of a type that holds paths
+> (`path`, `[path]`, `{path}`) that gives such a path, or an `@` path in a
+> pipeline that is not a development one, MUST fail loading the pipeline
+> before the command is initialized, with an error naming the argument and the
+> path, located at the argument (`/commands/<id>/args/<name>`, and the index or
+> key within it) in `pipeline.json`. A path whose `..`s stay within the assets,
+> such as `a/../b.hfst`, names the asset it reads as, here `b.hfst`.
 
 > [spec:drt:req:bundle.assets.dev-paths]
 > A context MUST resolve an `@` path only for a development pipeline, as the
@@ -132,6 +154,12 @@ commands read the bundle's assets.
 > `@` path does (`bundle.assets.dev-paths`). In a bundle's directory, links
 > are followed.
 
+> [spec:drt:req:bundle.assets.glob-uniform]
+> Matching a glob against a bundle's assets MUST accept the same patterns,
+> and give each match as the same path relative to the assets, whether the
+> bundle is an archive on disk, an archive in memory or a directory, and a dev
+> pipeline's `@` paths MUST take the same patterns.
+
 > [spec:drt:sem:bundle.assets.identity]
 > Each asset has a process-wide identity, `Context::file_identity`, that the
 > asset caches of the modules key loaded models by: `mem:<n>:<path>` for an
@@ -139,35 +167,3 @@ commands read the bundle's assets.
 > `box:<archive path>:<path>` for an archive file; and
 > `fs:<path>:<length>:<mtime>` for a file on the host. So two contexts over one
 > bundle share a model, and an edited model file reads as a different file.
-
-## Defects to fix
-
-> [spec:drt:req:bundle.path-errors+1]
-> A path that cannot name a bundle, or a member of one, MUST make loading fail
-> with an error, never panic: an empty path given to `Bundle::from_path` or
-> `Bundle::metadata_from_path`, and a `.drb` whose `pipeline.json` or asset
-> path names a directory where a file is expected.
-
-## More defects to fix
-
-> [spec:drt:req:bundle.assets.glob-uniform]
-> Matching a glob against a bundle's assets MUST accept the same patterns,
-> and give each match as the same path relative to the assets, whether the
-> bundle is an archive on disk, an archive in memory or a directory, and a dev
-> pipeline's `@` paths MUST take the same patterns.
-
-> [spec:drt:req:bundle.assets.confined]
-> An asset path MUST name nothing but one of the bundle's assets, alike in a
-> directory, an archive file and memory. One that is absolute, starts with a
-> Windows drive (`C:`) or `~`, holds a backslash, or has a `..` that climbs out
-> of the assets MUST be refused before anything is read: by every `Context`
-> method that takes a path (`load_file`, `load_file_optional`,
-> `memory_map_file`, `file_identity`, the models a command loads, and
-> `load_files_glob`, for a pattern that is not an `@` one), with an error
-> naming the path as its file. A command's argument of a type that holds paths
-> (`path`, `[path]`, `{path}`) that gives such a path, or an `@` path in a
-> pipeline that is not a development one, MUST fail loading the pipeline
-> before the command is initialized, with an error naming the argument and the
-> path, located at the argument (`/commands/<id>/args/<name>`, and the index or
-> key within it) in `pipeline.json`. A path whose `..`s stay within the assets,
-> such as `a/../b.hfst`, names the asset it reads as, here `b.hfst`.

@@ -41,12 +41,19 @@ Bundle.fromBundle("/path/to/se.drb").use { bundle ->
   input through a pipeline it starts and stops.
 - `forward` blocks until the pipeline gives its first value for the input,
   and returns it as a `PipelineResponse`: `bytes()`, `string()`, or
-  `json()` for JSON output.
+  `json()` and `json(Class)` for JSON output.
 - A grammar checker's bundle has `errorPreferences` and `messageLocales`,
-  and a speller's `isCorrect`, which throws for the empty string and
-  accepts a string with no letter in it, such as a number or punctuation,
-  as the speller checks words alone. `Bundle.metadata` reads an archive's
-  metadata without loading it.
+  and a speller's `isCorrect`, which throws a `DivvunRuntimeException` for
+  the empty string and accepts a string with no letter in it, such as a
+  number or punctuation, as the speller checks words alone.
+  `Bundle.metadata` reads an archive's metadata without loading it.
 
-Bundles and pipelines hold native memory until they are closed. A call
-that fails throws a `DivvunRuntimeException` with the runtime's message.
+Bundles and pipelines hold native memory until they are closed, and any
+number of threads may use one at once. A pipeline's `cancel()` cancels its
+inputs in flight, whose forwards throw, and leaves it open; `close()`
+cancels them too, and frees the pipeline once their forwards have
+returned. Neither waits on the other. A forward that begins once its
+pipeline is closing, and any other call on a closed bundle or pipeline,
+throws `IllegalStateException`. A failure the runtime reports, a panic
+inside it among them (`panicked: …`), throws a `DivvunRuntimeException`
+with the runtime's message, and the app goes on.

@@ -23,13 +23,18 @@ print(output.string)
   `run(_:config:)` runs one input through a pipeline it starts and stops.
 - `forward(_:)` blocks until the pipeline gives its first value for the
   input, and returns it as a `PipelineResponse`: its `data`, its `string`,
-  or `json()` and `decode(_:)` for JSON output.
+  or `json()` and `decode(_:using:)` for JSON output.
 - A grammar checker's bundle has `errorPreferences(locales:)` and
-  `messageLocales()`, and a speller's `isCorrect(_:)`, which throws for the
-  empty string and accepts a string with no letter in it, such as a number
-  or punctuation, as the speller checks words alone.
+  `messageLocales()`, and a speller's `isCorrect(_:)`, which throws a
+  `DivvunRuntimeError` for the empty string and accepts a string with no
+  letter in it, such as a number or punctuation, as the speller checks
+  words alone.
   `PipelineBundle.metadata(ofBundleAt:key:)` reads an archive's metadata
   without loading it.
 
-Bundles and pipelines are freed when the last reference to them goes. A
-call that fails throws a `DivvunRuntimeError` with the runtime's message.
+Bundles and pipelines are freed when the last reference to them goes, and
+any number of threads may use one at once. A pipeline's `cancel()` cancels
+its inputs in flight, whose forwards throw, and leaves it ready for the
+next. A failure the runtime reports, a panic inside it among them
+(`panicked: …`), throws a `DivvunRuntimeError` with the runtime's message,
+and the app goes on.

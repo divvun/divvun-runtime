@@ -20,28 +20,41 @@ Grammar checking is a multi-stage pipeline that:
 
 ## Output Format
 
-Grammar checkers return JSON with error information:
+Grammar checkers end in `divvun.suggest`, which outputs a JSON report: the text
+it checked, the errors it found in it, and the unit of the errors' positions
+(`utf-8` for byte offsets, `utf-16` for UTF-16 code units):
 
 ```json
-[
-  {
-    "form": "wrod",
-    "beg": 0,
-    "end": 4,
-    "err": "typo",
-    "msg": ["Spelling error", "Word not in dictionary"],
-    "rep": ["word", "world", "wor"]
-  },
-  {
-    "form": "has went",
-    "beg": 10,
-    "end": 18,
-    "err": "msyn-verb-form",
-    "msg": ["Wrong verb form", "Use 'gone' after 'has'"],
-    "rep": ["has gone"]
-  }
-]
+{
+  "text": "wrod that has went",
+  "errors": [
+    {
+      "form": "wrod",
+      "start": 0,
+      "end": 4,
+      "error_id": "spelling-error",
+      "title": "Spelling error",
+      "description": "The word wrod is not in the dictionary.",
+      "suggestions": ["word", "world", "wor"]
+    },
+    {
+      "form": "has went",
+      "start": 10,
+      "end": 18,
+      "error_id": "msyn-verb-form",
+      "title": "Wrong verb form",
+      "description": "Use 'gone' after 'has'",
+      "suggestions": ["has gone"]
+    }
+  ],
+  "encoding": "utf-8"
+}
 ```
+
+`start` and `end` are the half-open range of `form` in `text`. `error_id` is
+the key `errors.json` maps the error's tag to, or the tag itself; `title` and
+`description` are its message and the message's `.desc`; `suggestions` are
+replacements for `form`.
 
 ## Pipeline Architecture
 
@@ -50,36 +63,36 @@ A typical grammar checker pipeline includes:
 ```typescript
 export default function grammarChecker(entry: StringEntry): Command {
     // Stage 1: Tokenization
-    let x = hfst.tokenize(entry, {
+    let x = hfst.tokenize("tokenize", entry, {
         model_path: "tokeniser-gramcheck-gt-desc.pmhfst"
     });
 
     // Stage 2: Whitespace analysis
-    x = divvun.blanktag(x, {
+    x = divvun.blanktag("blanktag", x, {
         model_path: "analyser-gt-whitespace.hfst"
     });
 
     // Stage 3: Disambiguation
-    x = cg3.vislcg3(x, { model_path: "valency.bin" });
+    x = cg3.vislcg3("valency", x, { model_path: "valency.bin" });
 
     // Stage 4: MWE handling
-    x = cg3.mwesplit(x);
-    x = cg3.vislcg3(x, { model_path: "mwe-dis.bin" });
+    x = cg3.mwesplit("mwesplit", x);
+    x = cg3.vislcg3("mwe-dis", x, { model_path: "mwe-dis.bin" });
 
     // Stage 5: Spell checking
-    x = divvun.cgspell(x, {
+    x = divvun.cgspell("spell", x, {
         err_model_path: "errmodel.default.hfst",
         acc_model_path: "acceptor.default.hfst"
     });
 
     // Stage 6: Post-spell disambiguation
-    x = cg3.vislcg3(x, { model_path: "valency-postspell.bin" });
+    x = cg3.vislcg3("valency-postspell", x, { model_path: "valency-postspell.bin" });
 
     // Stage 7: Grammar checking
-    x = cg3.vislcg3(x, { model_path: "grammarchecker.bin" });
+    x = cg3.vislcg3("grammarchecker", x, { model_path: "grammarchecker.bin" });
 
     // Stage 8: Generate suggestions
-    return divvun.suggest(x, {
+    return divvun.suggest("suggest", x, {
         model_path: "generator-gramcheck-gt-norm.hfstol"
     });
 }
@@ -91,25 +104,27 @@ export default function grammarChecker(entry: StringEntry): Command {
 CG3 rules mark errors with special tags:
 ```cg3
 ADD (&typo) target-pattern ;
-ADD (&agreement-error) noun-pattern ;
+ADD (&agr-noun-adj) noun-pattern ;
 ```
 
 ### 2. errors.json Mapping
-Maps error tags to Fluent message IDs:
+Maps error tags to error ids. Each key is an error id, and its entries match
+the tags that map to it, by name (`id`) or by regular expression (`re`); a tag
+no entry matches is its own error id:
 ```json
 {
-  "typo": [{ "id": "spelling-error" }],
+  "spelling-error": [{ "id": "typo" }],
   "agreement-error": [{ "re": "^agr-.*" }]
 }
 ```
 
 ### 3. Fluent Message Files
-Localized error messages:
+Localized error messages, one per error id:
 ```fluent
 spelling-error = Spelling error
     .desc = The word {$1} is not in the dictionary.
 
-agr-noun-adj = Agreement error
+agreement-error = Agreement error
     .desc = The adjective {$1} should agree with the noun {$2}.
 ```
 
@@ -163,10 +178,19 @@ assets/
 **Stage 6 - Generate Output**: Create error report
 ```json
 {
-  "form": "has went",
-  "err": "verb-form-error",
-  "msg": ["Wrong verb form", "Use 'gone' after 'has'"],
-  "rep": ["has gone"]
+  "text": "I has went to school",
+  "errors": [
+    {
+      "form": "has went",
+      "start": 2,
+      "end": 10,
+      "error_id": "verb-form-error",
+      "title": "Wrong verb form",
+      "description": "Use 'gone' after 'has'",
+      "suggestions": ["has gone"]
+    }
+  ],
+  "encoding": "utf-8"
 }
 ```
 
@@ -178,8 +202,8 @@ Configure at runtime with `-c` flag:
 # Set locales for error messages
 divvun-runtime run -c 'suggest={"locales":["fo","en"]}' -p bundle.drb "text"
 
-# Ignore specific error types
-divvun-runtime run -c 'suggest={"ignore":["typo"]}' -p bundle.drb "text"
+# Ignore specific error types, by their errors.json keys
+divvun-runtime run -c 'suggest={"ignore":["spelling-error"]}' -p bundle.drb "text"
 
 # Use UTF-16 encoding for positions
 divvun-runtime run -c 'suggest={"encoding":"utf-16"}' -p bundle.drb "text"

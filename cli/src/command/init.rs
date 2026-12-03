@@ -32,7 +32,7 @@ pub async fn init(shell: &mut Shell, args: InitArgs) -> miette::Result<()> {
 const EXAMPLE_TS: &str = r#"import { Command, StringEntry } from './.divvun-rt/mod.ts';
 import * as example from './.divvun-rt/example.ts';
 
-// Run `divvun-runtime run ./pipeline.ts "This is some input"` to see what it does.
+// Run `divvun-runtime run "This is some input"` here to see what it does.
 
 export default function examplePipeline(entry: StringEntry): Command {
     let x = example.reverse(entry);
