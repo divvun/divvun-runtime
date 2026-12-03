@@ -1574,6 +1574,17 @@ children (
                         id hardening.bindings.panic-abort
                         title "Release builds abort on panic, so a panic inside a C ABI call kills the host app"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:ffi.panics])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T11:34:57.298397Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
                 )
             }

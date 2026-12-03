@@ -147,6 +147,16 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > from: a returned buffer's capacity MUST equal its length when it is handed
 > out, whatever the allocator did with `shrink_to_fit`.
 
+> [spec:drt:req:ffi.panics]
+> A panic inside a C-ABI call MUST NOT abort the host process: it MUST reach
+> the call's error callback as `panicked: ` followed by the panic's message,
+> and the call MUST then return what it returns on any other failure. The
+> host goes on running and may make further calls. The static and the shared
+> library are therefore built to unwind on panic: the workspace's `release`
+> profile, which `./x build-lib` and the bindings' builds use, MUST set
+> `panic = "unwind"`. Only the WebAssembly build, whose target cannot unwind,
+> aborts.
+
 > [spec:drt:req:ffi.errors.arguments+1]
 > An argument the library cannot read MUST reach the error callback as a
 > message that names it as the header does, not as Rust's debug output:

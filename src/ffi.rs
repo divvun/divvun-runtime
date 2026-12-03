@@ -20,6 +20,12 @@
 //! Every call blocks on one Tokio runtime that all calling threads share, so
 //! a pipeline goes on running when the thread that created it exits.
 //!
+//! A panic inside a call goes no further than the call: it reaches the error
+//! callback as `panicked: ` and its message, and the call returns as it does
+//! on any other failure. That needs the library built to unwind on panic, as
+//! the workspace's release profile is; `crates/divvun-runtime-ffi` refuses to
+//! build otherwise.
+//!
 //! # Safety
 //!
 //! A function that reads a pointer it is given is an `unsafe extern "C" fn`,
@@ -664,6 +670,65 @@ mod tests {
         };
         assert_eq!(error.take().as_deref(), Some("argument `locales` is null"));
         unsafe { DRT_Bundle_drop(bundle) };
+    }
+
+    /// A C-ABI function made as every `DRT_*` one is, whose work panics with
+    /// `message` inside the runtime the library's calls block on.
+    #[marshal(return_marshaler = BoolResultMarshaler)]
+    fn DRT_test_panics(#[marshal(cffi::StrMarshaler)] message: &str) -> Result<bool> {
+        RT.block_on(async { panic!("{message}") })
+    }
+
+    // [spec:drt:req:ffi.panics/test]
+    #[test]
+    fn a_panicking_call_fails_and_the_host_continues() {
+        let mut error = None;
+        let returned =
+            unsafe { DRT_test_panics(slice("boom"), Some(keep_error), context(&mut error)) };
+        assert_eq!(returned, 0);
+        assert_eq!(error.take().as_deref(), Some("panicked: boom"));
+
+        let dir = reversing_bundle();
+        let path = slice(dir.path().to_str().unwrap());
+        let bundle = unsafe { DRT_Bundle_fromPath(path, Some(keep_error), context(&mut error)) };
+        assert!(!bundle.is_null(), "{error:?}");
+        let output = unsafe {
+            DRT_Bundle_runPipeline(
+                bundle,
+                slice("abc"),
+                slice("{}"),
+                Some(keep_error),
+                context(&mut error),
+            )
+        };
+        assert_eq!(error, None);
+        let bytes = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
+        assert_eq!(bytes, b"cba");
+        unsafe { DRT_Bundle_drop(bundle) };
+    }
+
+    // [spec:drt:req:ffi.panics/test]
+    /// The test harness unwinds whatever the profile says, so the test above
+    /// shows what a release build does only while the release profile unwinds
+    /// too.
+    #[test]
+    fn release_builds_unwind_and_only_wasm_aborts() {
+        let mut profile = "";
+        let mut panics = Vec::new();
+        for line in include_str!("../Cargo.toml").lines() {
+            if line.starts_with('[') {
+                profile = line
+                    .strip_prefix("[profile.")
+                    .and_then(|rest| rest.strip_suffix(']'))
+                    .unwrap_or("");
+            } else if let Some(strategy) = line.strip_prefix("panic = ") {
+                panics.push((profile, strategy));
+            }
+        }
+        assert_eq!(
+            panics,
+            [("release", "\"unwind\""), ("wasm-release", "\"abort\"")]
+        );
     }
 
     // [spec:drt:req:ffi.threads/test]

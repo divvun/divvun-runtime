@@ -150,16 +150,21 @@ codegen-units = 1
 debug = "full"
 lto = true
 opt-level = 3
-panic = "abort"
+# The C ABI reports a panic through its error callback only when the panic
+# unwinds to the catch_unwind each function runs in; built to abort, a panic in
+# any call ends the host process, such as an iOS keyboard or a Java service.
+panic = "unwind"
 split-debuginfo = "packed"
 strip = false # "symbols"
 incremental = true
 rpath = true
 
-# The module behind @divvun/runtime, which js/build.mjs builds.
+# The module behind @divvun/runtime, which js/build.mjs builds. Its target
+# cannot unwind, and its std is built with panic_abort alone.
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
+panic = "abort"
 debug = false
 split-debuginfo = "off"
 incremental = false

@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-03T11:18:27.986411Z
+last_sync_at 2026-12-03T11:43:04.083562Z
 
 rule_versions (
     {id bundle, version 0}
@@ -124,6 +124,7 @@ rule_versions (
     {id ffi.memory, version 0}
     {id ffi.memory.drop, version 0}
     {id ffi.memory.exact, version 0}
+    {id ffi.panics, version 0}
     {id ffi.pipeline, version 0}
     {id ffi.pipeline.cancel, version 0}
     {id ffi.pipeline.first-value, version 0}
@@ -714,6 +715,13 @@ impl_evidence (
         {impl_name java, rule java.response-pure}
     ), rule_versions_seen (
         {id java.response-pure, version 0}
+    )}
+    {id hardening.bindings.panic-abort, covered_rules (
+        ffi.panics
+    ), covered_claims (
+        {impl_name main, rule ffi.panics}
+    ), rule_versions_seen (
+        {id ffi.panics, version 0}
     )}
     {id hardening.bindings.swift-names, covered_rules (
         swift.names
