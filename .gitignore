@@ -2,7 +2,6 @@
 __pycache__
 *.drb
 .build
-docs/site
 .x
 playground/src-tauri/gen/apple/build.xcconfig
 lol_ts/

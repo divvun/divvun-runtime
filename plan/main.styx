@@ -380,6 +380,22 @@ children (
                 id docs.mkdocs
                 title "The MkDocs workflow would publish a broken site from main"
                 kind @ci
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T10:01:47.30168Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T10:02:21.025474Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {
