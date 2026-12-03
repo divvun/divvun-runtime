@@ -35,6 +35,17 @@ producers (
     }
 )
 
+// The packages the site publishes, in the order its navigation lists them,
+// each under its label, which is also its directory in the site's URLs. A
+// package a bundle holds that is not listed here is not published.
+packages (
+    {package "cargo:divvun-runtime", producer rust, label "Rust"}
+    {package "swiftpm:DivvunRuntime", producer swift, label "Swift"}
+    {package "maven:no.divvun:divvun-runtime", producer jvm, label "Java"}
+    {package "npm:@divvun/runtime", producer wasm, label "JavaScript"}
+    {package "npm:@divvun/runtime-pipeline", producer pipeline, label "Pipelines"}
+)
+
 guides (
     {root docs/docs}
 )

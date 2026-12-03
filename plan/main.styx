@@ -462,6 +462,22 @@ children (
                     {
                         id docs.fieldbook-gaps.package-names
                         title "The site's navigation shows raw package names because naming them needs pinned versions"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T12:31:55.87567Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T14:37:33.817579Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
                 )
                 log (
