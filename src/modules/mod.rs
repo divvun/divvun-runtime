@@ -8,6 +8,10 @@
 //! before it and sends its own to the stages after. A command reads its
 //! bundle's files through the bundle's [`Context`].
 
+/// A bundle archive file, held open while a context reads it.
+#[cfg(feature = "fs")]
+pub mod archive;
+
 use std::{
     any::Any,
     borrow::Cow,
@@ -22,14 +26,12 @@ use std::{
 
 use once_cell::sync::Lazy;
 
-use async_trait::async_trait;
 #[cfg(feature = "fs")]
-use box_format::{BoxFileReader, BoxPath, Compression};
+use archive::Archive;
+use async_trait::async_trait;
 use divvun_fst::vfs::{File as _, Filesystem as _};
 #[cfg(feature = "fs")]
 use mmap_io::{MappedSlice, MemoryMappedFile, segment::Segment};
-#[cfg(feature = "fs")]
-use tokio::io::AsyncReadExt;
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::ast::{self, Command, PipelineBundle};
@@ -665,9 +667,9 @@ impl From<Vec<PipelineValue>> for PipelineValues {
 // [spec:drt:def:bundle]
 /// Where a [`Context`] reads its bundle from.
 pub enum DataRef {
-    /// A bundle archive (`.drb`) file on the host.
+    /// A bundle archive (`.drb`) file on the host, held open.
     #[cfg(feature = "fs")]
-    BoxFile(Box<BoxFileReader>),
+    BoxFile(Box<Archive>),
     /// A bundle's directory on the host, holding `pipeline.json` and an
     /// `assets` directory.
     #[cfg(feature = "fs")]
@@ -784,7 +786,7 @@ impl AsRef<[u8]> for AssetSlice<'_> {
 #[cfg(feature = "fs")]
 pub(crate) trait FstLoader:
     divvun_fst::transducer::TransducerLoader<std::fs::File>
-    + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::boxf::File>
+    + divvun_fst::transducer::TransducerLoader<archive::Member>
     + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
 {
 }
@@ -792,7 +794,7 @@ pub(crate) trait FstLoader:
 #[cfg(feature = "fs")]
 impl<T> FstLoader for T where
     T: divvun_fst::transducer::TransducerLoader<std::fs::File>
-        + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::boxf::File>
+        + divvun_fst::transducer::TransducerLoader<archive::Member>
         + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
 {
 }
@@ -848,37 +850,10 @@ impl Context {
                     .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
             }
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) => {
-                let record = bf
-                    .find(
-                        &BoxPath::new("pipeline.json")
-                            .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?,
-                    )
-                    .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
-                    .as_file()
-                    .ok_or_else(|| Error::msg("Not a file").at_file("pipeline.json"))?;
-                let json: serde_json::Value = if record.compression == Compression::Stored {
-                    let m = bf
-                        .memory_map(record)
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
-                    serde_json::from_slice(
-                        &m.as_slice()
-                            .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?,
-                    )
-                    .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
-                } else {
-                    let mut buf = Vec::with_capacity(record.decompressed_length as _);
-                    let mut reader = bf
-                        .read_bytes(record)
-                        .await
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
-                    reader
-                        .read_to_end(&mut buf)
-                        .await
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
-                    serde_json::from_slice(&buf)
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
-                };
+            DataRef::BoxFile(archive) => {
+                let bytes = archive.read(Path::new("pipeline.json"))?;
+                let json: serde_json::Value = serde_json::from_slice(&bytes.as_slice()?)
+                    .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
                 PipelineBundle::from_json(json)
                     .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
             }
@@ -942,11 +917,14 @@ impl Context {
 
     // [spec:drt:sem:bundle.assets.identity+1]
     // [spec:drt:req:bundle.assets.identity.rebuilt]
+    // [spec:drt:req:bundle.archive.changed]
     /// A process-wide identity for the file `path` resolves to, stable across
     /// `Context` instances over the same bundle or directory. A file on the
     /// host, and an archive file for its members, is known by its length and
     /// mtime as well as its path, so that an edited model, or an archive
-    /// rebuilt at the same path, reads as a different file.
+    /// rebuilt at the same path, reads as a different file. An archive's are
+    /// those it had when this context opened it, and an archive that has
+    /// changed since fails.
     #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
     pub(crate) fn file_identity(&self, path: &str) -> Result<String, Error> {
         let resolved = self.resolve_path(path)?;
@@ -965,9 +943,9 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(format!("mem:{}:{}", bundle.id, resolved.display())),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path.starts_with('@') => Ok(format!(
+            DataRef::BoxFile(archive) if !path.starts_with('@') => Ok(format!(
                 "box:{}:{}",
-                stamped(bf.path())?,
+                archive.identity(path)?,
                 resolved.display()
             )),
             #[cfg(feature = "fs")]
@@ -989,11 +967,9 @@ impl Context {
             DataRef::Memory(bundle) => T::from_path(&bundle.files, &resolved)
                 .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string())),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path_str.starts_with('@') => {
-                let reader = box_format::sync::BoxReader::open(bf.path())
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let fs = divvun_fst::vfs::boxf::Filesystem::new(&reader);
-                T::from_path(&fs, &resolved)
+            DataRef::BoxFile(archive) if !path_str.starts_with('@') => {
+                archive.check(&resolved.display().to_string())?;
+                T::from_path(&archive::Members(archive), &resolved)
                     .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))
             }
             #[cfg(feature = "fs")]
@@ -1016,28 +992,9 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(bundle.read(&resolved)?.to_vec()),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) => {
+            DataRef::BoxFile(archive) => {
                 tracing::debug!("Loading file from box file: {}", resolved.display());
-                let record = bf
-                    .find(
-                        &BoxPath::new(&resolved)
-                            .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?,
-                    )
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?
-                    .as_file()
-                    .ok_or_else(|| {
-                        Error::msg("Not a file").at_file(resolved.display().to_string())
-                    })?;
-                let mut reader = bf
-                    .read_bytes(record)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let mut buf = Vec::new();
-                reader
-                    .read_to_end(&mut buf)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                Ok(buf)
+                Ok(archive.read(&resolved)?.as_slice()?.to_vec())
             }
             #[cfg(feature = "fs")]
             DataRef::Path(_) => {
@@ -1065,30 +1022,10 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(bundle.get(&resolved)?.map(|bytes| bytes.to_vec())),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path_str.starts_with('@') => {
-                let bpath = BoxPath::new(&resolved)
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let Some(index) = bf.metadata().index(&bpath) else {
-                    return Ok(None);
-                };
-                let record = bf
-                    .metadata()
-                    .record(index)
-                    .and_then(|record| record.as_file())
-                    .ok_or_else(|| {
-                        Error::msg("Not a file").at_file(resolved.display().to_string())
-                    })?;
-                let mut reader = bf
-                    .read_bytes(record)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let mut buf = Vec::new();
-                reader
-                    .read_to_end(&mut buf)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                Ok(Some(buf))
-            }
+            DataRef::BoxFile(archive) if !path_str.starts_with('@') => archive
+                .get(&resolved)?
+                .map(|bytes| Ok(bytes.as_slice()?.to_vec()))
+                .transpose(),
             #[cfg(feature = "fs")]
             _ => match tokio::fs::read(&resolved).await {
                 Ok(contents) => Ok(Some(contents)),
@@ -1134,8 +1071,8 @@ impl Context {
                 .map(str::to_owned)
                 .collect(),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !glob.is_dev() => bf
-                .metadata()
+            DataRef::BoxFile(archive) if !glob.is_dev() => archive
+                .metadata(pattern)?
                 .iter()
                 .filter(|entry| entry.record.as_file().is_some())
                 .map(|entry| entry.path.iter().collect::<Vec<_>>().join("/"))
@@ -1179,21 +1116,9 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(AssetBytes::Memory(bundle.read(&resolved)?)),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path_str.starts_with('@') => {
-                let path_display = resolved.display().to_string();
+            DataRef::BoxFile(archive) if !path_str.starts_with('@') => {
                 tracing::debug!("Memory mapping file from box: {}", resolved.display());
-                let bpath =
-                    BoxPath::new(&resolved).map_err(|e| Error::wrap(e).at_file(&path_display))?;
-                let node = bf
-                    .find(&bpath)
-                    .map_err(|e| Error::wrap(e).at_file(&path_display))?;
-                let node = node
-                    .as_file()
-                    .ok_or_else(|| Error::msg("Not a file").at_file(&path_display))?;
-
-                bf.memory_map(node)
-                    .map(AssetBytes::Mapped)
-                    .map_err(|e| Error::wrap(e).at_file(&path_display))
+                archive.read(&resolved)
             }
             #[cfg(feature = "fs")]
             _ => {

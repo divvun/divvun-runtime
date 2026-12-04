@@ -33,6 +33,25 @@ commands read the bundle's assets.
 > A file that is not a box archive MUST fail with the archive's open error.
 > Both need the `fs` feature.
 
+> [spec:drt:req:bundle.archive.held]
+> A context over a bundle archive file MUST hold the archive open for as long
+> as it lives, and read the archive's index and every member through that one
+> handle: by `load_file`, `load_file_optional`, `memory_map_file` and
+> `load_files_glob`, by the models a command loads, and by the `INCLUDE`s of a
+> grammar. An archive written to another path and renamed or moved over the
+> archive's path while a context has it open leaves that context reading the
+> archive it opened, and `file_identity` gives its members the identity of that
+> archive (`bundle.assets.identity`).
+
+> [spec:drt:req:bundle.archive.changed]
+> Each read of an open bundle archive (`bundle.archive.held`), and
+> `file_identity`, MUST first check that the archive's length and
+> modification time are still those it had when it was opened. When either
+> differs, as when the archive is rewritten in place, it MUST fail with an
+> error saying that the bundle archive, which it names, changed while it was
+> open, as the error of the asset it was reading, and read nothing through the
+> index it opened with.
+
 > [spec:drt:req:bundle.directory]
 > `Bundle::from_path(path)` MUST load the default pipeline of an unpacked
 > bundle, and `Bundle::from_path_named(path, name)` its pipeline `name`. When

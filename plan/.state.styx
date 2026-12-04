@@ -1,10 +1,12 @@
 schema_version 7
 
-last_sync_at 2026-12-03T23:55:05.454034Z
+last_sync_at 2026-12-04T00:08:24.630887Z
 
 rule_versions (
     {id bundle, version 0}
     {id bundle.archive, version 0}
+    {id bundle.archive.changed, version 0}
+    {id bundle.archive.held, version 0}
     {id bundle.assets, version 1}
     {id bundle.assets.confined, version 1}
     {id bundle.assets.dev-paths, version 0}
@@ -1072,6 +1074,16 @@ impl_evidence (
     ), rule_versions_seen (
         {id pipeline.handle.lossless, version 0}
         {id pipeline.handle.routing, version 0}
+    )}
+    {id hardening.pipeline.drb-rewrite, covered_rules (
+        bundle.archive.changed
+        bundle.archive.held
+    ), covered_claims (
+        {impl_name main, rule bundle.archive.changed}
+        {impl_name main, rule bundle.archive.held}
+    ), rule_versions_seen (
+        {id bundle.archive.changed, version 0}
+        {id bundle.archive.held, version 0}
     )}
     {id hardening.pipeline.entry-type, covered_rules (
         pipeline.entry-type

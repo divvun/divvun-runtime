@@ -190,9 +190,9 @@ impl Bundle {
     pub async fn metadata_from_bundle<P: AsRef<Path>>(
         bundle_path: P,
     ) -> Result<Arc<PipelineBundle>, Error> {
-        let box_file = box_format::BoxFileReader::open(bundle_path).await?;
+        let archive = modules::archive::Archive::open(bundle_path)?;
         let context = Context {
-            data: modules::DataRef::BoxFile(Box::new(box_file)),
+            data: modules::DataRef::BoxFile(Box::new(archive)),
             dev: false,
             base_path: None,
         };
@@ -232,9 +232,9 @@ impl Bundle {
         pipeline_name: Option<&str>,
     ) -> Result<Bundle, Error> {
         tracing::debug!("Loading bundle");
-        let box_file = box_format::BoxFileReader::open(bundle_path).await?;
+        let archive = modules::archive::Archive::open(bundle_path)?;
         let context = Context {
-            data: modules::DataRef::BoxFile(Box::new(box_file)),
+            data: modules::DataRef::BoxFile(Box::new(archive)),
             dev: false,
             base_path: None,
         };

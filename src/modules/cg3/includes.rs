@@ -151,20 +151,8 @@ fn read_asset(context: &Context, path: &str) -> Result<Vec<u8>, Error> {
     match &context.data {
         DataRef::Memory(bundle) => Ok(bundle.read(&resolved)?.to_vec()),
         #[cfg(feature = "fs")]
-        DataRef::BoxFile(bf) if !path.starts_with('@') => {
-            let shown = resolved.display().to_string();
-            let record = box_format::BoxPath::new(&resolved)
-                .map_err(Error::wrap)
-                .and_then(|at| bf.find(&at).map_err(Error::wrap))
-                .map_err(|e| e.at_file(&shown))?
-                .as_file()
-                .ok_or_else(|| Error::msg("Not a file").at_file(&shown))?;
-            let mapped = bf
-                .memory_map(record)
-                .map_err(|e| Error::wrap(e).at_file(&shown))?;
-            Ok(crate::modules::AssetBytes::Mapped(mapped)
-                .as_slice()?
-                .to_vec())
+        DataRef::BoxFile(archive) if !path.starts_with('@') => {
+            Ok(archive.read(&resolved)?.as_slice()?.to_vec())
         }
         #[cfg(feature = "fs")]
         _ => std::fs::read(&resolved)

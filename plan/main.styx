@@ -1337,12 +1337,22 @@ children (
                         id hardening.pipeline.drb-rewrite
                         title "A .drb rewritten while a bundle has it open is read through the old archive's index"
                         kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.archive.held] [spec:drt:req:bundle.archive.changed])
+                        }
                         log (
                             {
                                 at 2026-12-03T23:48:38.607428Z
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "From batch 7: a Bundle opened from a .drb keeps the archive's index (box format) and reopens the file by path for each read. If the .drb is rewritten in place (not renamed over) while the bundle is open, later reads use old offsets on new bytes and can return another member's data. Keep the archive's file handle open for the bundle's lifetime (so a rename-over is harmless), and on each read check that the archive's length and mtime still match what was opened; if not, fail with an error that the archive changed while open, naming it. Write the rule (bundle.archive.*), and test an in-place rewrite giving that error rather than wrong bytes, and a rename-over leaving the open bundle reading its own archive."
+                            }
+
+                            {
+                                at 2026-12-04T00:02:01.229306Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
                             }
                         )
                     }

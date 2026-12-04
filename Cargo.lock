@@ -1541,6 +1541,7 @@ dependencies = [
  "jaq-std",
  "js-sys",
  "log",
+ "memmap2",
  "miette",
  "mmap-io",
  "once_cell",
