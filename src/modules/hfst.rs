@@ -878,5 +878,9 @@ mod tests {
 
 #[cfg(all(test, any(feature = "mod-divvun", feature = "mod-speech")))]
 pub(crate) mod att_tests;
-#[cfg(all(test, any(feature = "mod-divvun", feature = "mod-speech")))]
+#[cfg(all(
+    test,
+    feature = "fs",
+    any(feature = "mod-divvun", feature = "mod-speech")
+))]
 mod lookup_tests;

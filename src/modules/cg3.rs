@@ -1518,7 +1518,7 @@ mod break_before_tests;
 #[cfg(test)]
 mod break_line_tests;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "fs"))]
 mod cache_tests;
 
 #[cfg(test)]

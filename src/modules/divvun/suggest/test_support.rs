@@ -1,5 +1,8 @@
 //! What the suggest tests share.
 
+// The context `plain_report` reads its bundle through is a directory.
+#![cfg(feature = "fs")]
+
 use super::*;
 
 /// The report a `Suggester` gives for `text`, with positions in `encoding`,

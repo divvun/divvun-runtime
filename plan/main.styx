@@ -462,6 +462,14 @@ children (
                         text "Question q-7khf: Should I fix three bugs in Fieldbook's Rust producer and push them to Fieldbook's main, as with the gap fixes? | Options: Fix and push (suggested): Fix all three in Fieldbook and push to its main.; Fix, don't push: Fix them on local main only; you push.; Leave them: Accept the reports for now. | Answer from brendan@necessary.nu: chose Fix and push"
                         after_done true
                     }
+
+                    {
+                        at 2026-12-04T00:12:45.219294Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-v2as: Should I fix one more Fieldbook Rust producer gap, the #[cfg] on `#[cfg(feature = …)] mod x;` declarations, and push it to Fieldbook's main? | Options: Fix and push (suggested): Read the #[cfg] from the parent module's `mod` declaration, test it, and push to Fieldbook's main.; Leave it: The badges are already right; accept the 9 reports. | Answer from brendan@necessary.nu: chose Fix and push"
+                        after_done true
+                    }
                 )
             }
 
@@ -589,6 +597,20 @@ children (
                         author "brendan@necessary.nu"
                         kind @status
                         text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id docs.private-types
+                title "Public declarations name BoolResultMarshaler and suggest::Id, which the Rust API docs can't link"
+                kind @fix
+                log (
+                    {
+                        at 2026-12-04T00:12:04.346688Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "The one divvun-runtime-side report left in the Rust API bundle after Fieldbook 2e5b0024 (187 → 11): \"Declarations name `BoolResultMarshaler` and `divvun_runtime::modules::divvun::suggest::Id`.\" `struct BoolResultMarshaler` (src/ffi.rs:83) is private but reaches public signatures through `#[marshal(return_marshaler = …)]`; `suggest::Id` (src/modules/divvun/suggest.rs:121) is `pub` but not reachable by a public path, yet `error_mappings` (≈266) returns it. For each: make it reachable and documented if callers need it, or keep it out of the public signature (e.g. `pub(crate)` the method). Check with `./x produce rust` (producers built per fix_brief6.md) that the report is gone. Bundles before/after Fieldbook's fixes: scratchpad/fb-rust/."
                     }
                 )
             }
@@ -2449,12 +2471,34 @@ children (
                 id hardening.feature-deps
                 title "Dependencies only tests or some features use are always built, and the tests don't build with small feature sets"
                 kind @chore
+                sealed true
                 log (
                     {
                         at 2026-12-03T23:48:38.729984Z
                         author "brendan@necessary.nu"
                         kind @note
                         text "From batch 7: cargo's unused-dependency warnings (which -D warnings misses): `hound` (Cargo.toml:91) is used only by a test in src/modules/mod.rs, so it belongs in dev-dependencies (or behind the feature that test needs); `rayon` and `regex` are unused with no default features, so make them optional and enable them from the features that use them. Also, `cargo test --all-targets` doesn't build with small feature sets (e.g. mod-cg3's cache_tests need DataRef::Path, i.e. fs): gate those tests on the features they need, so `cargo test -p divvun-runtime --no-default-features --features <one module>` builds for each module. Check with cargo's own warnings, not clippy's. Whether CI runs these is docs.fieldbook-ci's call; no commit-check change unless it fits the budget."
+                    }
+
+                    {
+                        at 2026-12-04T00:10:51.73246Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-04T00:28:50.702638Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Done: hound is a dev-dependency; rayon (mod-divvun) and regex (mod-cg3, mod-divvun) are optional. Test modules that build a directory bundle (cg3 cache_tests, hfst lookup_tests, suggest's tests and test_support, the archive identity tests) are gated on fs or on the modules they need, so `cargo test -p divvun-runtime --no-default-features --features=<f> --all-targets --no-run` builds for '', fs, mod-hfst, mod-cg3, mod-ssml, mod-jq, mod-divvun, mod-speech, ffi and deno, with no cargo unused-dependency warning in any of them. No commit check added: building tests for those sets cold takes minutes, past the 60 s budget. Left for later: crates/divvun-runtime-wasm/Cargo.toml lists divvun-runtime, futures-util and serde_json as dependencies, but its host build (the lib's unit tests) uses them only in tests and the example, so cargo warns them unused on the host; moving them to the wasm target's dependencies plus dev-dependencies needs the wasm e2e run."
+                    }
+
+                    {
+                        at 2026-12-04T00:28:50.882087Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }

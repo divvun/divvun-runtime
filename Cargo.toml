@@ -79,8 +79,8 @@ indexmap = { workspace = true }
 inventory = { workspace = true }
 log = { workspace = true }
 once_cell = { workspace = true }
-rayon = { workspace = true }
-regex = { workspace = true }
+rayon = { workspace = true, optional = true }
+regex = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 slab = { workspace = true }
@@ -91,7 +91,6 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing = { workspace = true }
 cffi = { workspace = true, optional = true }
 miette = { workspace = true }
-hound = { workspace = true }
 async-stream = { workspace = true }
 fluent = { workspace = true }
 fluent-bundle = { workspace = true }
@@ -112,6 +111,8 @@ web-sys = { version = "0.3.95", features = ["Blob", "BlobPropertyBag", "ErrorEve
 [dev-dependencies]
 # Tests write the bundles they read from memory.
 box-format = { workspace = true, features = ["writer"] }
+# A test reads back the WAV an audio buffer writes.
+hound = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tracing-subscriber = { workspace = true }
@@ -184,8 +185,8 @@ fs = [
     "tokio/io-util",
 ]
 mod-hfst = ["hfst"]
-mod-cg3 = ["cg3"]
-mod-divvun = ["mod-cg3", "mod-hfst"]
+mod-cg3 = ["cg3", "dep:regex"]
+mod-divvun = ["mod-cg3", "mod-hfst", "dep:rayon", "dep:regex"]
 # The synthesizer takes its models as memory maps, and is C besides.
 mod-speech = ["divvun-speech", "mod-hfst", "mod-cg3", "fs"]
 mod-ssml = ["ssml-parser"]

@@ -1,3 +1,6 @@
+// The context these tests read their bundle through is a directory.
+#![cfg(feature = "fs")]
+
 use super::test_support::plain_report;
 
 // [spec:drt:req:divvun.suggest-encoding/test]

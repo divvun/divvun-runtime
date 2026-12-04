@@ -1,3 +1,6 @@
+// The context these tests read their bundle through is a directory.
+#![cfg(feature = "fs")]
+
 use super::test_support::plain_report;
 
 /// A cohort whose readings suggest `viesut` at weight 9 and `viessu` at

@@ -1,3 +1,6 @@
+// The context these tests read their bundle through is a directory.
+#![cfg(feature = "fs")]
+
 use super::*;
 
 // [spec:drt:req:divvun.suggest-ignore/test]
