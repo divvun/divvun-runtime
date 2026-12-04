@@ -2502,6 +2502,20 @@ children (
                     }
                 )
             }
+
+            {
+                id hardening.wasm-deps
+                title "The wasm crate's host build carries three dependencies only its wasm build uses"
+                kind @chore
+                log (
+                    {
+                        at 2026-12-04T01:01:35.351242Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "From batch 8: crates/divvun-runtime-wasm/Cargo.toml `futures-util` (:25), `divvun-runtime` (:26) and `serde_json` (:28) warn as unused (cargo's warning) on the host build. Move each to the wasm target's dependencies, plus dev-dependencies where the host unit tests need them, and run the wasm e2e (`node js/build.mjs --test && cd js && deno test --allow-read test/`) to show nothing broke. Also, the troubleshooting guide (docs/docs/reference/troubleshooting.md) doesn't list d794aee's \"the bundle archive `<path>` changed while it was open\" error; add it in the same batch, under docs.troubleshooting's conventions."
+                    }
+                )
+            }
         )
     }
 
@@ -2520,6 +2534,29 @@ children (
                 id tests.ts-api
                 title "Tests for the TypeScript API's untested rules"
                 deps (docs.spec-guides)
+                sealed true
+                log (
+                    {
+                        at 2026-12-04T00:51:55.274984Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-04T10:23:10.662645Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Tests: src/ts/api_tests.rs, 10 of them. Three read what `generate` writes (ts-api+1, ts-api.command-fn+2, ts-api.jsdoc). Seven run or type-check it with Deno, under feature `deno` (ts-api+1, ts-api.command-fn+2, ts-api.core+1, ts-api.core.registry, ts-api.core.ref); the type-check runs `deno check` with no file named, in the script's directory. Left untested: ts-api.core's `ValueType`s `bytes` and `json`, and a `PipelineValue` that is an array (init.ts makes no entry but `StringEntry`, and no test passes an array as input). ts-api.jsdoc: a module struct's own JSDoc is checked to be there, not its text, and its fields' JSDoc is compared word by word, not by its spacing. ts-api.core.registry: an unnamed command's id is checked to be hexadecimal, not random. ts-api.core: the registry being cleared before each pipeline function is tested through `ts::pipeline::dump_ast`, which the CLI's bundle and dump-ast commands call, not through the CLI binary. No code disagreed with its rule."
+                    }
+
+                    {
+                        at 2026-12-04T10:23:14.085069Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {
@@ -2568,6 +2605,13 @@ children (
                         author "brendan@necessary.nu"
                         kind @note
                         text "Also, from batch 5: src/util/asset_cache.rs:179 (`racing_callers_share_one_load`) waits on a Barrier with no timeout, so a deadlock in the single-flight load hangs the test instead of failing it; give it a timeout. tests/ssml_breaks_only.rs duplicates the SSML helpers of tests/ssml_leading_break.rs; share them."
+                    }
+
+                    {
+                        at 2026-12-04T01:01:35.514503Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also: run the Java (`bindings/java/gradlew -p bindings/java test`) and Swift suites by hand against a fresh release FFI build. Their commit checks only rerun when their own files change, so neither has run since d794aee changed how a .drb is read. If they pass, consider adding the library's sources to the Java platform's file list in .config/nplan/config.styx so its check reruns when the library changes (budget permitting)."
                     }
                 )
             }

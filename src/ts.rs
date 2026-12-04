@@ -738,3 +738,6 @@ mod generate_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod api_tests;
