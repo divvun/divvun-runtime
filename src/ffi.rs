@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(plain.to_string(), "it broke");
     }
 
-    fn slice(s: &str) -> cffi::Slice<u8> {
+    pub(super) fn slice(s: &str) -> cffi::Slice<u8> {
         cffi::Slice {
             data: s.as_ptr().cast_mut(),
             len: s.len(),
@@ -584,12 +584,12 @@ mod tests {
     }
 
     /// The context under which [`keep_error`] keeps a message in `error`.
-    fn context(error: &mut Option<String>) -> *mut c_void {
+    pub(super) fn context(error: &mut Option<String>) -> *mut c_void {
         (error as *mut Option<String>).cast()
     }
 
     /// Keeps the message in the `Option<String>` that `context` points to.
-    extern "C" fn keep_error(data: *const u8, len: usize, context: *mut c_void) {
+    pub(super) extern "C" fn keep_error(data: *const u8, len: usize, context: *mut c_void) {
         let message = unsafe { std::slice::from_raw_parts(data, len) };
         let error = unsafe { &mut *context.cast::<Option<String>>() };
         *error = Some(String::from_utf8_lossy(message).into_owned());
@@ -612,9 +612,8 @@ mod tests {
     }
 
     /// An unpacked bundle whose pipeline reverses its input.
-    fn reversing_bundle() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        let pipeline = serde_json::json!({
+    pub(super) fn reversing_bundle() -> tempfile::TempDir {
+        bundle_of(serde_json::json!({
             "entry": { "value_type": "string" },
             "output": { "ref": "rev" },
             "commands": {
@@ -626,9 +625,67 @@ mod tests {
                     "returns": "string"
                 }
             }
-        });
+        }))
+    }
+
+    pub(super) fn bundle_of(pipeline: serde_json::Value) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("pipeline.json"), pipeline.to_string()).unwrap();
         dir
+    }
+
+    /// What `call` returns, given [`keep_error`] and a context for it, and
+    /// the message the callback was handed, if it was.
+    pub(super) fn calling<T>(
+        call: impl FnOnce(cffi::ErrCallback, *mut c_void) -> T,
+    ) -> (T, Option<String>) {
+        let mut error = None;
+        let returned = call(Some(keep_error), context(&mut error));
+        (returned, error)
+    }
+
+    /// The bytes of `slice`, which the library returned, freed with
+    /// [`DRT_Vec_drop`] once copied, or `None` if its data is null.
+    pub(super) fn taken(slice: cffi::Slice<u8>) -> Option<Vec<u8>> {
+        if slice.data.is_null() {
+            return None;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(slice.data, slice.len) }.to_vec();
+        unsafe { DRT_Vec_drop(slice) };
+        Some(bytes)
+    }
+
+    /// What the pipeline `pipe` gives for `input`, through
+    /// [`DRT_PipelineHandle_forward`], or the error it fails with.
+    pub(super) fn forward(
+        pipe: *mut PipelineHandle,
+        input: &str,
+    ) -> std::result::Result<Vec<u8>, String> {
+        let (output, error) =
+            calling(|e, c| unsafe { DRT_PipelineHandle_forward(pipe, slice(input), e, c) });
+        taken(output).ok_or_else(|| error.unwrap())
+    }
+
+    /// What the bundle `bundle` gives for `input` with `config`, through
+    /// [`DRT_Bundle_runPipeline`], or the error it fails with.
+    pub(super) fn run(
+        bundle: *const Bundle,
+        input: &str,
+        config: &str,
+    ) -> std::result::Result<Vec<u8>, String> {
+        let (output, error) = calling(|e, c| unsafe {
+            DRT_Bundle_runPipeline(bundle, slice(input), slice(config), e, c)
+        });
+        taken(output).ok_or_else(|| error.unwrap())
+    }
+
+    /// Loads the bundle at `path` through [`DRT_Bundle_fromPath`], and fails
+    /// the test if it does not load.
+    pub(super) fn loaded(path: &std::path::Path) -> *const Bundle {
+        let path = slice(path.to_str().unwrap());
+        let (bundle, error) = calling(|e, c| unsafe { DRT_Bundle_fromPath(path, e, c) });
+        assert!(!bundle.is_null(), "{error:?}");
+        bundle
     }
 
     // [spec:drt:req:ffi.errors.arguments+1/test]
@@ -770,3 +827,10 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod abi_tests;
+#[cfg(test)]
+mod bundle_tests;
+#[cfg(test)]
+mod pipeline_tests;

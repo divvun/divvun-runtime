@@ -595,7 +595,7 @@ impl CommandRunner for Cgspell {
 }
 
 #[cfg(all(test, feature = "fs"))]
-mod is_correct_tests;
+pub(crate) mod is_correct_tests;
 
 #[cfg(test)]
 mod tests {

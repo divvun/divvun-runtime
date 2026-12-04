@@ -76,7 +76,7 @@ fn generator_att(strings: &str) -> String {
 /// Writes into `dir` a bundle whose one command, `suggest`, is
 /// `divvun.suggest` with the fixtures' generator, `errors.json` and
 /// messages.
-fn write_suggest_bundle(dir: &Path) {
+pub(crate) fn write_suggest_bundle(dir: &Path) {
     let assets = dir.join("assets");
     std::fs::create_dir_all(&assets).unwrap();
     write_hfstol(

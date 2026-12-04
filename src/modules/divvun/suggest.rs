@@ -1835,7 +1835,7 @@ mod blank_tests;
 mod encoding_tests;
 
 #[cfg(all(test, feature = "fs"))]
-mod fixture_tests;
+pub(crate) mod fixture_tests;
 
 #[cfg(test)]
 mod ignore_tests;

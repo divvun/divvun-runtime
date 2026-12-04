@@ -2526,6 +2526,29 @@ children (
                 id tests.ffi
                 title "Tests for the C ABI's untested rules"
                 deps (docs.spec-guides hardening.cffi)
+                sealed true
+                log (
+                    {
+                        at 2026-12-04T00:31:22.394364Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-04T00:48:10.924509Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Every ffi.* rule now has a test, through the C ABI (src/ffi/abi_tests.rs, bundle_tests.rs, pipeline_tests.rs). Clauses left untested, and why: ffi.abi — that the static library exports the symbols and the shared library re-exports them is checked by naming each function in Rust and by crates/divvun-runtime-ffi's `pub use`, not by reading either library's symbol table; ffi.memory — \"freeing a pipeline stops its stages\" has nothing at the C ABI to observe it by (the stage tasks hold the commands' Arcs, which no public API reaches), and is PipelineHandle's Drop (pipeline.handle.drop); ffi.pipeline.first-value — \"bytes as they are\" (no command gives bytes, and the C ABI forwards only strings) and \"audio as a WAV file\" (needs a voice model the repo lacks); ffi.bundle.commands — \"else the error id itself\" (every id in the suggest fixtures has a title in en or se) and a positive multi-word entry (the test speller has none; a spaced string is shown refused). No code disagreed with its rule."
+                    }
+
+                    {
+                        at 2026-12-04T00:48:11.213603Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

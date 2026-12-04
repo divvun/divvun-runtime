@@ -1,6 +1,6 @@
 mod blanktag;
-mod cgspell;
-mod suggest;
+pub(crate) mod cgspell;
+pub(crate) mod suggest;
 
 pub use blanktag::Blanktag;
 pub use cgspell::Cgspell;

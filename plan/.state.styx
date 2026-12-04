@@ -434,6 +434,7 @@ assertions (
     {id docs.troubleshooting, kind @complete, author "brendan@necessary.nu", at 2026-12-03T23:40:13.96534Z}
     {id hardening.feature-builds, kind @complete, author "brendan@necessary.nu", at 2026-12-03T23:47:09.445328Z}
     {id hardening.feature-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-04T00:28:50.882087Z}
+    {id tests.ffi, kind @complete, author "brendan@necessary.nu", at 2026-12-04T00:48:11.213603Z}
 )
 
 impl_evidence (

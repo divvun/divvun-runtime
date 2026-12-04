@@ -10,7 +10,7 @@ const VIESSU: &str = "0\t1\tv\tv\t0\n1\t2\ti\ti\t0\n2\t3\te\te\t0\n3\t4\ts\ts\t0
 
 /// Writes into `dir` a bundle whose one command is cgspell, with `VIESSU` as
 /// both its acceptor and its error model.
-fn write_speller_bundle(dir: &Path) {
+pub(crate) fn write_speller_bundle(dir: &Path) {
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     write_hfstol(&dir.join("assets/viessu.hfstol"), VIESSU);
     let model = serde_json::json!({ "type": "path", "value": "viessu.hfstol" });
