@@ -2721,6 +2721,7 @@ children (
                     {
                         id tests.rest.modules
                         title "Tests for the modules' untested rules: cg3, divvun, hfst, jq, speech, spell and ssml"
+                        sealed true
                         log (
                             {
                                 at 2026-12-06T20:55:11.669005Z
@@ -2734,6 +2735,20 @@ children (
                                 author "brendan@necessary.nu"
                                 kind @status
                                 text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T22:08:51.595378Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Every untested cg3.*, divvun.*, hfst.*, jq.*, speech.*, spell.* and ssml.* rule has a test but the three below (tests/{utility_modules,hfst_tokenize,blanktag,cgspell_build,suggest_rules,spell_suggest,speech_phon,speech_normalize}.rs, tests/cg3_parse.rs, tests/vislcg3_config.rs, cgspell/is_correct_tests.rs). The models are written by the tests: pmatch tokenizers compiled with hfst-rs, optimized-lookup transducers from AT&T text (tests/common), and THFST spellers converted from those with divvun-fst's convert module. tests/ssml_breaks_only.rs and tests/ssml_leading_break.rs now share tests/common's tokenizer and pipeline helpers. Left untested, and why:\n- divvun.suggest.overlap: the code disagrees with the rule. expand_errs (src/modules/divvun/suggest.rs:1195 and :1212) widens an error that only touches another (`f.end >= e.start`, `f.start <= e.end`), as libdivvun's suggest.cpp:951 does, but the rule widens only one that starts or ends inside the other.\n- speech.tts: synthesis needs a voice model and a vocoder, which the repo does not have.\n- speech.tts.args: what it says about the run's configuration (speaker, language, pace, raw_audio, word_timings) shows only in synthesis; building's argument errors are tested under speech.tts.args-errors.\nParts of tested rules left out: hfst.tokenize's single run state across inputs, and two commands loading a tokenizer once (hfst.tokenize.model); blanktag commands sharing one analyser (divvun.blanktag.model); speech.normalize's compound parts (DRT tags have their own tests); spell.suggest.models read from an archive in memory."
+                            }
+
+                            {
+                                at 2026-12-06T22:14:39.426728Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
                             }
                         )
                     }

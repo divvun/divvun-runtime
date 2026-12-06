@@ -1,6 +1,6 @@
 schema_version 7
 
-last_sync_at 2026-12-06T21:20:34.725739Z
+last_sync_at 2026-12-06T22:14:39.639591Z
 
 rule_versions (
     {id bundle, version 0}
@@ -446,7 +446,7 @@ assertions (
     {id tests.cli, kind @complete, author "brendan@necessary.nu", at 2026-12-06T20:50:27.466796Z}
     {id hardening.cli.test-flags, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:00:21.932973Z}
     {id tests.rest.pipeline, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:20:34.504697Z}
-    {id tests.rest.modules, kind @doing, author "brendan@necessary.nu", at 2026-12-06T21:22:24.149463Z}
+    {id tests.rest.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:14:39.426728Z}
 )
 
 impl_evidence (

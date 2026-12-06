@@ -92,7 +92,7 @@ pub fn hfstol(path: &Path, att: &str) {
 }
 
 /// A path of a transducer: its input symbols, and each output it gives
-/// them with its weight.
+/// them with its weight, its symbols separated by spaces.
 pub type AttPath = (Vec<String>, Vec<(&'static str, f32)>);
 
 /// AT&T text for a transducer that takes each path's input, a symbol at a
@@ -108,9 +108,15 @@ pub fn att(paths: &[AttPath]) -> String {
             next += 1;
         }
         for (output, weight) in outputs {
-            lines.push(format!("{state}\t{next}\t@0@\t{output}\t{weight}"));
-            lines.push(format!("{next}\t0"));
-            next += 1;
+            let mut from = state;
+            let mut weight = *weight;
+            for symbol in output.split(' ') {
+                lines.push(format!("{from}\t{next}\t@0@\t{symbol}\t{weight}"));
+                weight = 0.0;
+                from = next;
+                next += 1;
+            }
+            lines.push(format!("{from}\t0"));
         }
     }
     lines.join("\n") + "\n"
@@ -182,4 +188,49 @@ pub fn load_error(result: Result<Bundle, divvun_runtime::bundle::Error>) -> (Str
     let error = result.err().expect("loading fails");
     let help = error.help().map(|h| h.to_string()).unwrap_or_default();
     (error.to_string(), help)
+}
+
+/// The `pipeline.json` of a bundle whose one pipeline is the one command
+/// `module.command` with `args`, run on a string.
+pub fn pipeline_json(command: &str, args: serde_json::Value) -> Vec<u8> {
+    let (module, command) = command.split_once('.').unwrap();
+    let pipeline = json!({
+        "entry": { "value_type": "string" },
+        "output": { "ref": "c" },
+        "commands": {
+            "c": {
+                "module": module,
+                "command": command,
+                "args": args,
+                "input": { "ref": "#/entry" },
+                "returns": "string"
+            }
+        }
+    });
+    serde_json::to_vec(&pipeline).unwrap()
+}
+
+/// The bytes of a `.drb` holding `files`, stored as `divvun-runtime bundle`
+/// stores them.
+pub async fn drb(files: &[(&str, &[u8])]) -> Vec<u8> {
+    use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bundle.drb");
+    let mut writer = BoxFileWriter::create_with_alignment(&path, 16)
+        .await
+        .unwrap();
+    for (name, bytes) in files {
+        writer
+            .insert(
+                &CompressionConfig::new(Compression::Stored),
+                BoxPath::new(name).unwrap(),
+                &mut std::io::Cursor::new(bytes.to_vec()),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+    }
+    writer.finish().await.unwrap();
+    std::fs::read(&path).unwrap()
 }
