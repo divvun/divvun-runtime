@@ -78,9 +78,11 @@ type PipelineHandleBoxRefMarshaler = cffi::BoxRefMarshaler<PipelineHandle>;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 // [spec:drt:req:ffi.errors+1]
-/// `cffi::BoolMarshaler` has no fallible form. This one reports an error
-/// through the callback and returns false.
-struct BoolResultMarshaler;
+/// How a function that answers yes or no and can fail, such as
+/// [`DRT_Bundle_isCorrect`], returns: its `Foreign` type is `u8`, 1 for yes
+/// and 0 for no. On failure the function calls the error callback and
+/// returns 0. `cffi::BoolMarshaler` has no form that can fail.
+pub struct BoolResultMarshaler;
 
 impl cffi::ReturnType for BoolResultMarshaler {
     type Foreign = u8;

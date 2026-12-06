@@ -605,12 +605,27 @@ children (
                 id docs.private-types
                 title "Public declarations name BoolResultMarshaler and suggest::Id, which the Rust API docs can't link"
                 kind @fix
+                sealed true
                 log (
                     {
                         at 2026-12-04T00:12:04.346688Z
                         author "brendan@necessary.nu"
                         kind @note
                         text "The one divvun-runtime-side report left in the Rust API bundle after Fieldbook 2e5b0024 (187 → 11): \"Declarations name `BoolResultMarshaler` and `divvun_runtime::modules::divvun::suggest::Id`.\" `struct BoolResultMarshaler` (src/ffi.rs:83) is private but reaches public signatures through `#[marshal(return_marshaler = …)]`; `suggest::Id` (src/modules/divvun/suggest.rs:121) is `pub` but not reachable by a public path, yet `error_mappings` (≈266) returns it. For each: make it reachable and documented if callers need it, or keep it out of the public signature (e.g. `pub(crate)` the method). Check with `./x produce rust` (producers built per fix_brief6.md) that the report is gone. Bundles before/after Fieldbook's fixes: scratchpad/fb-rust/."
+                    }
+
+                    {
+                        at 2026-12-06T19:56:44.745714Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T20:14:04.636085Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }

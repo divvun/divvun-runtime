@@ -260,13 +260,6 @@ impl Suggest {
         }) as _)
     }
 
-    // [spec:drt:req:divvun.suggest.errors-json]
-    /// The bundle's `errors.json`: each error id, in file order, with the tags
-    /// and tag patterns that map to it. Empty if the bundle has none.
-    pub fn error_mappings(&self) -> &Arc<IndexMap<String, Vec<Id>>> {
-        &self.error_mappings
-    }
-
     // [spec:drt:req:divvun.suggest.preferences]
     /// Locales the bundle has an `errors-<lang>.ftl` message file for, sorted.
     pub fn message_locales(&self) -> Vec<String> {
