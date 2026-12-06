@@ -19,7 +19,7 @@ platforms (
                 cmd "cargo clippy --workspace --exclude divvun-rt-playground --all-targets -- -D warnings && cargo clippy -p divvun-runtime --lib --no-default-features --features mod-hfst,mod-cg3,mod-divvun,mod-ssml,mod-jq -- -D warnings && cargo clippy -p divvun-runtime --lib --no-default-features --features ffi -- -D warnings && for f in '' fs mod-hfst mod-cg3 mod-ssml mod-jq; do cargo clippy -p divvun-runtime --lib --no-default-features --features=$f -- -D warnings || exit 1; done"
             }
             test {
-                cmd "cargo test -p divvun-runtime"
+                cmd "cargo test -p divvun-runtime && cargo test -p divvun-runtime-macros"
             }
         }
     }

@@ -1880,6 +1880,19 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.suggest-overlap
+                        title "divvun.suggest widens errors that only touch, which divvun.suggest.overlap says it widens only when they overlap"
+                        log (
+                            {
+                                at 2026-12-06T22:37:38.021676Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found by tests.rest.modules. `expand_errs` (src/modules/divvun/suggest.rs ≈1195 `f.end >= e.start`, ≈1212 `f.start <= e.end`) also widens two errors that only touch: with exclusive ends, an error ending exactly where the next starts counts as overlapping, so each is widened over the other. libdivvun does the same (suggest.cpp:1061 and :1078). docs/spec/modules/divvun.md's divvun.suggest.overlap says only an error that starts or ends inside another is widened. divvun.suggest.overlap is left untested until this is settled; a question asks which should hold."
+                            }
+                        )
+                    }
                 )
             }
 
@@ -2577,6 +2590,35 @@ children (
 
                     {
                         at 2026-12-06T20:31:49.218491Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.checks-macros
+                title "No commit check runs the macros crate's tests"
+                kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-06T22:37:38.270892Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Found by tests.rest.pipeline (953cf3a), which added macros/src/tests.rs. Those tests run only under `cargo test -p divvun-runtime-macros`; the rust platform's test check runs `cargo test -p divvun-runtime`, and clippy compiles them without running them. Add the macros crate to the rust platform's test command in .config/nplan/config.styx, measure it against the 60 s budget, and give the timings in the commit body."
+                    }
+
+                    {
+                        at 2026-12-06T22:38:37.803532Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T22:40:46.957443Z
                         author "brendan@necessary.nu"
                         kind @status
                         text "Doing → Done (nplan complete)"
