@@ -1574,6 +1574,7 @@ dependencies = [
  "divvun-runtime",
  "futures-util",
  "fwdansi",
+ "hfst",
  "libc",
  "miette",
  "once_cell",

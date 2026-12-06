@@ -2558,6 +2558,29 @@ children (
                 id tests.cli
                 title "Tests for the CLI's untested rules"
                 deps (docs.spec-guides)
+                sealed true
+                log (
+                    {
+                        at 2026-12-06T20:32:12.060565Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T20:44:25.685188Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Every cli.* rule now has a test that drives the CLI binary (cli/tests/{commands,run,repl,pipelines,highlight}.rs; the REPL through a pseudo-terminal). Parts of rules left untested, and why:\n- cli: the theme guessed from the terminal's background when stderr is a terminal (needs a terminal that answers the colour query), and coloured logs on a terminal stderr (only the uncoloured, piped case is tested).\n- cli.external: the playground lookup after DRT_PLAYGROUND (the macOS /Applications app, `divvun-rt-playground` on PATH) and \"fails when there is none\": the result depends on what the machine has installed. `--parallel` is not observable from a test.\n- cli.highlight: the CLI's background guess (dark/light) is tested only through get_default_theme_for_background.\n- cli.repl: history written at an interrupt (the test's terminal is not the REPL's controlling terminal, so ^C raises no SIGINT), and the theme's backgrounds and colours in the REPL.\n- cli.repl.output: audio written as a WAV file (needs a voice model).\nFound, not fixed: cli/src/command/test.rs:66 also passes `--hide-stacktraces` to `deno test`, which cli.external's command line does not list."
+                    }
+
+                    {
+                        at 2026-12-06T20:50:27.466796Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
             }
 
             {

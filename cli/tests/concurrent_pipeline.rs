@@ -112,6 +112,7 @@ fn concurrent_runs_sync_and_dump_ast_all_succeed() {
 }
 
 // [spec:drt:req:cli.pipeline-json+1/test]
+// [spec:drt:def:cli.ast+1/test]
 #[cfg(unix)]
 #[test]
 fn a_linked_pipeline_uses_its_real_directory() {

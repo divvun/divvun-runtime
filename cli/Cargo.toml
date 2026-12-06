@@ -36,6 +36,12 @@ tracing.workspace = true
 regex.workspace = true
 crossterm.workspace = true
 
+[dev-dependencies]
+# The tests write the generator a suggest command loads, and highlight HTML
+# as the playground does.
+hfst.workspace = true
+syntax-highlight = { path = "../crates/syntax-highlight", features = ["html"] }
+
 [target.'cfg(windows)'.dependencies]
 fwdansi = "1.1.0"
 
