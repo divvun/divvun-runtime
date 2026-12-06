@@ -178,24 +178,35 @@ mod tests {
             std::sync::LazyLock::new(Default::default);
         let loads = Arc::new(AtomicUsize::new(0));
         let barrier = Arc::new(Barrier::new(CALLERS));
+        let (results_tx, results_rx) = std::sync::mpsc::channel();
 
-        let handles: Vec<_> = (0..CALLERS)
-            .map(|_| {
-                let loads = Arc::clone(&loads);
-                let barrier = Arc::clone(&barrier);
-                std::thread::spawn(move || {
-                    barrier.wait();
-                    cache_get_or_load(&MAP, "k".into(), || {
-                        loads.fetch_add(1, Ordering::SeqCst);
-                        std::thread::sleep(std::time::Duration::from_millis(50));
-                        Ok::<_, Infallible>(Arc::new("v".to_string()))
-                    })
-                    .unwrap()
+        for _ in 0..CALLERS {
+            let loads = Arc::clone(&loads);
+            let barrier = Arc::clone(&barrier);
+            let results = results_tx.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                let value = cache_get_or_load(&MAP, "k".into(), || {
+                    loads.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    Ok::<_, Infallible>(Arc::new("v".to_string()))
                 })
+                .unwrap();
+                let _ = results.send(value);
+            });
+        }
+        drop(results_tx);
+
+        // Joining a thread stuck in the load would hang the test; a wait
+        // with a timeout fails it.
+        let wait = std::time::Duration::from_secs(10);
+        let results: Vec<_> = (0..CALLERS)
+            .map(|_| {
+                results_rx
+                    .recv_timeout(wait)
+                    .expect("every caller gets the value")
             })
             .collect();
-
-        let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
         assert_eq!(loads.load(Ordering::SeqCst), 1);
         assert!(results.windows(2).all(|w| Arc::ptr_eq(&w[0], &w[1])));
     }

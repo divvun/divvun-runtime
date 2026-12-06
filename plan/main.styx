@@ -2678,12 +2678,34 @@ children (
                     {
                         id tests.rest.pipeline
                         title "Tests for the untested bundle.*, pipeline.*, module.* and example.* rules"
+                        sealed true
                         log (
                             {
                                 at 2026-12-06T20:55:11.485028Z
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "Rules: every untested bundle*, pipeline.*, module.* and example.* rule (`nplan spec untested`). Also: src/util/asset_cache.rs:179 (`racing_callers_share_one_load`) waits on a Barrier with no timeout, so a deadlock in the single-flight load hangs the test instead of failing it; give it a timeout."
+                            }
+
+                            {
+                                at 2026-12-06T21:01:35.077147Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T21:20:10.795035Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Every untested bundle*, pipeline.*, module.* and example.* rule now has a test (tests/{bundle_forms,pipeline_definition,pipeline_stages,module_registry}.rs, src/modules/identity_tests.rs, src/util/worker.rs, macros/src/tests.rs). pipeline_stages.rs and module_registry.rs register test-only commands (`test.*`, `probe.count`) through inventory to see envelopes, configurations and builds. The asset cache's racing-callers test now waits at most 10 s for each caller. Left untested, and why:\n- module.worker.in-place: only a build without threads (wasm32 without atomics) compiles it; the host and the wasm package the e2e tests build both have threads.\n- module.register: the compile errors for an `output` type outside the eleven, and for a command type without `facet::Facet` or `new`, need a compile-fail harness (trybuild), which the repo does not have. The missing-key and unknown-key errors are tested on the attribute parser in macros/src/tests.rs; those tests run under `cargo test -p divvun-runtime-macros`, which no commit check runs.\n- module.struct: the build failure for a struct with unnamed fields lies in the proc-macro entry, which cannot run outside a compile.\n- bundle.context: that every command of a Bundle gets the same context is not observable from outside the crate; the context's own fields are tested.\n- pipeline.definition.dev: the CLI's naming of `_dev` functions and leaving them out of .drb archives are cli.* behaviour, tested there (cli.bundle.dev).\n- pipeline.handle.wiring: \"every channel is made before any stage starts\" is not observable."
+                            }
+
+                            {
+                                at 2026-12-06T21:20:34.504697Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
                             }
                         )
                     }

@@ -497,3 +497,6 @@ fn parse_struct_module(token_iter: &mut TokenIter) -> ParseResult<String> {
 
     Ok(lit.as_str().to_string())
 }
+
+#[cfg(test)]
+mod tests;

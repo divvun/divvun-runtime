@@ -271,6 +271,49 @@ mod tests {
         assert_eq!(worker.call(1).await, Err(WorkerGone));
     }
 
+    // [spec:drt:req:module.worker.serial/test]
+    /// While the handler works on a request, one more waits in the channel,
+    /// and a third caller waits for room without holding up its thread.
+    #[tokio::test]
+    async fn one_request_runs_and_one_waits() {
+        let (started_tx, mut started) = tokio::sync::mpsc::unbounded_channel();
+        let (gate, gate_rx) = std::sync::mpsc::channel::<()>();
+        let worker: Arc<Worker<u32, u32>> = Arc::new(spawn(move || {
+            move |n: u32| {
+                started_tx.send(n).unwrap();
+                gate_rx.recv().unwrap();
+                n
+            }
+        }));
+        let call = |n: u32| {
+            let worker = Arc::clone(&worker);
+            tokio::spawn(async move { worker.call(n).await })
+        };
+        let soon = Duration::from_secs(5);
+
+        let first = call(1);
+        let next = tokio::time::timeout(soon, started.recv());
+        assert_eq!(next.await.expect("the first starts"), Some(1));
+        let second = call(2);
+        let third = call(3);
+        // The runtime has one thread: the sleep ends only if no waiting
+        // caller blocks it.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(started.try_recv().is_err(), "two requests at once");
+        assert_eq!(worker.tx.capacity(), 0, "the second waits in the channel");
+        assert!(!third.is_finished());
+
+        for (n, call) in [(1, first), (2, second), (3, third)] {
+            if n > 1 {
+                let next = tokio::time::timeout(soon, started.recv());
+                assert_eq!(next.await.expect("the next starts"), Some(n));
+            }
+            gate.send(()).unwrap();
+            let answer = tokio::time::timeout(soon, call).await;
+            assert_eq!(answer.expect("an answer").unwrap(), Ok(n));
+        }
+    }
+
     // [spec:drt:def:module.worker/test]
     /// `init` runs on the worker thread, so a handler may close over state that
     /// is not `Send`, and that state persists across calls.

@@ -1517,6 +1517,9 @@ where
     fn name(&self) -> &'static str;
 }
 
+#[cfg(all(test, feature = "fs", any(feature = "mod-hfst", feature = "mod-cg3")))]
+mod identity_tests;
+
 #[cfg(test)]
 mod context_tests {
     use super::*;
