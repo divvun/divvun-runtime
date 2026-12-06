@@ -451,6 +451,7 @@ assertions (
     {id tests.rest.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:14:39.426728Z}
     {id tests.rest.bindings, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:33:40.382702Z}
     {id hardening.checks-macros, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:40:46.957443Z}
+    {id hardening.modules.suggest-overlap, kind @complete, author "brendan@necessary.nu", at 2026-12-06T23:19:11.714725Z}
 )
 
 impl_evidence (

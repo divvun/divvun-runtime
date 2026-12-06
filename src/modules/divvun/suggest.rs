@@ -1194,7 +1194,7 @@ fn expand_errs(errs: &mut [GrammarErr], text: &str) {
         let (left, right) = errs.split_at_mut(i);
         let e = &mut right[0];
         for f in left.iter().rev() {
-            if f.start < e.start && f.end >= e.start {
+            if f.start < e.start && f.end > e.start {
                 let len = e.start - f.start;
                 let add = &text[f.start..e.start];
                 e.form = format!("{}{}", add, e.form);
@@ -1211,7 +1211,7 @@ fn expand_errs(errs: &mut [GrammarErr], text: &str) {
         let (left, right) = errs.split_at_mut(i + 1);
         let e = &mut left[i];
         for f in right.iter() {
-            if f.end > e.end && f.start <= e.end {
+            if f.end > e.end && f.start < e.end {
                 let len = f.end - e.end;
                 let add = &text[e.end..f.end];
                 e.form = format!("{}{}", e.form, add);
