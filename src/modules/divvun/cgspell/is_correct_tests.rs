@@ -47,3 +47,15 @@ async fn the_empty_string_is_refused() {
         assert!(cgspell.is_correct(no_letter).unwrap(), "{no_letter:?}");
     }
 }
+
+// [spec:drt:def:divvun.cgspell.models/test]
+#[tokio::test]
+async fn commands_over_the_same_models_share_a_speller() {
+    let dir = tempfile::tempdir().unwrap();
+    write_speller_bundle(dir.path());
+    let first = Bundle::from_path(dir.path()).await.unwrap();
+    let second = Bundle::from_path(dir.path()).await.unwrap();
+    let (_, a) = first.command::<Cgspell>(None).unwrap();
+    let (_, b) = second.command::<Cgspell>(None).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&a.speller, &b.speller));
+}

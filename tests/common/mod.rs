@@ -71,3 +71,103 @@ pub async fn tokenize(script: &str, output: &str, inputs: &[&str]) -> Vec<Vec<St
     }
     outputs
 }
+
+/// Writes at `path` the weighted optimized-lookup transducer the AT&T text
+/// `att` describes, `@0@` being epsilon.
+pub fn hfstol(path: &Path, att: &str) {
+    use hfst::hfst_transducer::HfstTransducer;
+    use hfst::transducer::Transducer;
+
+    let transducer =
+        HfstTransducer::<Transducer>::read_in_att_format_file(&mut att.as_bytes(), "@0@", false)
+            .unwrap();
+    let mut out = HfstOutputStream::new_filename(
+        path.to_str().unwrap(),
+        ImplementationType::HFST_OLW_TYPE,
+        true,
+    )
+    .unwrap();
+    out.write(&transducer).unwrap();
+    out.close();
+}
+
+/// A path of a transducer: its input symbols, and each output it gives
+/// them with its weight.
+pub type AttPath = (Vec<String>, Vec<(&'static str, f32)>);
+
+/// AT&T text for a transducer that takes each path's input, a symbol at a
+/// time, to each of its outputs with its weight.
+pub fn att(paths: &[AttPath]) -> String {
+    let mut lines = Vec::new();
+    let mut next = 1;
+    for (input, outputs) in paths {
+        let mut state = 0;
+        for symbol in input {
+            lines.push(format!("{state}\t{next}\t{symbol}\t@0@\t0"));
+            state = next;
+            next += 1;
+        }
+        for (output, weight) in outputs {
+            lines.push(format!("{state}\t{next}\t@0@\t{output}\t{weight}"));
+            lines.push(format!("{next}\t0"));
+            next += 1;
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Loads, from a bundle directory, a pipeline of the one command
+/// `module.command` with `args`, whose entry takes `value_type`. `assets`
+/// writes the bundle's assets into the directory it is given.
+pub async fn load_with_assets(
+    value_type: &str,
+    command: &str,
+    args: serde_json::Value,
+    assets: impl FnOnce(&Path),
+) -> (
+    tempfile::TempDir,
+    Result<Bundle, divvun_runtime::bundle::Error>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("assets")).unwrap();
+    assets(&dir.path().join("assets"));
+    let (module, command) = command.split_once('.').unwrap();
+    let definition = divvun_runtime::ast::PipelineBundle::from_json(json!({
+        "entry": { "value_type": value_type },
+        "output": { "ref": "c" },
+        "commands": {
+            "c": {
+                "module": module,
+                "command": command,
+                "args": args,
+                "input": { "ref": "#/entry" },
+                "returns": "string"
+            }
+        }
+    }))
+    .unwrap();
+    let bundle = Bundle::from_definition(definition, dir.path(), None).await;
+    (dir, bundle)
+}
+
+/// The values `input` gives through `bundle`, or the error it fails with.
+pub async fn run(
+    bundle: &Bundle,
+    input: PipelineValue,
+) -> Result<Vec<PipelineValue>, divvun_runtime::modules::Error> {
+    let handle = bundle.create(json!({})).await.unwrap();
+    let mut stream = handle.forward(input).await;
+    let mut values = Vec::new();
+    while let Some(value) = stream.next().await {
+        values.push(value?);
+    }
+    Ok(values)
+}
+
+/// The help of the error a bundle failed to load with.
+pub fn load_error(result: Result<Bundle, divvun_runtime::bundle::Error>) -> (String, String) {
+    use miette::Diagnostic;
+    let error = result.err().expect("loading fails");
+    let help = error.help().map(|h| h.to_string()).unwrap_or_default();
+    (error.to_string(), help)
+}

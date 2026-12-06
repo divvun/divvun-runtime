@@ -1969,6 +1969,14 @@ children (
                                 kind @status
                                 text "Todo → Doing (nplan start)"
                             }
+
+                            {
+                                at 2026-12-06T21:47:00.9073Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "The user accepted the size cost of panic = \"unwind\" in release (dylib +16.5%, about +1.6 MB stripped per architecture) on 2026-12-06: no separate abort profile for iOS."
+                                after_done true
+                            }
                         )
                     }
                 )
