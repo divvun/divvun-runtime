@@ -108,3 +108,33 @@ fn a_later_tab_leaves_depth_and_base_form() {
         ]
     );
 }
+
+/// The readings `stream` gives: depth, base form and tags, or the error.
+fn readings(stream: &str) -> Vec<String> {
+    Output::new(stream)
+        .iter()
+        .take(16)
+        .flat_map(|block| match block {
+            Ok(Block::Cohort(cohort)) => cohort
+                .readings
+                .iter()
+                .map(|r| format!("{} {} [{}]", r.depth, r.base_form, r.tags.join("|")))
+                .collect(),
+            Ok(other) => vec![format!("block {other}")],
+            Err(ParseError::InvalidLine(_)) => vec!["invalid line".to_string()],
+            Err(ParseError::InvalidReading(_)) => vec!["invalid reading".to_string()],
+        })
+        .collect()
+}
+
+// [spec:drt:syn:cg3.stream.reading/test]
+#[test]
+fn readings_are_a_quoted_base_form_and_tags() {
+    let stream = "\"<a b>\"\n\t\"a b\" \"form x\"phon  N\n\t\t\"b\" V <W:0>\n";
+    assert_eq!(
+        readings(stream),
+        ["1 a b [\"form x\"phon|N]", "2 b [V|<W:0>]"]
+    );
+    assert_eq!(readings("\t\"a\" N\n"), ["invalid reading"]);
+    assert_eq!(readings("\"<a>\"\n\tN \"a\"\n"), ["invalid reading"]);
+}

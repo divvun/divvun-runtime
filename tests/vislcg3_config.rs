@@ -4,10 +4,13 @@ use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
 use futures_util::StreamExt;
 use serde_json::json;
 
-/// What a pipeline of `cg3.vislcg3` alone, with `config` as its `config`
-/// argument, gives for a cohort with two readings, the grammar selecting
-/// the noun.
-async fn disambiguate(config: serde_json::Value) -> String {
+/// A bundle whose pipeline is `cg3.vislcg3` alone, with `config` as its
+/// `config` argument when given, the grammar selecting the noun.
+async fn load(config: Option<serde_json::Value>) -> Result<Bundle, divvun_runtime::bundle::Error> {
+    let mut args = json!({ "model_path": { "type": "path", "value": "grammar.cg3" } });
+    if let Some(config) = config {
+        args["config"] = json!({ "type": "Vislcg3Config", "value": config });
+    }
     let pipeline = json!({
         "entry": { "value_type": "string" },
         "output": { "ref": "cg" },
@@ -15,10 +18,7 @@ async fn disambiguate(config: serde_json::Value) -> String {
             "cg": {
                 "module": "cg3",
                 "command": "vislcg3",
-                "args": {
-                    "model_path": { "type": "path", "value": "grammar.cg3" },
-                    "config": { "type": "Vislcg3Config", "value": config }
-                },
+                "args": args,
                 "input": { "ref": "#/entry" },
                 "returns": "string"
             }
@@ -36,10 +36,13 @@ async fn disambiguate(config: serde_json::Value) -> String {
         serde_json::to_vec(&pipeline).unwrap(),
     )
     .unwrap();
-    let bundle = Bundle::from_path(dir.path())
-        .await
-        .expect("the bundle loads");
-    let handle = bundle.create(json!({})).await.expect("a pipeline");
+    Bundle::from_path(dir.path()).await
+}
+
+/// What `bundle` gives, started with `handle_config`, for a cohort with two
+/// readings.
+async fn run(bundle: &Bundle, handle_config: serde_json::Value) -> String {
+    let handle = bundle.create(handle_config).await.expect("a pipeline");
     let stream = "\"<viessu>\"\n\t\"viessu\" N Sg\n\t\"viessut\" V Ind\n";
     let mut values = handle.forward(PipelineValue::String(stream.into())).await;
     match values
@@ -51,6 +54,30 @@ async fn disambiguate(config: serde_json::Value) -> String {
         PipelineValue::String(s) => s,
         other => panic!("vislcg3 gives a string, not {other}"),
     }
+}
+
+async fn disambiguate(config: serde_json::Value) -> String {
+    let bundle = load(Some(config)).await.expect("the bundle loads");
+    run(&bundle, json!({})).await
+}
+
+// [spec:drt:req:cg3.vislcg3.trace/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn trace_keeps_removed_readings_and_tags_rules() {
+    let traced = disambiguate(json!({ "trace": true })).await;
+    let expected = "\"<viessu>\"\n\t\"viessu\" N Sg SELECT:3\n;\t\"viessut\" V Ind SELECT:3\n";
+    assert_eq!(traced, expected);
+
+    let plain = load(None).await.unwrap();
+    let handle_config = json!({ "cg": { "trace": true } });
+    assert_eq!(
+        run(&plain, handle_config).await,
+        "\"<viessu>\"\n\t\"viessu\" N Sg\n"
+    );
+
+    let error = load(Some(json!({ "trace": "yes" }))).await.err().unwrap();
+    let help = miette::Diagnostic::help(&error).unwrap().to_string();
+    assert_eq!(help, "at pipeline.json:/commands/cg/args/config");
 }
 
 // [spec:drt:req:cg3.vislcg3-config/test]
