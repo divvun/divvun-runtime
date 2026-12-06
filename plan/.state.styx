@@ -446,6 +446,7 @@ assertions (
     {id tests.cli, kind @complete, author "brendan@necessary.nu", at 2026-12-06T20:50:27.466796Z}
     {id hardening.cli.test-flags, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:00:21.932973Z}
     {id tests.rest.pipeline, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:20:34.504697Z}
+    {id tests.rest.modules, kind @doing, author "brendan@necessary.nu", at 2026-12-06T21:22:24.149463Z}
 )
 
 impl_evidence (

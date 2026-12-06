@@ -2720,6 +2720,13 @@ children (
                                 kind @note
                                 text "Rules: every untested cg3.*, divvun.*, hfst.*, jq.*, speech.*, spell.* and ssml.* rule (`nplan spec untested`). Speech rules that need a voice model: test argument handling and errors only; download nothing. Also: tests/ssml_breaks_only.rs duplicates the SSML helpers of tests/ssml_leading_break.rs; share them."
                             }
+
+                            {
+                                at 2026-12-06T21:22:24.149463Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
                         )
                     }
 
