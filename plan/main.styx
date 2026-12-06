@@ -2756,12 +2756,34 @@ children (
                     {
                         id tests.rest.bindings
                         title "Tests for the untested java.*, swift.* and wasm.* rules, and the Java and Swift suites run by hand"
+                        sealed true
                         log (
                             {
                                 at 2026-12-06T20:55:11.820012Z
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "Rules: every untested java*, swift* and wasm.* rule (`nplan spec untested`). Include swift.c-module: with a plain `import CDivvunRuntime` (7cb29f6) the compiler no longer enforces that no C type appears in the Swift binding's public API; verify it with a test (e.g. extract the symbol graph, or check the public declarations) that fails on any CDivvunRuntime type or raw pointer. Also run the Java (`bindings/java/gradlew -p bindings/java test`) and Swift suites by hand against a fresh release FFI build: neither has run since d794aee changed how a .drb is read. If they pass, consider adding the library's sources to the Java platform's file list in .config/nplan/config.styx so its check reruns when the library changes (measure against the 60 s budget)."
+                            }
+
+                            {
+                                at 2026-12-06T22:15:15.172703Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T22:33:40.168843Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "java, java.bundle.null-arguments and java.library are tested in bindings/java/src/test/java/no/divvun/runtime/ApiTest.java (the WithoutJna class loader moved out of PipelineResponseTest into its own file, so both use it); swift and swift.c-module in bindings/swift/Tests/DivvunRuntimeTests/InterfaceTests.swift, which reads the header and the sources and fails on any C name, Unsafe pointer or OpaquePointer in a public declaration, or on an import of CDivvunRuntime other than a plain one; wasm.package.glue in js/runtime/glue.test.ts. Both suites ran by hand against a fresh release FFI build (cargo build -p divvun-runtime-ffi --release --no-default-features, 16 min cold on a loaded machine): Java 21 tests, Swift 17 tests, all passing, so nothing broke since d794aee. I did not add the library's sources to the Java platform's file list: its check runs Gradle against target/release without building it, so a library change would rerun the tests against the stale library, and building it in the check takes far more than the 60 s budget. Left untested: wasm.host.start. Its spawn-before-start_host half cannot be reached through the glue (every glue call that spawns needs the runtime startRuntime makes), and its second-start_host half only through calling the raw glue's startRuntime twice, which neither the wrapper nor the e2e harness (js/test) exposes; testing it needs a hook in crates/divvun-runtime-wasm."
+                            }
+
+                            {
+                                at 2026-12-06T22:33:40.382702Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
                             }
                         )
                     }
