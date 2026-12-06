@@ -164,6 +164,18 @@ pub async fn run(
     Ok(values)
 }
 
+/// The values `input` gives through `handle`, each of which must be one.
+pub async fn run_handle(
+    handle: &divvun_runtime::ast::PipelineHandle,
+    input: PipelineValue,
+) -> Vec<PipelineValue> {
+    let stream = handle.forward(input).await;
+    stream
+        .map(|value| value.expect("the input runs"))
+        .collect()
+        .await
+}
+
 /// The help of the error a bundle failed to load with.
 pub fn load_error(result: Result<Bundle, divvun_runtime::bundle::Error>) -> (String, String) {
     use miette::Diagnostic;
