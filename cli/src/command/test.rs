@@ -6,7 +6,7 @@ use walkdir::WalkDir;
 
 use crate::{cli::TestArgs, shell::Shell};
 
-// [spec:drt:sem:cli.external]
+// [spec:drt:sem:cli.external+1]
 fn collect_ts_files(path: &PathBuf) -> miette::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
 
@@ -31,7 +31,7 @@ fn collect_ts_files(path: &PathBuf) -> miette::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-// [spec:drt:sem:cli.external]
+// [spec:drt:sem:cli.external+1]
 pub async fn test(_shell: &mut Shell, args: TestArgs) -> miette::Result<()> {
     let exe_path = std::env::current_exe().into_diagnostic()?;
 

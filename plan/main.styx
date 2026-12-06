@@ -2136,6 +2136,35 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.cli.test-flags
+                        title "cli.external lists the flags `test` passes to deno test, but not --hide-stacktraces (cli/src/command/test.rs:66)"
+                        kind @docs
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.301974Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found by tests.cli (cc33adc). `test` runs `deno test --hide-stacktraces --parallel --allow-ffi --allow-env --no-check`, but docs/spec/cli.md's cli.external lists every flag except --hide-stacktraces. The code is right; add the flag to the rule, bump it, move the impl and /test annotations to the new version, and assert the flag in the test that checks the others (cli/tests). Put the leaf that goes Stale in the commit's ids."
+                            }
+
+                            {
+                                at 2026-12-06T20:57:15.664132Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T21:00:21.932973Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
                 )
             }
 
@@ -2645,6 +2674,46 @@ children (
                 id tests.rest
                 title "Tests for every other untested rule: pipelines, bundles, modules, wasm and the bindings"
                 deps (docs.spec-guides)
+                children (
+                    {
+                        id tests.rest.pipeline
+                        title "Tests for the untested bundle.*, pipeline.*, module.* and example.* rules"
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.485028Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Rules: every untested bundle*, pipeline.*, module.* and example.* rule (`nplan spec untested`). Also: src/util/asset_cache.rs:179 (`racing_callers_share_one_load`) waits on a Barrier with no timeout, so a deadlock in the single-flight load hangs the test instead of failing it; give it a timeout."
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.rest.modules
+                        title "Tests for the modules' untested rules: cg3, divvun, hfst, jq, speech, spell and ssml"
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.669005Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Rules: every untested cg3.*, divvun.*, hfst.*, jq.*, speech.*, spell.* and ssml.* rule (`nplan spec untested`). Speech rules that need a voice model: test argument handling and errors only; download nothing. Also: tests/ssml_breaks_only.rs duplicates the SSML helpers of tests/ssml_leading_break.rs; share them."
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.rest.bindings
+                        title "Tests for the untested java.*, swift.* and wasm.* rules, and the Java and Swift suites run by hand"
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.820012Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Rules: every untested java*, swift* and wasm.* rule (`nplan spec untested`). Include swift.c-module: with a plain `import CDivvunRuntime` (7cb29f6) the compiler no longer enforces that no C type appears in the Swift binding's public API; verify it with a test (e.g. extract the symbol graph, or check the public declarations) that fails on any CDivvunRuntime type or raw pointer. Also run the Java (`bindings/java/gradlew -p bindings/java test`) and Swift suites by hand against a fresh release FFI build: neither has run since d794aee changed how a .drb is read. If they pass, consider adding the library's sources to the Java platform's file list in .config/nplan/config.styx so its check reruns when the library changes (measure against the 60 s budget)."
+                            }
+                        )
+                    }
+                )
                 log (
                     {
                         at 2026-12-03T14:53:55.014215Z

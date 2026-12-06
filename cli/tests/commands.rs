@@ -148,7 +148,7 @@ Deno.test("LIB_PATH is the CLI", () => {
 });
 "#;
 
-// [spec:drt:sem:cli.external/test]
+// [spec:drt:sem:cli.external+1/test]
 #[test]
 fn test_runs_deno_with_lib_path_set() {
     let dir = tempfile::tempdir().unwrap();
@@ -172,7 +172,10 @@ fn test_runs_deno_with_lib_path_set() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
-    assert!(stdout(&output).contains("1 failed"), "{}", stdout(&output));
+    let failed = stdout(&output);
+    assert!(failed.contains("1 failed"), "{failed}");
+    assert!(failed.contains("LIB_PATH is"), "{failed}");
+    assert!(!failed.contains("file://"), "a stack trace: {failed}");
 
     let empty = tempfile::tempdir().unwrap();
     for args in [&["test"][..], &["test", "."]] {
@@ -186,7 +189,7 @@ fn test_runs_deno_with_lib_path_set() {
     }
 }
 
-// [spec:drt:sem:cli.external/test]
+// [spec:drt:sem:cli.external+1/test]
 #[cfg(unix)]
 #[test]
 fn playground_opens_the_path_in_drt_playground() {

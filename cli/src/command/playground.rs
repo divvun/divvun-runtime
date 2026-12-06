@@ -7,7 +7,7 @@ use miette::IntoDiagnostic;
 use crate::cli::PlaygroundArgs;
 use crate::shell::Shell;
 
-// [spec:drt:sem:cli.external]
+// [spec:drt:sem:cli.external+1]
 pub fn playground(_shell: &mut Shell, args: PlaygroundArgs) -> miette::Result<()> {
     let path = args.path.unwrap_or_else(|| env::current_dir().unwrap());
 
@@ -25,7 +25,7 @@ pub fn playground(_shell: &mut Shell, args: PlaygroundArgs) -> miette::Result<()
     Ok(())
 }
 
-// [spec:drt:sem:cli.external]
+// [spec:drt:sem:cli.external+1]
 fn find_playground_binary() -> miette::Result<PathBuf> {
     if let Ok(custom_path) = env::var("DRT_PLAYGROUND") {
         let path = PathBuf::from(custom_path);

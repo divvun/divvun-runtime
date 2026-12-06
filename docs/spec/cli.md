@@ -258,11 +258,11 @@ pipelines are written in, bundles them, and runs pipelines and bundles.
 
 ## Other programs
 
-> [spec:drt:sem:cli.external]
+> [spec:drt:sem:cli.external+1]
 > `test` runs the given `.ts` files and those under each given directory, or
 > those under `tests/` when none is given, with
-> `deno test --parallel --allow-ffi --allow-env --no-check`, setting `LIB_PATH`
-> to the CLI's own executable, whose C ABI the tests load. Arguments after `--`
+> `deno test --hide-stacktraces --parallel --allow-ffi --allow-env --no-check`,
+> setting `LIB_PATH` to the CLI's own executable, whose C ABI the tests load. Arguments after `--`
 > go to the tests; `test` fails when it finds no test file, and exits with
 > Deno's status when Deno fails. `playground` opens a path, by default the
 > current directory, in the playground found at `DRT_PLAYGROUND`, then on macOS

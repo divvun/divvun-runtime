@@ -150,7 +150,7 @@ pub struct ListArgs {
     pub path: Option<PathBuf>,
 }
 
-// [spec:drt:sem:cli.external]
+// [spec:drt:sem:cli.external+1]
 #[derive(Parser, Debug)]
 pub struct PlaygroundArgs {
     #[clap(index = 1)]
@@ -158,7 +158,7 @@ pub struct PlaygroundArgs {
     pub path: Option<PathBuf>,
 }
 
-// [spec:drt:sem:cli.external]
+// [spec:drt:sem:cli.external+1]
 #[derive(Parser, Debug)]
 pub struct TestArgs {
     /// Test files to run
