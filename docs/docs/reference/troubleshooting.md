@@ -112,6 +112,26 @@ link, which may be a directory the path goes through.
 **Solution**: Copy the file into `assets/`, or make the link point at a file
 inside them.
 
+### Bundle archive changed
+
+**Error**:
+```
+Error:   × the bundle archive `/path/to/bundle.drb` changed while it was open
+  help: at tokeniser.pmhfst
+```
+
+A program that has loaded a `.drb` keeps the file open, and before each read
+of an asset checks that the file still has the length and modification time
+it had when it was opened. Once something writes over the file in place,
+such as `cp` copying another bundle onto it, every read fails, whether a new
+pipeline loads its assets or a running step reads one. The error names the
+asset being read.
+
+**Solution**: Load the bundle again. To replace a bundle that a program has
+loaded, remove the old file before writing the new one, as
+`divvun-runtime bundle` does, or rename the new one over it: the program
+goes on reading the archive it opened, and the next load reads the new one.
+
 ### EXTERNAL rule refused
 
 **Error**:

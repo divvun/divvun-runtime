@@ -2522,12 +2522,27 @@ children (
                 id hardening.wasm-deps
                 title "The wasm crate's host build carries three dependencies only its wasm build uses"
                 kind @chore
+                sealed true
                 log (
                     {
                         at 2026-12-04T01:01:35.351242Z
                         author "brendan@necessary.nu"
                         kind @note
                         text "From batch 8: crates/divvun-runtime-wasm/Cargo.toml `futures-util` (:25), `divvun-runtime` (:26) and `serde_json` (:28) warn as unused (cargo's warning) on the host build. Move each to the wasm target's dependencies, plus dev-dependencies where the host unit tests need them, and run the wasm e2e (`node js/build.mjs --test && cd js && deno test --allow-read test/`) to show nothing broke. Also, the troubleshooting guide (docs/docs/reference/troubleshooting.md) doesn't list d794aee's \"the bundle archive `<path>` changed while it was open\" error; add it in the same batch, under docs.troubleshooting's conventions."
+                    }
+
+                    {
+                        at 2026-12-06T20:14:37.280597Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T20:31:49.218491Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
                     }
                 )
             }
