@@ -1915,6 +1915,57 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.cg3-tag-hash
+                        title "cg3-rs hashes flagged tags unlike vislcg3, so the branch refuses most C++-compiled grammars"
+                        kind @fix
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-09T13:55:29.43257Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found reproducing issue #56. With cg3 at bdae5cd, `printf 'test nuvviD\\n' | divvun-runtime run -p ~/git/necessary/divvun/pipeline-examples/grammar-sma/bundle.drb` fails: \"could not load CG-3 grammar valency.bin: binary grammar is malformed at byte 45338: tag 1135 stores hash 0xedc412e4, but its text, type and seed give 0x01977c2b\". Loading every .cg3b under pipeline-examples/*/assets with cg3's CompiledGrammar::from_cg3b: 79 of 94 fail the same way, every failing tag a regex one; main (cg3 9005fb1) loads them. The check is cg3-rs 58e8df2f (\"Read every .cg3b as untrusted bytes\", checks.rs stored_hashes), which the branch's bump to bdae5cd took in.\n\nRoot cause: the C++ Tag::rehash (Tag.cpp:217-256) folds its markers with narrow literals, `hash_value(\"^\"|\"META:\"|\"VAR:\"|\"LVAR:\"|\"SET:\"|\"i\"|\"r\"|\"v\", hash)`, which pick the `const char*` overload: SuperFastHash over bytes (inlines.hpp:212). cg3-rs's Tag::rehash (crates/cg3/src/tag.rs:393) folds them with hash_value_str, the UTF-16 overload, so every tag with one of those flags hashes differently from vislcg3. Hashing the \"r\" byte-wise from the plain hash reproduces the stored hash exactly for `\".*lijhtere\"` (0xedc412e4), `\"<[.!?:;·…¶]+>\"` (0xaa1ca9a1), `\".*đđ.*\"` (0x669ec95c) and `\"<(.*)að>\"` (0x6381905b). Those eight are the C++'s only narrow-literal hash_value calls. The runtime itself writes no .cg3b."
+                            }
+
+                            {
+                                at 2026-12-09T14:18:29.986137Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-09T14:24:21.617341Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Fixed in cg3-rs 40d846d3 (\"fix: Hash a tag's flag markers byte-wise, as vislcg3 does\", cg3-rs node tag-marker-hash), pushed to its main. Tag::rehash now folds the eight markers through hash_value_bytes, the const char* overload; the tag text stays on the UTF-16 one. cg3-rs's Tag.md rule already said so. cg3-rs has no current-format .cg3b that vislcg3 wrote among its fixtures (only test/*/grammar.cg3b.10043, legacy revisions it does not read), so its test checks rehash against the four stored hashes instead. A .cg3b that cg3-rs itself wrote before 40d846d3 stores the old hashes for flagged tags and is now refused; the runtime writes none. Bumped here with cargo update -p cg3 (bdae5cd2 -> 40d846d3, also taking in 695303b8, 0ec18678, 1c4c214f; cg3::embed::UnreadableInclude keeps its path). Survey, as a temporary example since deleted: CompiledGrammar::from_cg3b with allow_external false on every .cg3b (by magic) under pipeline-examples/*/assets: 94 of 94 load. grammar-sma now runs on `test nuvviD`. Checks: cargo test -p divvun-runtime-cli (54 passed), cargo test -p divvun-runtime (345 passed), nplan check (rust/cli, rust/playground build/format/lint, rust/deno all ok)."
+                            }
+
+                            {
+                                at 2026-12-09T14:24:21.758552Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.suggestion-order
+                        title "Speller suggestions are not in weight order in the grammar checker (issue #56)"
+                        kind @fix
+                        deps (hardening.modules.cg3-tag-hash)
+                        log (
+                            {
+                                at 2026-12-09T13:55:29.571859Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "https://github.com/divvun/divvun-runtime/issues/56 (Sjur Moshagen): on divvun.uit.no's stable sma grammar checker, `test nuvviD` gives the speller's version lines as suggestions to \"nuvviD\" in this order: lang, giella-core, hfst, build, speller, errmodel, corpus, deps. \"The first suggestion should be the second one, and the fifth should be first\", i.e. speller first, then lang. nuvviD is the speller's built-in word whose suggestions are its version lines, in an order its weights set. divvun.suggest orders speller suggestions by their cgspell <W:> weight, cheapest first (order_by_weight, suggest.rs ≈946), on main as on the branch. Find out where the order goes wrong (the speller's weights, cgspell's <W:>, a CG rule, or suggest) by running the pipeline with --break-after at each step. The local bundle ~/git/necessary/divvun/pipeline-examples/grammar-sma/bundle.drb is from Oct 2025, so its speller and version lines may differ from the deployed one (sma 4.7.0, built 2026-12-02); say so if that limits the conclusion."
+                            }
+                        )
+                    }
                 )
             }
 
