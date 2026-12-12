@@ -2,17 +2,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 
-/// Words spoken so far, as a synthesizer's state, and how many times one was
-/// built.
-fn words(builds: &Arc<AtomicUsize>) -> RebuildOnPanic<Vec<String>> {
-    let builds = Arc::clone(builds);
-    RebuildOnPanic::new(move || {
-        builds.fetch_add(1, Ordering::SeqCst);
-        Ok(Vec::new())
-    })
-    .unwrap()
-}
-
 /// Speaks `word` on a blocking task as `speak_sentence` does, panicking
 /// after the state has taken it when `word` is `panic`.
 async fn speak(words: &Arc<RebuildOnPanic<Vec<String>>>, word: &str) -> Result<Vec<String>, Error> {
@@ -29,36 +18,82 @@ async fn speak(words: &Arc<RebuildOnPanic<Vec<String>>>, word: &str) -> Result<V
     .await?
 }
 
-// [spec:drt:req:speech.tts.recover/test]
-#[tokio::test]
-async fn a_panic_fails_only_its_own_input() {
-    let builds = Arc::new(AtomicUsize::new(0));
-    let state = Arc::new(words(&builds));
+/// What `speak` gives for each of `words`, each list of words spoken or
+/// error as `error: <message>`.
+async fn spoken(state: &Arc<RebuildOnPanic<Vec<String>>>, words: &[&str]) -> Vec<String> {
+    let mut seen = Vec::new();
+    for word in words {
+        seen.push(match speak(state, word).await {
+            Ok(spoken) => format!("{spoken:?}"),
+            Err(error) => format!("error: {error}"),
+        });
+    }
+    seen
+}
 
-    assert_eq!(speak(&state, "viessu").await.unwrap(), ["viessu"]);
-    let error = speak(&state, "panic").await.unwrap_err();
-    assert!(error.to_string().contains("speech::tts"), "{error}");
-    assert_eq!(speak(&state, "dállu").await.unwrap(), ["dállu"]);
-    assert_eq!(speak(&state, "ja").await.unwrap(), ["dállu", "ja"]);
-    assert_eq!(builds.load(Ordering::SeqCst), 2);
+fn fails_only_the_panicking_input(seen: Vec<String>) -> Result<(), String> {
+    match seen.as_slice() {
+        [first, failed, after, next, builds]
+            if first == r#"["viessu"]"#
+                && failed.starts_with("error: ")
+                && failed.contains("speech::tts")
+                && after == r#"["dállu"]"#
+                && next == r#"["dállu", "ja"]"#
+                && builds == "2 builds" =>
+        {
+            Ok(())
+        }
+        _ => Err(format!("saw {seen:#?}")),
+    }
 }
 
 // [spec:drt:req:speech.tts.recover/test]
 #[tokio::test]
-async fn a_failed_rebuild_is_tried_again() {
-    let builds = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&builds);
-    let state = Arc::new(
-        RebuildOnPanic::new(move || match counted.fetch_add(1, Ordering::SeqCst) {
+async fn a_panic_fails_only_its_own_input() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let builds = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&builds);
+        let state = RebuildOnPanic::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(Vec::new())
+        })
+        .unwrap();
+        let mut seen = spoken(&Arc::new(state), &["viessu", "panic", "dállu", "ja"]).await;
+        seen.push(format!("{} builds", builds.load(Ordering::SeqCst)));
+        seen
+    }
+    fails_only_the_panicking_input(step().await)
+}
+
+fn tries_the_rebuild_again(seen: Vec<String>) -> Result<(), String> {
+    match seen.as_slice() {
+        [panicked, failed, after, builds]
+            if panicked.starts_with("error: ")
+                && failed.starts_with("error: ")
+                && failed.contains("did not load")
+                && after == r#"["dállu"]"#
+                && builds == "3 builds" =>
+        {
+            Ok(())
+        }
+        _ => Err(format!("saw {seen:#?}")),
+    }
+}
+
+// [spec:drt:req:speech.tts.recover/test]
+#[tokio::test]
+async fn a_failed_rebuild_is_tried_again() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let builds = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&builds);
+        let state = RebuildOnPanic::new(move || match counted.fetch_add(1, Ordering::SeqCst) {
             1 => Err(Error::msg("the models did not load")),
             _ => Ok(Vec::new()),
         })
-        .unwrap(),
-    );
-
-    speak(&state, "panic").await.unwrap_err();
-    let error = speak(&state, "viessu").await.unwrap_err();
-    assert!(error.to_string().contains("did not load"), "{error}");
-    assert_eq!(speak(&state, "dállu").await.unwrap(), ["dállu"]);
-    assert_eq!(builds.load(Ordering::SeqCst), 3);
+        .unwrap();
+        let mut seen = spoken(&Arc::new(state), &["panic", "viessu", "dállu"]).await;
+        seen.push(format!("{} builds", builds.load(Ordering::SeqCst)));
+        seen
+    }
+    tries_the_rebuild_again(step().await)
 }
