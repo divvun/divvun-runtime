@@ -2993,12 +2993,20 @@ children (
                     {
                         id tests.shape.cg3-util
                         title "Shape the cg3 module's and src/util's tests"
+                        sealed true
                         log (
                             {
                                 at 2026-12-12T13:34:40.343083Z
                                 author "brendan@necessary.nu"
                                 kind @status
                                 text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T14:50:00.999853Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
                             }
                         )
                     }
