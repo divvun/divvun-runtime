@@ -272,9 +272,6 @@ mod tests {
     // [spec:drt:req:runtime.forward.load/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_bundle_that_does_not_load_fails_building() -> Result<(), String> {
-        /// What building the command gives with no `pipeline_path`, with one
-        /// to a bundle that is missing and with one to a bundle that does not
-        /// load, each error as its help.
         async fn step() -> Vec<String> {
             let dir = tempfile::tempdir().unwrap();
             let assets = dir.path().join("assets");

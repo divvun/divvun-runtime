@@ -1,6 +1,5 @@
 use super::*;
 
-/// What `parse_opts_prefix` gave: the pace, and the text after the prefix.
 struct Opts {
     pace: f32,
     text: String,

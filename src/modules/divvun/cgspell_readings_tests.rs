@@ -29,7 +29,6 @@ fn sugg(value: &str, weight: f32) -> Suggestion {
     Suggestion::new(value.into(), divvun_fst::types::Weight(weight), None)
 }
 
-/// What `split_lemma` gave: the lemma, then its tags.
 fn lemma_then_tags((lemma, tags): (&str, Vec<&str>)) -> Vec<String> {
     std::iter::once(lemma)
         .chain(tags)
@@ -140,7 +139,8 @@ fn splits_on_multibyte_boundaries() -> Result<(), String> {
 fn prints_reading_with_multiword_lemma() -> Result<(), String> {
     fn step() -> String {
         let form = sugg("Divvun speller for Northern Sami", 1.0);
-        print_readings(&[form.clone()], &form, &tags())
+        let analyses = [form.clone()];
+        print_readings(&analyses, &form, &tags())
     }
     fn assert(printed: String) -> Result<(), String> {
         let want = "\t\"Divvun speller for Northern Sami\" <W:1> <WA:1> <spelled> \

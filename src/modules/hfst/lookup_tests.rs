@@ -56,9 +56,6 @@ fn shares_and_names_what_fails(seen: Vec<String>) -> Result<(), String> {
 // [spec:drt:req:hfst.lookup/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn commands_over_one_file_share_its_transducer() -> Result<(), String> {
-    /// Whether two loads of one file give one transducer, what it gives for
-    /// `ab`, then what loading a file that is no transducer and one that is
-    /// missing gives.
     async fn step() -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
         let assets = dir.path().join("assets");

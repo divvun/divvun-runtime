@@ -263,8 +263,6 @@ mod tests {
     // [spec:drt:req:spell.suggest-output/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_model_that_does_not_load_fails_building() -> Result<(), String> {
-        /// What building the command gives with each of its models missing,
-        /// each error as its help.
         async fn step() -> Vec<String> {
             let (_dir, context) = speller_bundle();
             let mut helps = Vec::new();

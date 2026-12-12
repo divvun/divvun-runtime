@@ -18,8 +18,6 @@ fn leaves_out_what_it_ignores(reported: Vec<Vec<String>>) -> Result<(), String> 
 // [spec:drt:req:divvun.suggest-ignore/test]
 #[tokio::test]
 async fn ignore_leaves_errors_out_by_tag() -> Result<(), String> {
-    /// Each error `form:id` the report gives with `ignore: ["ignored",
-    /// "missing"]`, then with `ignore: ["missing"]`.
     async fn step() -> Vec<Vec<String>> {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("assets")).unwrap();

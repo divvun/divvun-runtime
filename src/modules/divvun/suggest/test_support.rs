@@ -41,7 +41,6 @@ pub(super) async fn plain_report(text: &str, encoding: Option<&str>) -> GrammarO
     plain_suggester(&no_messages().await).run(text, encoding)
 }
 
-/// Each error's form and the span it covers, as `"<form>" <start>..<end>`.
 pub(super) fn spans(errs: &[GrammarErr]) -> Vec<String> {
     (errs.iter())
         .map(|e| format!("{:?} {}..{}", e.form, e.start, e.end))

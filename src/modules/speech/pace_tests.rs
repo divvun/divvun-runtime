@@ -18,7 +18,6 @@ fn rate_times_run_pace(read: Vec<String>) -> Result<(), String> {
 // [spec:drt:req:speech.tts-pace/test]
 #[test]
 fn an_ssml_rate_multiplies_the_run_pace() -> Result<(), String> {
-    /// The pace and the text each sentence reads as at a run pace of 2.
     fn step() -> Vec<String> {
         [
             "\x1FOPTS:pace=1.25;prosody-rate=fast\x1Fhi",

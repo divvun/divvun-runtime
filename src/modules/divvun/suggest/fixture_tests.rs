@@ -163,8 +163,6 @@ fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
     expected
 }
 
-/// Passes if `given` has a report for each of libdivvun's 41 fixtures, and
-/// each is the one `expected` gives.
 fn gives_libdivvun_results(given: BTreeMap<String, Value>) -> Result<(), String> {
     let errors: Value = serde_json::from_str(&fixture("errors.json")).unwrap();
     let errors = errors.as_object().unwrap();
@@ -202,8 +200,6 @@ fn gives_libdivvun_results(given: BTreeMap<String, Value>) -> Result<(), String>
 // [spec:drt:req:divvun.suggest.suggestions+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn libdivvun_fixtures_give_libdivvun_results() -> Result<(), String> {
-    /// Each fixture's report, as `as_libdivvun` writes it, by the fixture's
-    /// name.
     async fn step() -> BTreeMap<String, Value> {
         let dir = tempfile::tempdir().unwrap();
         write_suggest_bundle(dir.path());

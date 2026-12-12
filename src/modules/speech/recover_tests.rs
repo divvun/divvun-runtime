@@ -18,8 +18,6 @@ async fn speak(words: &Arc<RebuildOnPanic<Vec<String>>>, word: &str) -> Result<V
     .await?
 }
 
-/// What `speak` gives for each of `words`, each list of words spoken or
-/// error as `error: <message>`.
 async fn spoken(state: &Arc<RebuildOnPanic<Vec<String>>>, words: &[&str]) -> Vec<String> {
     let mut seen = Vec::new();
     for word in words {

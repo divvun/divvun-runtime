@@ -1,9 +1,7 @@
 use super::*;
 
-/// One cohort, `a`, with one reading.
 const ONE_COHORT: &str = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
 
-/// The attributes of the first `<break>` in `ssml`.
 fn parse_break(ssml: &str) -> ssml_parser::elements::BreakAttributes {
     use ssml_parser::ParserEvent;
     use ssml_parser::elements::ParsedElement;
@@ -16,7 +14,6 @@ fn parse_break(ssml: &str) -> ssml_parser::elements::BreakAttributes {
     panic!("no <break> in {ssml:?}");
 }
 
-/// The lines of `out` that `want` lacks, each as a line it should have.
 fn missing<'a>(out: &str, want: &[&'a str]) -> Vec<&'a str> {
     (want.iter().copied())
         .filter(|line| !out.contains(line))

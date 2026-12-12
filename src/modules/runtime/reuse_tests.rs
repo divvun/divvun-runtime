@@ -19,9 +19,6 @@ fn one_pipeline_each(seen: Vec<String>) -> Result<(), String> {
 // [spec:drt:req:runtime.forward.reuse+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn each_configuration_starts_one_pipeline() -> Result<(), String> {
-    /// What each of three inputs gives under each of three configurations,
-    /// the first two one configuration, then how many pipelines the forward
-    /// keeps.
     async fn step() -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("assets")).unwrap();
