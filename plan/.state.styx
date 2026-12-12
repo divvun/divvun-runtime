@@ -415,7 +415,14 @@ derived_priorities (
     {id tests.rest.bindings, priority 0, derived_at 2026-12-06T21:00:22.127176Z}
     {id tests.rest.modules, priority 0, derived_at 2026-12-06T21:00:22.127176Z}
     {id tests.rest.pipeline, priority 0, derived_at 2026-12-06T21:00:22.127176Z}
+    {id tests.shape.cg3-util, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
+    {id tests.shape.cli, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
+    {id tests.shape.ffi-ts-wasm, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
+    {id tests.shape.fixtures, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
+    {id tests.shape.integration-a, priority 1, derived_at 2026-12-12T13:32:43.954131Z}
+    {id tests.shape.integration-b, priority 1, derived_at 2026-12-12T13:32:43.954131Z}
     {id tests.shape.lints, priority 0, derived_at 2026-12-12T13:31:42.946406Z}
+    {id tests.shape.modules, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
     {id tests.ts-api, priority 1, derived_at 2026-12-03T09:50:21.617169Z}
     {id ts-api, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id wasm, priority 2, derived_at 2026-11-21T02:27:17.206996Z}

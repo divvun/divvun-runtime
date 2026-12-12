@@ -2967,6 +2967,43 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id tests.shape.fixtures
+                        title "Move the integration tests' shared helpers (tests/common) into a fixture crate"
+                    }
+
+                    {
+                        id tests.shape.cli
+                        title "Shape the CLI's tests (cli/**)"
+                    }
+
+                    {
+                        id tests.shape.integration-a
+                        title "Shape the library's integration tests, tests/archive_rewrite.rs to tests/memory_bundle.rs"
+                        deps (tests.shape.fixtures)
+                    }
+
+                    {
+                        id tests.shape.integration-b
+                        title "Shape the library's integration tests, tests/module_registry.rs to tests/vislcg3_config.rs"
+                        deps (tests.shape.fixtures)
+                    }
+
+                    {
+                        id tests.shape.cg3-util
+                        title "Shape the cg3 module's and src/util's tests"
+                    }
+
+                    {
+                        id tests.shape.modules
+                        title "Shape the divvun module's and the other modules' tests (src/modules, but cg3)"
+                    }
+
+                    {
+                        id tests.shape.ffi-ts-wasm
+                        title "Shape the C ABI's, the TypeScript generator's, the macros' and the wasm crate's tests"
+                    }
                 )
             }
         )
