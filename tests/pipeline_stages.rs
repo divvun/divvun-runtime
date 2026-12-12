@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use divvun_runtime::{
-    ast::{CHANNEL_CAPACITY, Command, PipelineBundle, PipelineHandle},
+    ast::{CHANNEL_CAPACITY, Command, Pipe, PipelineBundle},
     bundle::Bundle,
     modules::{
         CommandDef, CommandRunner, Envelope, Error, Inbox, Interrupt, PipelineEvent, PipelineValue,
         PipelineValueRx, PipelineValueTx, PipelineValues, Tap, TapFn, TapOutput, Ty,
     },
 };
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use serde_json::json;
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -191,20 +191,22 @@ async fn load(output: &str, commands: &[(&str, serde_json::Value)]) -> Bundle {
     load_taking("string", output, commands).await
 }
 
-/// The values the input `input` gives, and the error it ends with, if any.
-async fn run(
-    handle: &PipelineHandle,
-    input: impl Into<PipelineValue>,
-) -> (Vec<String>, Option<Error>) {
-    let mut stream = handle.forward(input.into()).await;
+/// The values `stream` gives, as `{value:#}` shows each, and then the error
+/// it ends with, if any, as `error: <message>`.
+async fn values(
+    mut stream: impl Stream<Item = Result<PipelineValue, Error>> + Unpin,
+) -> Vec<String> {
     let mut values = Vec::new();
     while let Some(value) = stream.next().await {
         match value {
             Ok(value) => values.push(format!("{value:#}")),
-            Err(e) => return (values, Some(e)),
+            Err(e) => {
+                values.push(format!("error: {e}"));
+                break;
+            }
         }
     }
-    (values, None)
+    values
 }
 
 /// A tap that calls `f` with each value's command id, command and value.
@@ -217,44 +219,51 @@ fn tap(
     })
 }
 
-async fn values(handle: &PipelineHandle, input: &str) -> Vec<String> {
-    let (values, error) = run(handle, input.to_string()).await;
-    assert!(error.is_none(), "{error:?}");
-    values
+fn string(s: &str) -> PipelineValue {
+    PipelineValue::String(s.into())
 }
 
 // [spec:drt:def:pipeline.handle+1/test]
 #[tokio::test]
-async fn handles_run_apart_and_outlive_their_bundle() {
-    let bundle = load("rev", &[("rev", step("example.reverse", "#/entry"))]).await;
-    let first = bundle.create(json!({})).await.unwrap();
-    let second = bundle.create(json!({})).await.unwrap();
-    drop(bundle);
+async fn handles_run_apart_and_outlive_their_bundle() -> Result<(), String> {
+    /// What each of two handles gives, the bundle dropped first and the
+    /// first handle before the second runs.
+    async fn seen() -> Vec<Vec<String>> {
+        let bundle = load("rev", &[("rev", step("example.reverse", "#/entry"))]).await;
+        let first = bundle.create(json!({})).await.unwrap();
+        let second = bundle.create(json!({})).await.unwrap();
+        drop(bundle);
 
-    assert_eq!(values(&first, "abc").await, ["cba"]);
-    drop(first);
-    assert_eq!(values(&second, "xyz").await, ["zyx"]);
+        let abc = values(first.forward(string("abc")).await).await;
+        drop(first);
+        vec![abc, values(second.forward(string("xyz")).await).await]
+    }
+    each_handle_runs_its_own(seen().await)
 }
 
 // [spec:drt:sem:pipeline.handle.drop/test]
 #[tokio::test]
-async fn dropping_the_handle_ends_its_streams() {
-    let bundle = load("trickle", &[("trickle", trickle(1000, 20))]).await;
-    let handle = bundle.create(json!({})).await.unwrap();
-    let mut stream = handle.forward("x".to_string().into()).await;
-    assert!(stream.next().await.unwrap().is_ok());
+async fn dropping_the_handle_ends_its_streams() -> Result<(), String> {
+    /// The first item of a long input's stream, then each item it gives
+    /// once its handle is dropped: `value`, or the error.
+    async fn seen() -> Vec<String> {
+        let bundle = load("trickle", &[("trickle", trickle(1000, 20))]).await;
+        let handle = bundle.create(json!({})).await.unwrap();
+        let mut stream = handle.forward("x".to_string().into()).await;
+        let item = |item: Result<PipelineValue, Error>| match item {
+            Ok(_) => "value".to_string(),
+            Err(e) => format!("error: {e}"),
+        };
+        let mut items = vec![item(stream.next().await.unwrap())];
 
-    drop(handle);
-    let rest: Vec<_> = tokio::time::timeout(Duration::from_secs(5), stream.collect())
-        .await
-        .expect("the stream ends");
-    assert!(rest.len() < 999, "the trickle ran to its end");
-    for (i, item) in rest.iter().enumerate() {
-        if let Err(e) = item {
-            assert_eq!(e.to_string(), "the pipeline stopped");
-            assert_eq!(i, rest.len() - 1, "an error ends the stream");
-        }
+        drop(handle);
+        let rest: Vec<_> = tokio::time::timeout(Duration::from_secs(5), stream.collect())
+            .await
+            .expect("the stream ends");
+        items.extend(rest.into_iter().map(item));
+        items
     }
+    the_stream_ends_early(seen().await)
 }
 
 // [spec:drt:def:pipeline.handle.envelope/test]
@@ -369,142 +378,158 @@ async fn an_inbox_reads_one_channel_ahead_at_most() {
 
 // [spec:drt:req:pipeline.handle.wiring+1/test]
 #[tokio::test]
-async fn commands_are_wired_from_the_entry_outward() {
-    // `third` is wired in the second pass, once `first` is; `after` comes
-    // after the output in the pass that wires it, so it never runs.
-    let orders = [
-        vec![
-            ("third", step("example.reverse", "first")),
-            ("first", step("example.upper", "#/entry")),
-            ("before", step("example.reverse", "#/entry")),
-        ],
-        vec![
-            ("first", step("example.upper", "#/entry")),
-            ("third", step("example.reverse", "first")),
-            ("after", step("example.reverse", "#/entry")),
-        ],
-    ];
-    let wired = [vec!["first", "before", "third"], vec!["first", "third"]];
-    for (commands, wired) in orders.iter().zip(wired) {
-        let bundle = load("third", commands).await;
-        let taps = Arc::new(Mutex::new(Vec::new()));
-        let seen = Arc::clone(&taps);
-        let tap = tap(move |key, _, _| {
-            seen.lock().unwrap().push(key.to_string());
-            TapOutput::Continue
-        });
-        let handle = bundle.create_with_tap(json!({}), tap).await.unwrap();
-        assert_eq!(values(&handle, "abc").await, ["CBA"]);
-        let mut taps = taps.lock().unwrap().clone();
-        taps.sort_by_key(|key| wired.iter().position(|w| w == key));
-        assert_eq!(taps, wired);
-    }
+async fn commands_are_wired_from_the_entry_outward() -> Result<(), String> {
+    /// For each of two orders of the same commands, what the pipeline gives
+    /// and the commands that ran, by name; then the error of each of two
+    /// pipelines that cannot be wired.
+    async fn seen() -> Vec<Vec<String>> {
+        // `third` is wired in the second pass, once `first` is; `after` comes
+        // after the output in the pass that wires it, so it never runs.
+        let orders = [
+            vec![
+                ("third", step("example.reverse", "first")),
+                ("first", step("example.upper", "#/entry")),
+                ("before", step("example.reverse", "#/entry")),
+            ],
+            vec![
+                ("first", step("example.upper", "#/entry")),
+                ("third", step("example.reverse", "first")),
+                ("after", step("example.reverse", "#/entry")),
+            ],
+        ];
+        let mut seen = Vec::new();
+        for commands in orders {
+            let bundle = load("third", &commands).await;
+            let pipe = pipe(&bundle).await;
+            let taps = Arc::new(Mutex::new(Vec::new()));
+            let ran = Arc::clone(&taps);
+            let tap = tap(move |key, _, _| {
+                ran.lock().unwrap().push(key.to_string());
+                TapOutput::Continue
+            });
+            let config = Arc::new(json!({}));
+            let handle = pipe.create_stream(config, Some(tap)).await.unwrap();
+            seen.push(values(handle.forward(string("abc")).await).await);
+            let mut taps = taps.lock().unwrap().clone();
+            taps.sort();
+            seen.push(taps);
+        }
 
-    for (commands, stuck) in [
-        (vec![("a", step("example.reverse", "nowhere"))], "a"),
-        (
+        for commands in [
+            vec![("a", step("example.reverse", "nowhere"))],
             vec![
                 ("a", step("example.reverse", "b")),
                 ("b", step("example.reverse", "a")),
             ],
-            "b",
-        ),
-    ] {
-        let bundle = load("a", &commands).await;
-        let error = bundle.create(json!({})).await.err().unwrap().to_string();
-        assert!(error.starts_with("Pipeline stuck"), "{error}");
-        assert!(error.contains(&format!("\"{stuck}\"")), "{error}");
+        ] {
+            let bundle = load("a", &commands).await;
+            let pipe = pipe(&bundle).await;
+            let started = pipe.create_stream(Arc::new(json!({})), None).await;
+            seen.push(vec![started.err().unwrap().to_string()]);
+        }
+        seen
     }
+    wires_from_the_entry(seen().await)
 }
 
 // [spec:drt:req:pipeline.config/test]
 #[tokio::test]
-async fn each_command_gets_the_configuration_under_its_id() {
-    let bundle = load(
-        "b",
-        &[
-            ("a", step("test.configured", "#/entry")),
-            ("b", step("test.configured", "a")),
-        ],
-    )
-    .await;
-    let cases = [
-        (json!({ "b": "y", "nobody": 1 }), "x=null=\"y\""),
-        (json!({ "a": { "k": 1 }, "b": [2] }), "x={\"k\":1}=[2]"),
-        (json!({}), "x=null=null"),
-        (json!("b"), "x=null=null"),
-        (json!(["a", "b"]), "x=null=null"),
-    ];
-    for (config, expected) in cases {
-        let handle = bundle.create(config).await.unwrap();
-        for _ in 0..2 {
-            assert_eq!(values(&handle, "x").await, [expected]);
+async fn each_command_gets_the_configuration_under_its_id() -> Result<(), String> {
+    /// What each of two runs gives, for each configuration in turn.
+    async fn seen() -> Vec<Vec<String>> {
+        let bundle = load(
+            "b",
+            &[
+                ("a", step("test.configured", "#/entry")),
+                ("b", step("test.configured", "a")),
+            ],
+        )
+        .await;
+        let configs = [
+            json!({ "b": "y", "nobody": 1 }),
+            json!({ "a": { "k": 1 }, "b": [2] }),
+            json!({}),
+            json!("b"),
+            json!(["a", "b"]),
+        ];
+        let mut seen = Vec::new();
+        for config in configs {
+            let handle = bundle.create(config).await.unwrap();
+            for _ in 0..2 {
+                seen.push(values(handle.forward(string("x")).await).await);
+            }
         }
+        seen
     }
+    configures_each_command(seen().await)
 }
 
 // [spec:drt:req:pipeline.config.tap/test]
 #[tokio::test]
-async fn a_tap_sees_values_and_may_stop_them() {
-    let bundle = load("split", &[("split", step("test.split", "#/entry"))]).await;
-    let taps = Arc::new(Mutex::new(Vec::new()));
-    let seen = Arc::clone(&taps);
-    let stopping = tap(move |key, command, event| {
-        let PipelineEvent::Value(value) = event else {
-            panic!("only values are tapped");
-        };
-        let value = format!("{value:#}");
-        let module = &command.module;
-        let name = &command.command;
-        seen.lock()
-            .unwrap()
-            .push(format!("{key} {module}.{name} {value}"));
-        if value == "stop" {
-            TapOutput::Stop
-        } else {
-            TapOutput::Continue
+async fn a_tap_sees_values_and_may_stop_them() -> Result<(), String> {
+    /// What three inputs give through a tap that stops `stop`, then what
+    /// the tap saw, then what a command that streams its values itself
+    /// gives past a tap.
+    async fn seen() -> Vec<Vec<String>> {
+        let bundle = load("split", &[("split", step("test.split", "#/entry"))]).await;
+        let taps = Arc::new(Mutex::new(Vec::new()));
+        let saw = Arc::clone(&taps);
+        let stopping = tap(move |key, command, event| {
+            let PipelineEvent::Value(value) = event else {
+                panic!("only values are tapped");
+            };
+            let value = format!("{value:#}");
+            let module = &command.module;
+            let name = &command.command;
+            saw.lock()
+                .unwrap()
+                .push(format!("{key} {module}.{name} {value}"));
+            if value == "stop" {
+                TapOutput::Stop
+            } else {
+                TapOutput::Continue
+            }
+        });
+        let handle = bundle.create_with_tap(json!({}), stopping).await.unwrap();
+        let mut seen = Vec::new();
+        for input in ["a stop b", "fail", "c"] {
+            seen.push(values(handle.forward(string(input)).await).await);
         }
-    });
-    let handle = bundle.create_with_tap(json!({}), stopping).await.unwrap();
+        seen.push(taps.lock().unwrap().clone());
 
-    assert_eq!(values(&handle, "a stop b").await, ["a"]);
-    let (fine, error) = run(&handle, "fail".to_string()).await;
-    assert!(fine.is_empty() && error.is_some());
-    assert_eq!(values(&handle, "c").await, ["c"]);
-    let expected = [
-        "split test.split a",
-        "split test.split stop",
-        "split test.split c",
-    ];
-    assert_eq!(*taps.lock().unwrap(), expected);
-
-    let bundle = load("trickle", &[("trickle", trickle(2, 0))]).await;
-    let never = tap(|key, _, _| panic!("{key} streams its values itself"));
-    let handle = bundle.create_with_tap(json!({}), never).await.unwrap();
-    assert_eq!(values(&handle, "t").await, ["t#0", "t#1"]);
+        let bundle = load("trickle", &[("trickle", trickle(2, 0))]).await;
+        let never = tap(|key, _, _| panic!("{key} streams its values itself"));
+        let handle = bundle.create_with_tap(json!({}), never).await.unwrap();
+        seen.push(values(handle.forward(string("t")).await).await);
+        seen
+    }
+    the_tap_sees_and_stops(seen().await)
 }
 
 // [spec:drt:sem:example.text/test]
 #[tokio::test]
-async fn reverse_and_upper_work_on_unicode_text() {
-    let bundle = load("rev", &[("rev", step("example.reverse", "#/entry"))]).await;
-    let handle = bundle.create(json!({})).await.unwrap();
-    assert_eq!(values(&handle, "e\u{301}a").await, ["a\u{301}e"]);
-
-    let bundle = load("up", &[("up", step("example.upper", "#/entry"))]).await;
-    let handle = bundle.create(json!({})).await.unwrap();
-    assert_eq!(values(&handle, "straße").await, ["STRASSE"]);
-
-    for command in ["example.reverse", "example.upper"] {
-        let bundle = load_taking("json", "c", &[("c", step(command, "#/entry"))]).await;
-        let handle = bundle.create(json!({})).await.unwrap();
-        let (out, error) = run(&handle, json!("text")).await;
-        assert!(out.is_empty());
-        assert_eq!(
-            error.unwrap().to_string(),
-            "Could not convert input to string"
-        );
+async fn reverse_and_upper_work_on_unicode_text() -> Result<(), String> {
+    /// What `example.reverse` and `example.upper` give for text, then for
+    /// JSON.
+    async fn seen() -> Vec<Vec<String>> {
+        let mut seen = Vec::new();
+        let texts = [
+            ("rev", "example.reverse", "e\u{301}a"),
+            ("up", "example.upper", "straße"),
+        ];
+        for (id, command, text) in texts {
+            let bundle = load(id, &[(id, step(command, "#/entry"))]).await;
+            let handle = bundle.create(json!({})).await.unwrap();
+            seen.push(values(handle.forward(string(text)).await).await);
+        }
+        for command in ["example.reverse", "example.upper"] {
+            let bundle = load_taking("json", "c", &[("c", step(command, "#/entry"))]).await;
+            let handle = bundle.create(json!({})).await.unwrap();
+            seen.push(values(handle.forward(json!("text").into()).await).await);
+        }
+        seen
     }
+    reverses_and_uppers(seen().await)
 }
 
 /// A command with nothing but a name, keeping the default `forward`.
@@ -519,24 +544,166 @@ impl CommandRunner for Unchanged {
 
 // [spec:drt:sem:module.forward/test]
 #[tokio::test]
-async fn forward_runs_a_command_on_one_value() {
-    let unchanged = Arc::new(Unchanged);
-    assert_eq!(unchanged.name(), "test::unchanged");
-    let given = PipelineValue::Bytes(vec![1, 2]);
-    let out = unchanged
-        .forward(given, Arc::new(json!(null)))
+async fn forward_runs_a_command_on_one_value() -> Result<(), String> {
+    /// A command's name and what its default `forward` gives, whether each
+    /// of three conversions fails, then what three inputs give through a
+    /// stage of `test.split`.
+    async fn seen() -> Vec<String> {
+        let unchanged = Arc::new(Unchanged);
+        let mut seen = vec![unchanged.name().to_string()];
+        let given = PipelineValue::Bytes(vec![1, 2]);
+        let out = unchanged
+            .forward(given, Arc::new(json!(null)))
+            .await
+            .unwrap();
+        seen.push(match &out.0[..] {
+            [PipelineValue::Bytes(b)] => format!("bytes {b:?}"),
+            other => format!("{other:?}"),
+        });
+
+        let to_string = PipelineValue::Bytes(vec![]).try_into_string();
+        seen.push(format!("bytes to string fails: {}", to_string.is_err()));
+        let to_json = PipelineValue::String("1".into()).try_into_json();
+        seen.push(format!("string to json fails: {}", to_json.is_err()));
+        let to_bytes = PipelineValue::Json(json!("x")).try_into_bytes();
+        seen.push(format!("json to bytes fails: {}", to_bytes.is_err()));
+
+        let bundle = load("split", &[("split", step("test.split", "#/entry"))]).await;
+        let handle = bundle.create(json!({})).await.unwrap();
+        for input in ["a b c", "fail", "d"] {
+            let given = values(handle.forward(string(input)).await).await;
+            seen.push(given.join(" "));
+        }
+        seen
+    }
+    forwards_one_value(seen().await)
+}
+
+/// A pipe of `bundle`'s commands, built again from its context and
+/// definition, to start with [`Pipe::create_stream`].
+async fn pipe(bundle: &Bundle) -> Pipe {
+    let definition = Arc::clone(bundle.definition());
+    Pipe::new(Arc::clone(bundle.context()), definition)
         .await
-        .unwrap();
-    assert!(matches!(&out.0[..], [PipelineValue::Bytes(b)] if b == &[1, 2]));
+        .expect("its commands build")
+}
 
-    assert!(PipelineValue::Bytes(vec![]).try_into_string().is_err());
-    assert!(PipelineValue::String("1".into()).try_into_json().is_err());
-    assert!(PipelineValue::Json(json!("x")).try_into_bytes().is_err());
+fn each_handle_runs_its_own(seen: Vec<Vec<String>>) -> Result<(), String> {
+    if seen == [["cba"], ["zyx"]] {
+        Ok(())
+    } else {
+        Err(format!("{seen:?}"))
+    }
+}
 
-    let bundle = load("split", &[("split", step("test.split", "#/entry"))]).await;
-    let handle = bundle.create(json!({})).await.unwrap();
-    assert_eq!(values(&handle, "a b c").await, ["a", "b", "c"]);
-    let (_, error) = run(&handle, "fail".to_string()).await;
-    assert_eq!(error.unwrap().to_string(), "split failed");
-    assert_eq!(values(&handle, "d").await, ["d"]);
+fn the_stream_ends_early(items: Vec<String>) -> Result<(), String> {
+    let Some((first, rest)) = items.split_first() else {
+        return Err("the stream gave nothing".into());
+    };
+    if first != "value" {
+        return Err(format!("the first item is {first}"));
+    }
+    if rest.len() >= 999 {
+        return Err("the trickle ran to its end".into());
+    }
+    for (i, item) in rest.iter().enumerate() {
+        if item.starts_with("error: ") && item != "error: the pipeline stopped" {
+            return Err(item.clone());
+        }
+        if item.starts_with("error: ") && i != rest.len() - 1 {
+            return Err(format!("{item} did not end the stream"));
+        }
+    }
+    Ok(())
+}
+
+fn wires_from_the_entry(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let [gave, ran, gave_after, ran_after, nowhere, cycle] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    for gave in [gave, gave_after] {
+        if gave != &["CBA"] {
+            return Err(format!("the pipeline gave {gave:?}"));
+        }
+    }
+    if ran != &["before", "first", "third"] || ran_after != &["first", "third"] {
+        return Err(format!("the commands ran were {ran:?} and {ran_after:?}"));
+    }
+    for (error, stuck) in [(nowhere, "a"), (cycle, "b")] {
+        let [error] = error.as_slice() else {
+            return Err(format!("{error:?}"));
+        };
+        if !error.starts_with("Pipeline stuck") || !error.contains(&format!("\"{stuck}\"")) {
+            return Err(format!("{error} is not stuck at {stuck}"));
+        }
+    }
+    Ok(())
+}
+
+fn configures_each_command(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let want = [
+        "x=null=\"y\"",
+        "x={\"k\":1}=[2]",
+        "x=null=null",
+        "x=null=null",
+        "x=null=null",
+    ];
+    let want: Vec<[&str; 1]> = want.iter().flat_map(|w| [[*w], [*w]]).collect();
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
+}
+
+fn the_tap_sees_and_stops(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let [stopped, failed, c, taps, trickled] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if stopped != &["a"] || c != &["c"] {
+        return Err(format!("the tap let {stopped:?} and {c:?} through"));
+    }
+    if !matches!(failed.as_slice(), [error] if error.starts_with("error: ")) {
+        return Err(format!("a failing input gave {failed:?}"));
+    }
+    let tapped = [
+        "split test.split a",
+        "split test.split stop",
+        "split test.split c",
+    ];
+    if taps != &tapped {
+        return Err(format!("the tap saw {taps:?}"));
+    }
+    match trickled.as_slice() {
+        [a, b] if a == "t#0" && b == "t#1" => Ok(()),
+        _ => Err(format!("the trickle gave {trickled:?}")),
+    }
+}
+
+fn reverses_and_uppers(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let refused = "error: Could not convert input to string";
+    let want = [["a\u{301}e"], ["STRASSE"], [refused], [refused]];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:?}"))
+    }
+}
+
+fn forwards_one_value(seen: Vec<String>) -> Result<(), String> {
+    let want = [
+        "test::unchanged",
+        "bytes [1, 2]",
+        "bytes to string fails: true",
+        "string to json fails: true",
+        "json to bytes fails: true",
+        "a b c",
+        "error: split failed",
+        "d",
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
 }
