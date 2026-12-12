@@ -2998,6 +2998,21 @@ children (
                     {
                         id tests.shape.modules
                         title "Shape the divvun module's and the other modules' tests (src/modules, but cg3)"
+                        log (
+                            {
+                                at 2026-12-12T13:34:43.293947Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T13:50:51.3138Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Stopped after the first batch (archive, identity_tests, mod.rs context_tests, debug): shaped and passing tests, staged but not committed. nplan_commit refused it on function-density (src/modules/mod.rs 59 > 57) and duplication: dupes-rust normalizes every nested item (Stmt::Item) to one Opaque leaf, so all shaped tests with struct + step + assert and an `.await` or `let` tail, or with 3 nested items, normalize to the same tree. They form one exact group (5 members here, >= 15 lines each). Every root-package test also fails shape check 10. nplan's Packages::unused_not_denied looks for the workspace lints table starting at dir.parent(), and the root package is its own workspace root, so it never sees [workspace.lints.rust]."
+                            }
+                        )
                     }
 
                     {
