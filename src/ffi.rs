@@ -140,30 +140,68 @@ static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
 });
 
 // [spec:drt:def:ffi.abi]
+/// Every C-ABI function, by its name in `bindings/c/divvun_runtime.h`, with
+/// its address in this library.
+fn exports() -> [(&'static str, *const ()); 14] {
+    [
+        ("DRT_Bundle_fromBundle", DRT_Bundle_fromBundle as *const ()),
+        ("DRT_Bundle_fromPath", DRT_Bundle_fromPath as *const ()),
+        ("DRT_Bundle_drop", DRT_Bundle_drop as *const ()),
+        ("DRT_Bundle_create", DRT_Bundle_create as *const ()),
+        (
+            "DRT_Bundle_runPipeline",
+            DRT_Bundle_runPipeline as *const (),
+        ),
+        (
+            "DRT_Bundle_metadataAttr",
+            DRT_Bundle_metadataAttr as *const (),
+        ),
+        (
+            "DRT_Bundle_metadataKeys",
+            DRT_Bundle_metadataKeys as *const (),
+        ),
+        (
+            "DRT_Bundle_errorPreferences",
+            DRT_Bundle_errorPreferences as *const (),
+        ),
+        (
+            "DRT_Bundle_messageLocales",
+            DRT_Bundle_messageLocales as *const (),
+        ),
+        ("DRT_Bundle_isCorrect", DRT_Bundle_isCorrect as *const ()),
+        (
+            "DRT_PipelineHandle_forward",
+            DRT_PipelineHandle_forward as *const (),
+        ),
+        (
+            "DRT_PipelineHandle_cancel",
+            DRT_PipelineHandle_cancel as *const (),
+        ),
+        (
+            "DRT_PipelineHandle_drop",
+            DRT_PipelineHandle_drop as *const (),
+        ),
+        ("DRT_Vec_drop", DRT_Vec_drop as *const ()),
+    ]
+}
+
+// [spec:drt:def:ffi.abi]
 /// Force every C-ABI export into the final binary. Nothing in the CLI calls
 /// these, so without a live reference the linker never extracts their object
 /// file from the rlib and the `-exported_symbol` flags in cli/build.rs come
 /// up undefined. The CLI calls this once at startup; it costs nothing.
 pub fn link_keep() {
-    std::hint::black_box(DRT_Bundle_fromBundle as *const () as usize);
-    std::hint::black_box(DRT_Bundle_drop as *const () as usize);
-    std::hint::black_box(DRT_Bundle_fromPath as *const () as usize);
-    std::hint::black_box(DRT_Bundle_create as *const () as usize);
-    std::hint::black_box(DRT_PipelineHandle_drop as *const () as usize);
-    std::hint::black_box(DRT_Vec_drop as *const () as usize);
-    std::hint::black_box(DRT_PipelineHandle_forward as *const () as usize);
-    std::hint::black_box(DRT_PipelineHandle_cancel as *const () as usize);
-    std::hint::black_box(DRT_Bundle_runPipeline as *const () as usize);
-    std::hint::black_box(DRT_Bundle_metadataAttr as *const () as usize);
-    std::hint::black_box(DRT_Bundle_metadataKeys as *const () as usize);
-    std::hint::black_box(DRT_Bundle_errorPreferences as *const () as usize);
-    std::hint::black_box(DRT_Bundle_messageLocales as *const () as usize);
-    std::hint::black_box(DRT_Bundle_isCorrect as *const () as usize);
+    for (_, address) in exports() {
+        std::hint::black_box(address as usize);
+    }
 }
 
 // [spec:drt:sem:ffi.bundle]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
 /// Loads the default pipeline of the bundle archive (`.drb`) at
 /// `bundle_path`, and returns the bundle, or null if it fails. Free the
 /// bundle with [`DRT_Bundle_drop`].
@@ -189,6 +227,9 @@ pub fn DRT_Bundle_fromBundle(
 // [spec:drt:sem:ffi.bundle]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
 /// Loads the default pipeline of the unpacked bundle at `path`, a directory
 /// holding `pipeline.json` and an `assets` directory of the files it names,
 /// or a file in that directory, and returns the bundle, or null if it fails.
@@ -236,6 +277,9 @@ pub unsafe extern "C" fn DRT_Bundle_drop(bundle: *const Bundle) {
 // [spec:drt:req:ffi.abi.strings]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
 /// Starts the bundle's pipeline, and returns it, or null if it fails.
 /// `config`, a JSON object, configures its commands by name; null data means
 /// `{}`. The bundle stays the caller's. Free the pipeline with
@@ -283,6 +327,7 @@ pub unsafe extern "C" fn DRT_PipelineHandle_drop(handle: *mut PipelineHandle) {
 // [spec:drt:req:ffi.memory.drop]
 // [spec:drt:req:ffi.abi.nullable]
 // [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.threads]
 /// Cancels every input of the pipeline still in flight, so that a
 /// [`DRT_PipelineHandle_forward`] waiting on another thread fails. The
 /// pipeline stays usable. Null does nothing.
@@ -338,6 +383,10 @@ async fn first_output(pipe: &PipelineHandle, input: String) -> Result<Vec<u8>> {
 // [spec:drt:sem:ffi.pipeline]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
+// [spec:drt:req:ffi.pipeline.first-value]
 /// Runs `input` through the pipeline and returns its first output, as
 /// bytes: a string as UTF-8, JSON as its text, and audio as a WAV file.
 /// Free them with [`DRT_Vec_drop`]. Several threads may forward through
@@ -363,6 +412,10 @@ pub fn DRT_PipelineHandle_forward(
 // [spec:drt:req:ffi.abi.strings]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
+// [spec:drt:req:ffi.pipeline.first-value]
 /// Starts the bundle's pipeline with `config` (as [`DRT_Bundle_create`]
 /// takes it), runs `input` through it as [`DRT_PipelineHandle_forward`]
 /// does, and stops it. Free the bytes it returns with [`DRT_Vec_drop`]. If it
@@ -395,6 +448,8 @@ pub fn DRT_Bundle_runPipeline(
 // [spec:drt:req:ffi.bundle.metadata]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:req:ffi.threads]
 /// Returns the value of the metadata attribute `key` of the bundle archive
 /// at `bundle_path`, empty if it has none. It reads only the archive's
 /// trailer, so callers can scan every installed bundle without loading
@@ -428,6 +483,8 @@ pub fn DRT_Bundle_metadataAttr(
 // [spec:drt:req:ffi.bundle.metadata]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:req:ffi.threads]
 /// Returns a JSON array of the metadata attribute keys of the bundle archive
 /// at `bundle_path`, read as [`DRT_Bundle_metadataAttr`] reads them. Free the
 /// bytes with [`DRT_Vec_drop`]. If the archive does not open, the slice's
@@ -455,6 +512,8 @@ pub fn DRT_Bundle_metadataKeys(
 // [spec:drt:req:ffi.bundle.commands]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
 /// Returns a JSON object from the id of each error the bundle's grammar
 /// checker reports to its title, in the first of `locales`, a JSON array of
 /// locales, most preferred first, that has one. Free the bytes with
@@ -489,6 +548,8 @@ pub fn DRT_Bundle_errorPreferences(
 // [spec:drt:req:ffi.bundle.commands]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
 /// Returns a JSON array of the locales the bundle's grammar checker has
 /// messages for, sorted. Free the bytes with [`DRT_Vec_drop`]. Fails, and the
 /// slice's data is null, if the bundle has no `suggest` command.
@@ -512,6 +573,8 @@ pub fn DRT_Bundle_messageLocales(
 // [spec:drt:req:divvun.cgspell.is-correct-input]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
 /// Returns whether the bundle's speller accepts `word` as a single entry,
 /// asked of the cgspell acceptor directly rather than by running the
 /// pipeline. A string with a space in it is accepted only as a multi-word
@@ -540,21 +603,43 @@ pub fn DRT_Bundle_isCorrect(
 #[cfg(test)]
 mod tests {
     use std::ffi::c_void;
+    use std::result::Result;
 
     use super::*;
 
     // [spec:drt:req:ffi.memory.drop/test]
     #[test]
-    fn freeing_or_cancelling_null_does_nothing() {
-        unsafe {
-            DRT_Bundle_drop(std::ptr::null());
-            DRT_PipelineHandle_drop(std::ptr::null_mut());
-            DRT_PipelineHandle_cancel(std::ptr::null());
-            DRT_Vec_drop(cffi::Slice {
+    fn freeing_or_cancelling_null_does_nothing() -> Result<(), String> {
+        fn step() -> Vec<&'static str> {
+            let mut returned = Vec::new();
+            unsafe { DRT_Bundle_drop(std::ptr::null()) };
+            returned.push("DRT_Bundle_drop");
+            unsafe { DRT_PipelineHandle_drop(std::ptr::null_mut()) };
+            returned.push("DRT_PipelineHandle_drop");
+            unsafe { DRT_PipelineHandle_cancel(std::ptr::null()) };
+            returned.push("DRT_PipelineHandle_cancel");
+            let empty = cffi::Slice {
                 data: std::ptr::null_mut(),
                 len: 0,
-            });
+            };
+            unsafe { DRT_Vec_drop(empty) };
+            returned.push("DRT_Vec_drop");
+            returned
         }
+        fn assert(returned: Vec<&'static str>) -> Result<(), String> {
+            let all = [
+                "DRT_Bundle_drop",
+                "DRT_PipelineHandle_drop",
+                "DRT_PipelineHandle_cancel",
+                "DRT_Vec_drop",
+            ];
+            if returned == all {
+                Ok(())
+            } else {
+                Err(format!("only {returned:?} returned"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:ffi.abi.documented/test]
@@ -571,11 +656,20 @@ mod tests {
 
     // [spec:drt:req:ffi.errors+1/test]
     #[test]
-    fn a_failure_carries_its_message_and_help() {
-        let error = failure(Message::new("it broke").with_help("at pipeline.json"));
-        assert_eq!(error.to_string(), "it broke (at pipeline.json)");
-        let plain = failure(Message::new("it broke"));
-        assert_eq!(plain.to_string(), "it broke");
+    fn a_failure_carries_its_message_and_help() -> Result<(), String> {
+        fn step() -> [String; 2] {
+            let helped = failure(Message::new("it broke").with_help("at pipeline.json"));
+            let plain = failure(Message::new("it broke"));
+            [helped.to_string(), plain.to_string()]
+        }
+        fn assert(messages: [String; 2]) -> Result<(), String> {
+            if messages == ["it broke (at pipeline.json)", "it broke"] {
+                Ok(())
+            } else {
+                Err(format!("{messages:?}"))
+            }
+        }
+        assert(step())
     }
 
     pub(super) fn slice(s: &str) -> cffi::Slice<u8> {
@@ -599,18 +693,33 @@ mod tests {
 
     // [spec:drt:req:ffi.errors+1/test]
     #[test]
-    fn a_failure_reaches_the_callback_with_its_context() {
-        let mut error = None;
-        let bundle = unsafe {
-            DRT_Bundle_fromPath(
-                slice("/nowhere/no-bundle"),
-                Some(keep_error),
-                context(&mut error),
-            )
-        };
-        assert!(bundle.is_null());
-        let error = error.expect("the callback was handed the context");
-        assert!(error.contains("/nowhere/"), "{error}");
+    fn a_failure_reaches_the_callback_with_its_context() -> Result<(), String> {
+        /// Whether the call returned null, and the message it gave.
+        fn step() -> Called<bool> {
+            let mut error = None;
+            let bundle = unsafe {
+                DRT_Bundle_fromPath(
+                    slice("/nowhere/no-bundle"),
+                    Some(keep_error),
+                    context(&mut error),
+                )
+            };
+            Called {
+                returned: bundle.is_null(),
+                error,
+            }
+        }
+        fn assert(Called { returned, error }: Called<bool>) -> Result<(), String> {
+            if !returned {
+                return Err("a bundle loaded from /nowhere/".into());
+            }
+            match error {
+                Some(error) if error.contains("/nowhere/") => Ok(()),
+                Some(error) => Err(format!("the message does not name the path: {error}")),
+                None => Err("the callback was not handed the context".into()),
+            }
+        }
+        assert(step())
     }
 
     /// An unpacked bundle whose pipeline reverses its input.
@@ -636,14 +745,19 @@ mod tests {
         dir
     }
 
+    /// What a C-ABI call returned, or what a test read from it, and the
+    /// message its error callback was handed, if it was.
+    pub(super) struct Called<T> {
+        pub(super) returned: T,
+        pub(super) error: Option<String>,
+    }
+
     /// What `call` returns, given [`keep_error`] and a context for it, and
     /// the message the callback was handed, if it was.
-    pub(super) fn calling<T>(
-        call: impl FnOnce(cffi::ErrCallback, *mut c_void) -> T,
-    ) -> (T, Option<String>) {
+    pub(super) fn calling<T>(call: impl FnOnce(cffi::ErrCallback, *mut c_void) -> T) -> Called<T> {
         let mut error = None;
         let returned = call(Some(keep_error), context(&mut error));
-        (returned, error)
+        Called { returned, error }
     }
 
     /// The bytes of `slice`, which the library returned, freed with
@@ -659,82 +773,98 @@ mod tests {
 
     /// What the pipeline `pipe` gives for `input`, through
     /// [`DRT_PipelineHandle_forward`], or the error it fails with.
-    pub(super) fn forward(
-        pipe: *mut PipelineHandle,
-        input: &str,
-    ) -> std::result::Result<Vec<u8>, String> {
-        let (output, error) =
+    pub(super) fn forward(pipe: *mut PipelineHandle, input: &str) -> Result<Vec<u8>, String> {
+        let Called { returned, error } =
             calling(|e, c| unsafe { DRT_PipelineHandle_forward(pipe, slice(input), e, c) });
-        taken(output).ok_or_else(|| error.unwrap())
+        taken(returned).ok_or_else(|| error.unwrap())
     }
 
     /// What the bundle `bundle` gives for `input` with `config`, through
     /// [`DRT_Bundle_runPipeline`], or the error it fails with.
-    pub(super) fn run(
-        bundle: *const Bundle,
-        input: &str,
-        config: &str,
-    ) -> std::result::Result<Vec<u8>, String> {
-        let (output, error) = calling(|e, c| unsafe {
+    pub(super) fn run(bundle: *const Bundle, input: &str, config: &str) -> Result<Vec<u8>, String> {
+        let Called { returned, error } = calling(|e, c| unsafe {
             DRT_Bundle_runPipeline(bundle, slice(input), slice(config), e, c)
         });
-        taken(output).ok_or_else(|| error.unwrap())
+        taken(returned).ok_or_else(|| error.unwrap())
     }
 
     /// Loads the bundle at `path` through [`DRT_Bundle_fromPath`], and fails
     /// the test if it does not load.
     pub(super) fn loaded(path: &std::path::Path) -> *const Bundle {
         let path = slice(path.to_str().unwrap());
-        let (bundle, error) = calling(|e, c| unsafe { DRT_Bundle_fromPath(path, e, c) });
-        assert!(!bundle.is_null(), "{error:?}");
-        bundle
+        let Called { returned, error } = calling(|e, c| unsafe { DRT_Bundle_fromPath(path, e, c) });
+        assert!(!returned.is_null(), "{error:?}");
+        returned
     }
 
     // [spec:drt:req:ffi.errors.arguments+1/test]
     #[test]
-    fn unreadable_arguments_go_by_their_header_names() {
-        let null = || cffi::Slice {
-            data: std::ptr::null_mut(),
-            len: 0,
-        };
-        let mut error = None;
+    fn unreadable_arguments_go_by_their_header_names() -> Result<(), String> {
+        fn step() -> Vec<Option<String>> {
+            let null = || cffi::Slice {
+                data: std::ptr::null_mut(),
+                len: 0,
+            };
+            let mut errors = Vec::new();
+            let mut error = None;
 
-        unsafe { DRT_Bundle_fromPath(null(), Some(keep_error), context(&mut error)) };
-        assert_eq!(error.take().as_deref(), Some("argument `path` is null"));
+            unsafe { DRT_Bundle_fromPath(null(), Some(keep_error), context(&mut error)) };
+            errors.push(error.take());
 
-        let not_utf8 = b"a\xffb";
-        let not_utf8 = cffi::Slice {
-            data: not_utf8.as_ptr().cast_mut(),
-            len: not_utf8.len(),
-        };
-        unsafe { DRT_Bundle_fromPath(not_utf8, Some(keep_error), context(&mut error)) };
-        let message = error.take().unwrap();
-        assert!(
-            message.starts_with("argument `path` is not valid UTF-8: "),
-            "{message}"
-        );
+            let not_utf8 = b"a\xffb";
+            let not_utf8 = cffi::Slice {
+                data: not_utf8.as_ptr().cast_mut(),
+                len: not_utf8.len(),
+            };
+            unsafe { DRT_Bundle_fromPath(not_utf8, Some(keep_error), context(&mut error)) };
+            errors.push(error.take());
 
-        let handle = std::ptr::null_mut();
-        unsafe {
-            DRT_PipelineHandle_forward(handle, slice("abc"), Some(keep_error), context(&mut error))
-        };
-        assert_eq!(error.take().as_deref(), Some("argument `handle` is null"));
+            let handle = std::ptr::null_mut();
+            unsafe {
+                DRT_PipelineHandle_forward(
+                    handle,
+                    slice("abc"),
+                    Some(keep_error),
+                    context(&mut error),
+                )
+            };
+            errors.push(error.take());
 
-        let dir = reversing_bundle();
-        let path = slice(dir.path().to_str().unwrap());
-        let bundle = unsafe { DRT_Bundle_fromPath(path, Some(keep_error), context(&mut error)) };
-        assert!(!bundle.is_null(), "{error:?}");
-        unsafe {
-            DRT_Bundle_errorPreferences(bundle, null(), Some(keep_error), context(&mut error))
-        };
-        assert_eq!(error.take().as_deref(), Some("argument `locales` is null"));
-        unsafe { DRT_Bundle_drop(bundle) };
+            let dir = reversing_bundle();
+            let path = slice(dir.path().to_str().unwrap());
+            let bundle =
+                unsafe { DRT_Bundle_fromPath(path, Some(keep_error), context(&mut error)) };
+            assert!(!bundle.is_null(), "{error:?}");
+            unsafe {
+                DRT_Bundle_errorPreferences(bundle, null(), Some(keep_error), context(&mut error))
+            };
+            errors.push(error.take());
+            unsafe { DRT_Bundle_drop(bundle) };
+            errors
+        }
+        fn assert(errors: Vec<Option<String>>) -> Result<(), String> {
+            let [null_path, not_utf8, null_handle, null_locales] = errors.as_slice() else {
+                return Err(format!("{errors:?}"));
+            };
+            let not_utf8_named = (not_utf8.as_deref())
+                .is_some_and(|e| e.starts_with("argument `path` is not valid UTF-8: "));
+            if null_path.as_deref() == Some("argument `path` is null")
+                && not_utf8_named
+                && null_handle.as_deref() == Some("argument `handle` is null")
+                && null_locales.as_deref() == Some("argument `locales` is null")
+            {
+                Ok(())
+            } else {
+                Err(format!("{errors:?}"))
+            }
+        }
+        assert(step())
     }
 
     /// A C-ABI function made as every `DRT_*` one is, whose work panics with
     /// `message` inside the runtime the library's calls block on.
     #[marshal(return_marshaler = BoolResultMarshaler)]
-    fn DRT_test_panics(#[marshal(cffi::StrMarshaler)] message: &str) -> Result<bool> {
+    fn DRT_test_panics(#[marshal(cffi::StrMarshaler)] message: &str) -> super::Result<bool> {
         RT.block_on(async { panic!("{message}") })
     }
 
@@ -792,41 +922,51 @@ mod tests {
 
     // [spec:drt:req:ffi.threads/test]
     #[test]
-    fn a_pipeline_outlives_the_thread_that_created_it() {
-        let dir = reversing_bundle();
-        let path = dir.path().to_str().unwrap().to_string();
+    fn a_pipeline_outlives_the_thread_that_created_it() -> Result<(), String> {
+        fn step() -> Called<Vec<u8>> {
+            let dir = reversing_bundle();
+            let path = dir.path().to_str().unwrap().to_string();
 
-        let (bundle, pipe) = std::thread::spawn(move || {
+            let (bundle, pipe) = std::thread::spawn(move || {
+                let mut error = None;
+                let bundle = unsafe {
+                    DRT_Bundle_fromPath(slice(&path), Some(keep_error), context(&mut error))
+                };
+                assert!(!bundle.is_null(), "{error:?}");
+                let pipe = unsafe {
+                    DRT_Bundle_create(bundle, slice("{}"), Some(keep_error), context(&mut error))
+                };
+                assert!(!pipe.is_null(), "{error:?}");
+                (bundle as usize, pipe as usize)
+            })
+            .join()
+            .unwrap();
+
             let mut error = None;
-            let bundle =
-                unsafe { DRT_Bundle_fromPath(slice(&path), Some(keep_error), context(&mut error)) };
-            assert!(!bundle.is_null(), "{error:?}");
-            let pipe = unsafe {
-                DRT_Bundle_create(bundle, slice("{}"), Some(keep_error), context(&mut error))
+            let output = unsafe {
+                DRT_PipelineHandle_forward(
+                    pipe as *mut PipelineHandle,
+                    slice("abc"),
+                    Some(keep_error),
+                    context(&mut error),
+                )
             };
-            assert!(!pipe.is_null(), "{error:?}");
-            (bundle as usize, pipe as usize)
-        })
-        .join()
-        .unwrap();
+            let returned = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
 
-        let mut error = None;
-        let output = unsafe {
-            DRT_PipelineHandle_forward(
-                pipe as *mut PipelineHandle,
-                slice("abc"),
-                Some(keep_error),
-                context(&mut error),
-            )
-        };
-        assert_eq!(error, None);
-        let bytes = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
-        assert_eq!(bytes, b"cba");
-
-        unsafe {
-            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
-            DRT_Bundle_drop(bundle as *const Bundle);
+            unsafe {
+                DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+                DRT_Bundle_drop(bundle as *const Bundle);
+            }
+            Called { returned, error }
         }
+        fn assert(Called { returned, error }: Called<Vec<u8>>) -> Result<(), String> {
+            if error.is_none() && returned == b"cba" {
+                Ok(())
+            } else {
+                Err(format!("{error:?}, {returned:?}"))
+            }
+        }
+        assert(step())
     }
 }
 

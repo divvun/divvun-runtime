@@ -1,5 +1,7 @@
 //! What the attributes accept, and the TypeScript types fields are given.
 
+use std::result::Result;
+
 use quote::quote;
 use syn::ItemStruct;
 
@@ -22,7 +24,7 @@ type CommandParts = (
 
 // [spec:drt:req:module.register+2/test]
 #[test]
-fn a_command_needs_its_module_name_and_output() -> std::result::Result<(), String> {
+fn a_command_needs_its_module_name_and_output() -> Result<(), String> {
     fn step() -> Parsed<CommandParts> {
         let attrs = parse_command_attributes(
             &mut quote! {
@@ -58,7 +60,7 @@ fn a_command_needs_its_module_name_and_output() -> std::result::Result<(), Strin
 
 fn each_attribute_is_read(
     Parsed { accepted, refused }: Parsed<CommandParts>,
-) -> std::result::Result<(), String> {
+) -> Result<(), String> {
     let (named, optional, args) = accepted;
     if named != ["m", "n", "String"] {
         return Err(format!("module, name and output: {named:?}"));
@@ -92,7 +94,7 @@ fn each_attribute_is_read(
 
 // [spec:drt:def:module.struct/test]
 #[test]
-fn rust_types_map_to_typescript() -> std::result::Result<(), String> {
+fn rust_types_map_to_typescript() -> Result<(), String> {
     fn step() -> Vec<(&'static str, String)> {
         let types = [
             "String",
@@ -111,7 +113,7 @@ fn rust_types_map_to_typescript() -> std::result::Result<(), String> {
             .map(|rust| (rust, map_rust_type_to_ts(rust)))
             .collect()
     }
-    fn assert(mapped: Vec<(&'static str, String)>) -> std::result::Result<(), String> {
+    fn assert(mapped: Vec<(&'static str, String)>) -> Result<(), String> {
         let expected = [
             ("String", "string"),
             ("&str", "string"),
@@ -143,14 +145,11 @@ fn rust_types_map_to_typescript() -> std::result::Result<(), String> {
 
 /// Each field's TypeScript type and whether it is optional, then the module
 /// a struct names.
-type StructParts = (
-    Vec<std::result::Result<(String, bool), String>>,
-    std::result::Result<String, String>,
-);
+type StructParts = (Vec<Result<(String, bool), String>>, Result<String, String>);
 
 // [spec:drt:def:module.struct/test]
 #[test]
-fn a_field_is_optional_if_option_or_defaulted() -> std::result::Result<(), String> {
+fn a_field_is_optional_if_option_or_defaulted() -> Result<(), String> {
     fn step() -> Parsed<StructParts> {
         let item: ItemStruct = syn::parse_quote! {
             struct S {
@@ -176,9 +175,7 @@ fn a_field_is_optional_if_option_or_defaulted() -> std::result::Result<(), Strin
     each_field_is_typed(step())
 }
 
-fn each_field_is_typed(
-    Parsed { accepted, refused }: Parsed<StructParts>,
-) -> std::result::Result<(), String> {
+fn each_field_is_typed(Parsed { accepted, refused }: Parsed<StructParts>) -> Result<(), String> {
     let (fields, module) = accepted;
     let expected = [
         Ok(("number[]".to_string(), true)),
