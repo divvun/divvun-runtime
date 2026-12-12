@@ -255,64 +255,84 @@ mod tests {
 
     use super::*;
 
+    fn fails_at_its_path(seen: Vec<String>) -> Result<(), String> {
+        let at = "at pipeline.json:/args/pipeline_path";
+        let want = [
+            format!("None: {at}"),
+            format!("Some(\"absent.drb\"): {at}"),
+            format!("Some(\"broken.drb\"): {at}"),
+        ];
+        if seen == want {
+            Ok(())
+        } else {
+            Err(format!("saw {seen:#?}, want {want:#?}"))
+        }
+    }
+
     // [spec:drt:req:runtime.forward.load/test]
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_bundle_that_does_not_load_fails_building() {
-        let dir = tempfile::tempdir().unwrap();
-        let assets = dir.path().join("assets");
-        std::fs::create_dir_all(&assets).unwrap();
-        let broken = json!({
-            "entry": { "value_type": "string" },
-            "output": { "ref": "x" },
-            "commands": {
-                "x": {
-                    "module": "nowhere",
-                    "command": "x",
-                    "input": { "ref": "#/entry" },
-                    "returns": "string"
+    async fn a_bundle_that_does_not_load_fails_building() -> Result<(), String> {
+        /// What building the command gives with no `pipeline_path`, with one
+        /// to a bundle that is missing and with one to a bundle that does not
+        /// load, each error as its help.
+        async fn step() -> Vec<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let assets = dir.path().join("assets");
+            std::fs::create_dir_all(&assets).unwrap();
+            let broken = json!({
+                "entry": { "value_type": "string" },
+                "output": { "ref": "x" },
+                "commands": {
+                    "x": {
+                        "module": "nowhere",
+                        "command": "x",
+                        "input": { "ref": "#/entry" },
+                        "returns": "string"
+                    }
                 }
-            }
-        });
-        let mut writer = BoxFileWriter::create_with_alignment(assets.join("broken.drb"), 16)
-            .await
-            .unwrap();
-        writer
-            .insert(
-                &CompressionConfig::new(Compression::Stored),
-                BoxPath::new("pipeline.json").unwrap(),
-                &mut std::io::Cursor::new(serde_json::to_vec(&broken).unwrap()),
-                Default::default(),
-            )
-            .await
-            .unwrap();
-        writer.finish().await.unwrap();
+            });
+            let mut writer = BoxFileWriter::create_with_alignment(assets.join("broken.drb"), 16)
+                .await
+                .unwrap();
+            writer
+                .insert(
+                    &CompressionConfig::new(Compression::Stored),
+                    BoxPath::new("pipeline.json").unwrap(),
+                    &mut std::io::Cursor::new(serde_json::to_vec(&broken).unwrap()),
+                    Default::default(),
+                )
+                .await
+                .unwrap();
+            writer.finish().await.unwrap();
 
-        let context = Arc::new(Context {
-            data: DataRef::Path(dir.path().to_path_buf()),
-            dev: false,
-            base_path: None,
-        });
-        for path in [None, Some("absent.drb"), Some("broken.drb")] {
-            let args = path
-                .map(|path| {
-                    let arg = ast::Arg {
-                        r#type: "path".into(),
-                        value_type: None,
-                        value: Some(ast::Value::String(path.into())),
-                    };
-                    ("pipeline_path".to_string(), arg)
-                })
-                .into_iter()
-                .collect();
-            let Err(error) = Forward::new(context.clone(), args).await else {
-                panic!("{path:?} cannot be forwarded to");
-            };
-            let help = miette::Diagnostic::help(&error).map(|h| h.to_string());
-            assert_eq!(
-                help.as_deref(),
-                Some("at pipeline.json:/args/pipeline_path"),
-                "{path:?}: {error}"
-            );
+            let context = Arc::new(Context {
+                data: DataRef::Path(dir.path().to_path_buf()),
+                dev: false,
+                base_path: None,
+            });
+            let mut seen = Vec::new();
+            for path in [None, Some("absent.drb"), Some("broken.drb")] {
+                let args = path
+                    .map(|path| {
+                        let arg = ast::Arg {
+                            r#type: "path".into(),
+                            value_type: None,
+                            value: Some(ast::Value::String(path.into())),
+                        };
+                        ("pipeline_path".to_string(), arg)
+                    })
+                    .into_iter()
+                    .collect();
+                seen.push(match Forward::new(context.clone(), args).await {
+                    Ok(_) => format!("{path:?}: built"),
+                    Err(error) => match miette::Diagnostic::help(&error) {
+                        Some(help) => format!("{path:?}: {help}"),
+                        None => format!("{path:?}: {error}, with no help"),
+                    },
+                });
+            }
+            seen
         }
+        fails_at_its_path(step().await)
     }
 }

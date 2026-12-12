@@ -33,16 +33,6 @@ async fn forward_to_upper(dir: &std::path::Path) -> Arc<Forward> {
     })
 }
 
-async fn run(forward: &Arc<Forward>, config: &Value) {
-    let input = PipelineValue::String("viessu".into());
-    let values = forward
-        .clone()
-        .forward(input, Arc::new(config.clone()))
-        .await
-        .expect("the input runs");
-    assert_eq!(values.0.len(), 1);
-}
-
 fn kept(forward: &Forward) -> Vec<Value> {
     let pipelines = forward.lock();
     pipelines
@@ -62,63 +52,131 @@ fn configs(n: usize) -> Vec<Value> {
     (0..n).map(|n| json!({ "upper": { "n": n } })).collect()
 }
 
+fn closes_the_least_recently_used(seen: Vec<String>) -> Result<(), String> {
+    let configs = configs(KEPT_PIPELINES + 1);
+    let mut last = configs[1..=KEPT_PIPELINES].to_vec();
+    last.retain(|config| *config != configs[2]);
+    last.push(configs[0].clone());
+    let want = [
+        format!("values {:?}", vec![1; KEPT_PIPELINES + 3]),
+        format!("kept {}", Value::from(configs[1..=KEPT_PIPELINES].to_vec())),
+        "first closed: true".to_string(),
+        "third closed: true".to_string(),
+        format!("kept {}", Value::from(last)),
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("saw {seen:#?}, want {want:#?}"))
+    }
+}
+
 // [spec:drt:req:runtime.forward.bound/test]
 // [spec:drt:req:runtime.forward.reuse+1/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn one_configuration_too_many_closes_the_first() {
-    let dir = tempfile::tempdir().unwrap();
-    let forward = forward_to_upper(dir.path()).await;
-    let configs = configs(KEPT_PIPELINES + 1);
+async fn one_configuration_too_many_closes_the_first() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let forward = forward_to_upper(dir.path()).await;
+        let configs = configs(KEPT_PIPELINES + 1);
+        let run = |config: &Value| {
+            let input = PipelineValue::String("viessu".into());
+            forward.clone().forward(input, Arc::new(config.clone()))
+        };
+        let mut values = Vec::new();
+        for config in &configs[..KEPT_PIPELINES] {
+            values.push(run(config).await.expect("the input runs").0.len());
+        }
+        let first = pipeline_of(&forward, &configs[0]);
+        values.push(
+            run(&configs[KEPT_PIPELINES])
+                .await
+                .expect("the input runs")
+                .0
+                .len(),
+        );
+        let kept_then = Value::from(kept(&forward));
+        let first_closed = first.upgrade().is_none();
 
-    for config in &configs[..KEPT_PIPELINES] {
-        run(&forward, config).await;
+        // Running the second again leaves the third least recently used, so
+        // it is the one that closes when the first starts again.
+        values.push(run(&configs[1]).await.expect("the input runs").0.len());
+        let third = pipeline_of(&forward, &configs[2]);
+        values.push(run(&configs[0]).await.expect("the input runs").0.len());
+        let third_closed = third.upgrade().is_none();
+        Vec::from([
+            format!("values {values:?}"),
+            format!("kept {kept_then}"),
+            format!("first closed: {first_closed}"),
+            format!("third closed: {third_closed}"),
+            format!("kept {}", Value::from(kept(&forward))),
+        ])
     }
-    let first = pipeline_of(&forward, &configs[0]);
-    run(&forward, &configs[KEPT_PIPELINES]).await;
-    assert_eq!(kept(&forward), configs[1..=KEPT_PIPELINES]);
-    assert!(first.upgrade().is_none(), "the first pipeline is closed");
+    closes_the_least_recently_used(step().await)
+}
 
-    // Running the second again leaves the third least recently used, so it
-    // is the one that closes when the first starts again.
-    run(&forward, &configs[1]).await;
-    let third = pipeline_of(&forward, &configs[2]);
-    run(&forward, &configs[0]).await;
-    assert!(third.upgrade().is_none(), "the third pipeline is closed");
-    let mut expected = configs[1..=KEPT_PIPELINES].to_vec();
-    expected.retain(|config| *config != configs[2]);
-    expected.push(configs[0].clone());
-    assert_eq!(kept(&forward), expected);
+fn keeps_what_is_mid_input(seen: Vec<String>) -> Result<(), String> {
+    let values = format!("values {:?}", vec![1; KEPT_PIPELINES * 2]);
+    let with_extra = format!("{} kept with the extra", KEPT_PIPELINES + 1);
+    match seen.as_slice() {
+        [ran, first_kept, extra, busy, after, still_kept]
+            if *ran == values
+                && first_kept == "first kept: true"
+                && *extra == with_extra
+                && busy.strip_prefix("busy ").is_some_and(|busy| {
+                    after.strip_prefix("kept after it ended ") == Some(busy)
+                })
+                && still_kept == "first kept: true" =>
+        {
+            Ok(())
+        }
+        _ => Err(format!("saw {seen:#?}")),
+    }
 }
 
 // [spec:drt:req:runtime.forward.bound/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_pipeline_mid_input_is_never_closed() {
-    let dir = tempfile::tempdir().unwrap();
-    let forward = forward_to_upper(dir.path()).await;
-    let configs = configs(KEPT_PIPELINES * 2 + 2);
+async fn a_pipeline_mid_input_is_never_closed() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let forward = forward_to_upper(dir.path()).await;
+        let configs = configs(KEPT_PIPELINES * 2 + 2);
+        let run = |config: &Value| {
+            let input = PipelineValue::String("viessu".into());
+            forward.clone().forward(input, Arc::new(config.clone()))
+        };
 
-    // The hold is what an input keeps on its pipeline until it ends.
-    let mid_input = forward.hold(&configs[0]).await.expect("it starts");
-    let first = Arc::downgrade(&mid_input.handle);
-    for config in &configs[1..=KEPT_PIPELINES * 2] {
-        run(&forward, config).await;
-    }
-    let kept_first = pipeline_of(&forward, &configs[0]);
-    assert!(kept_first.ptr_eq(&first), "the first pipeline is kept");
+        // The hold is what an input keeps on its pipeline until it ends.
+        let mid_input = forward.hold(&configs[0]).await.expect("it starts");
+        let first = Arc::downgrade(&mid_input.handle);
+        let mut values = Vec::new();
+        for config in &configs[1..=KEPT_PIPELINES * 2] {
+            values.push(run(config).await.expect("the input runs").0.len());
+        }
+        let first_kept = pipeline_of(&forward, &configs[0]).ptr_eq(&first);
 
-    // With every pipeline mid-input, another starts all the same, and closes
-    // once its input ends, the only one then with none in flight.
-    let mut holds = vec![mid_input];
-    for config in &kept(&forward)[1..] {
-        holds.push(forward.hold(config).await.expect("it is kept"));
+        // With every pipeline mid-input, another starts all the same, and
+        // closes once its input ends, the only one then with none in flight.
+        let mut holds = Vec::from([mid_input]);
+        for config in &kept(&forward)[1..] {
+            holds.push(forward.hold(config).await.expect("it is kept"));
+        }
+        let busy = Value::from(kept(&forward));
+        let extra = forward.hold(&configs[KEPT_PIPELINES * 2 + 1]).await;
+        let extra = extra.expect("it starts");
+        let with_extra = kept(&forward).len();
+        drop(extra);
+        let after = Value::from(kept(&forward));
+        let still_kept = pipeline_of(&forward, &configs[0]).ptr_eq(&first);
+        drop(holds);
+        Vec::from([
+            format!("values {values:?}"),
+            format!("first kept: {first_kept}"),
+            format!("{with_extra} kept with the extra"),
+            format!("busy {busy}"),
+            format!("kept after it ended {after}"),
+            format!("first kept: {still_kept}"),
+        ])
     }
-    let busy = kept(&forward);
-    let extra = forward.hold(&configs[KEPT_PIPELINES * 2 + 1]).await;
-    let extra = extra.expect("it starts");
-    assert_eq!(kept(&forward).len(), KEPT_PIPELINES + 1);
-    drop(extra);
-    assert_eq!(kept(&forward), busy);
-    let kept_first = pipeline_of(&forward, &configs[0]);
-    assert!(kept_first.ptr_eq(&first), "the first pipeline is kept");
-    drop(holds);
+    keeps_what_is_mid_input(step().await)
 }
