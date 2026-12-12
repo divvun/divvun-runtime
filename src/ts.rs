@@ -36,6 +36,7 @@ pub static MODULES: once_cell::sync::Lazy<HashMap<String, HashMap<String, Comman
 
 // [spec:drt:def:ts-api+1]
 // [spec:drt:req:ts-api.generate+1]
+// [spec:drt:req:ts-api.generate.no-annotations]
 // [spec:drt:req:cli.concurrent]
 /// Writes the pipeline-authoring API to `output_path`, as `divvun-runtime
 /// sync` writes it to `.divvun-rt`: `mod.ts`, which is `init.ts` without the
@@ -552,90 +553,142 @@ impl AsTypeScriptType for crate::modules::Ty {
 /// This guards against renames that touch `ts.rs` but miss `init.ts` (the
 /// `Input` → `PipelineValue` rename did exactly that).
 #[test]
-fn header_imports_are_exported_by_mod_ts() {
-    let imported: Vec<&str> = TS_HEADER
-        .split_once('{')
-        .and_then(|(_, rest)| rest.split_once('}'))
-        .map(|(names, _)| {
-            names
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .collect()
-        })
-        .expect("TS_HEADER should import a { ... } list from ./mod.ts");
-
-    let exported: std::collections::HashSet<&str> = INDEX_TS
-        .lines()
-        .filter_map(|line| {
-            let rest = line.trim_start().strip_prefix("export ")?;
-            let rest = rest.strip_prefix("abstract ").unwrap_or(rest);
-            let mut it = rest.split_whitespace();
-            match it.next()? {
-                "type" | "const" | "let" | "class" | "function" | "interface" | "enum" => {
-                    it.next()?.split(['(', '<', ':', '=', ';']).next()
-                }
-                _ => None,
-            }
-        })
-        .collect();
-
-    for name in imported {
-        assert!(
-            exported.contains(name),
-            "TS_HEADER imports `{name}` from ./mod.ts, but init.ts (mod.ts) does not export it"
-        );
+fn header_imports_are_exported_by_mod_ts() -> Result<(), String> {
+    fn step() -> String {
+        let files = generated_files().expect("the bindings generate");
+        let (_, mod_ts) = files
+            .into_iter()
+            .find(|(name, _)| name == "mod.ts")
+            .expect("mod.ts");
+        mod_ts
     }
+    fn assert(mod_ts: String) -> Result<(), String> {
+        let imported: Vec<&str> = TS_HEADER
+            .split_once('{')
+            .and_then(|(_, rest)| rest.split_once('}'))
+            .map(|(names, _)| {
+                names
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .ok_or("TS_HEADER should import a { ... } list from ./mod.ts")?;
+
+        let exported: std::collections::HashSet<&str> = mod_ts
+            .lines()
+            .filter_map(|line| {
+                let rest = line.trim_start().strip_prefix("export ")?;
+                let rest = rest.strip_prefix("abstract ").unwrap_or(rest);
+                let mut it = rest.split_whitespace();
+                match it.next()? {
+                    "type" | "const" | "let" | "class" | "function" | "interface" | "enum" => {
+                        it.next()?.split(['(', '<', ':', '=', ';']).next()
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+
+        match imported.iter().find(|name| !exported.contains(*name)) {
+            Some(name) => Err(format!(
+                "TS_HEADER imports `{name}` from ./mod.ts, but init.ts (mod.ts) does not export it"
+            )),
+            None => Ok(()),
+        }
+    }
+    assert(step())
 }
 
 // [spec:drt:req:ts-api.package+2/test]
 #[test]
-fn a_package_exports_every_module_as_a_namespace() {
-    let dir = tempfile::tempdir().unwrap();
-    generate_package(dir.path(), "1.2.3").unwrap();
-    let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
-
-    for (name, content) in generated_files().unwrap() {
-        assert_eq!(read(&name), content, "{name} is not as generate writes it");
+fn a_package_exports_every_module_as_a_namespace() -> Result<(), String> {
+    fn step() -> HashMap<String, String> {
+        let dir = tempfile::tempdir().unwrap();
+        generate_package(dir.path(), "1.2.3").unwrap();
+        std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_str().unwrap().to_string();
+                (name, std::fs::read_to_string(&path).unwrap())
+            })
+            .collect()
     }
-    let index = read("index.ts");
-    assert!(index.starts_with(PACKAGE_INDEX_HEADER), "{index}");
-    let star_exports: Vec<&str> = index
-        .lines()
-        .filter(|line| line.starts_with("export * from"))
-        .collect();
-    assert_eq!(star_exports, ["export * from \"./mod.ts\";"], "{index}");
-    let mut last = 0;
-    for module in crate::modules::get_modules() {
-        let name = module.name;
-        assert!(!read(&format!("{name}.ts")).contains("export namespace"));
-        let export = format!(" */\nexport * as {name} from \"./{name}.ts\";\n");
-        let at = index
-            .find(&export)
-            .unwrap_or_else(|| panic!("{name} is not exported as a documented namespace: {index}"));
-        assert!(at > last, "{name} is out of order: {index}");
-        last = at;
+    fn assert(files: HashMap<String, String>) -> Result<(), String> {
+        let read = |name: &str| files.get(name).ok_or(format!("no {name}"));
+        for (name, content) in generated_files().map_err(|e| e.to_string())? {
+            if read(&name)? != &content {
+                return Err(format!("{name} is not as generate writes it"));
+            }
+        }
+        let index = read("index.ts")?;
+        if !index.starts_with(PACKAGE_INDEX_HEADER) {
+            return Err(index.clone());
+        }
+        let star_exports: Vec<&str> = index
+            .lines()
+            .filter(|line| line.starts_with("export * from"))
+            .collect();
+        if star_exports != ["export * from \"./mod.ts\";"] {
+            return Err(index.clone());
+        }
+        let mut last = 0;
+        for module in crate::modules::get_modules() {
+            let name = module.name;
+            if read(&format!("{name}.ts"))?.contains("export namespace") {
+                return Err(format!("{name}.ts has a namespace of its own"));
+            }
+            let export = format!(" */\nexport * as {name} from \"./{name}.ts\";\n");
+            let at = (index.find(&export)).ok_or(format!(
+                "{name} is not exported as a documented namespace: {index}"
+            ))?;
+            if at <= last {
+                return Err(format!("{name} is out of order: {index}"));
+            }
+            last = at;
+        }
+        if !read("package.json")?.contains("\"version\": \"1.2.3\"") {
+            return Err(format!("package.json: {}", read("package.json")?));
+        }
+        Ok(())
     }
-    assert!(read("package.json").contains("\"version\": \"1.2.3\""));
+    assert(step())
 }
 
 // [spec:drt:req:ts-api.generate.no-annotations/test]
 #[test]
-fn mod_ts_carries_no_spec_annotations() {
-    let dir = tempfile::tempdir().unwrap();
-    generate(dir.path()).unwrap();
-    let mod_ts = std::fs::read_to_string(dir.path().join("mod.ts")).unwrap();
-    assert!(INDEX_TS.contains("[spec:drt:"), "init.ts is annotated");
-    assert!(!mod_ts.contains("[spec:"), "{mod_ts}");
-    assert!(mod_ts.contains("export class StringEntry"), "{mod_ts}");
+fn mod_ts_carries_no_spec_annotations() -> Result<(), String> {
+    fn step() -> String {
+        let dir = tempfile::tempdir().unwrap();
+        generate(dir.path()).unwrap();
+        std::fs::read_to_string(dir.path().join("mod.ts")).unwrap()
+    }
+    fn assert(mod_ts: String) -> Result<(), String> {
+        if !INDEX_TS.contains("[spec:drt:") {
+            return Err("init.ts is not annotated, so this shows nothing".into());
+        }
+        if mod_ts.contains("[spec:") || !mod_ts.contains("export class StringEntry") {
+            return Err(mod_ts);
+        }
+        Ok(())
+    }
+    assert(step())
 }
 
 #[cfg(test)]
 mod generate_tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, SystemTime};
 
     use super::*;
+
+    /// A time no file a test writes was modified at.
+    fn long_ago() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000)
+    }
 
     fn set_modified(path: &Path, time: SystemTime) {
         std::fs::File::options()
@@ -648,94 +701,146 @@ mod generate_tests {
 
     // [spec:drt:req:ts-api.generate+1/test]
     #[test]
-    fn regenerating_leaves_unchanged_files_untouched() {
-        let dir = tempfile::tempdir().unwrap();
-        generate(dir.path()).unwrap();
-        let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-        let files: Vec<_> = std::fs::read_dir(dir.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        for path in &files {
-            set_modified(path, long_ago);
-        }
+    fn regenerating_leaves_unchanged_files_untouched() -> Result<(), String> {
+        /// Each file in the directory once `generate` wrote there again, and
+        /// when it was last modified.
+        fn step() -> Vec<(PathBuf, SystemTime)> {
+            let dir = tempfile::tempdir().unwrap();
+            generate(dir.path()).unwrap();
+            let files: Vec<_> = std::fs::read_dir(dir.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            for path in &files {
+                set_modified(path, long_ago());
+            }
 
-        generate(dir.path()).unwrap();
+            generate(dir.path()).unwrap();
 
-        assert_eq!(files.len(), generated_files().unwrap().len());
-        for path in &files {
-            let modified = std::fs::metadata(path).unwrap().modified().unwrap();
-            assert_eq!(modified, long_ago, "{} was written again", path.display());
+            (files.into_iter())
+                .map(|path| {
+                    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+                    (path, modified)
+                })
+                .collect()
         }
+        fn assert(files: Vec<(PathBuf, SystemTime)>) -> Result<(), String> {
+            // mod.ts and one file per module.
+            let written = crate::modules::get_modules().len() + 1;
+            if files.len() != written {
+                return Err(format!("{} files, not {written}", files.len()));
+            }
+            match files.iter().find(|(_, modified)| *modified != long_ago()) {
+                Some((path, _)) => Err(format!("{} was written again", path.display())),
+                None => Ok(()),
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:ts-api.generate+1/test]
     #[test]
-    fn regenerating_removes_files_it_no_longer_writes() {
-        let dir = tempfile::tempdir().unwrap();
-        generate(dir.path()).unwrap();
-        let stray = dir.path().join("removed-module.ts");
-        std::fs::write(&stray, "export {};\n").unwrap();
-        let writing = pending_path(dir.path(), "mod.ts");
-        std::fs::write(&writing, "half").unwrap();
-        let abandoned = pending_path(dir.path(), "mod.ts");
-        std::fs::write(&abandoned, "half").unwrap();
-        set_modified(&abandoned, SystemTime::now() - 2 * PENDING_ABANDONED_AFTER);
-        std::fs::create_dir(dir.path().join("subdirectory")).unwrap();
+    fn regenerating_removes_files_it_no_longer_writes() -> Result<(), String> {
+        /// What is left of each entry the test put beside a generation, once
+        /// `generate` wrote there again.
+        fn step() -> Vec<(&'static str, bool)> {
+            let dir = tempfile::tempdir().unwrap();
+            generate(dir.path()).unwrap();
+            let stray = dir.path().join("removed-module.ts");
+            std::fs::write(&stray, "export {};\n").unwrap();
+            let writing = pending_path(dir.path(), "mod.ts");
+            std::fs::write(&writing, "half").unwrap();
+            let abandoned = pending_path(dir.path(), "mod.ts");
+            std::fs::write(&abandoned, "half").unwrap();
+            set_modified(&abandoned, SystemTime::now() - 2 * PENDING_ABANDONED_AFTER);
+            std::fs::create_dir(dir.path().join("subdirectory")).unwrap();
 
-        generate(dir.path()).unwrap();
+            generate(dir.path()).unwrap();
 
-        assert!(!stray.exists());
-        assert!(!abandoned.exists());
-        assert!(
-            writing.exists(),
-            "a concurrent generation's pending file went"
-        );
-        assert!(dir.path().join("subdirectory").is_dir());
-        assert!(dir.path().join("mod.ts").is_file());
+            vec![
+                ("the stray module exists", stray.exists()),
+                ("the abandoned pending file exists", abandoned.exists()),
+                (
+                    "a concurrent generation's pending file exists",
+                    writing.exists(),
+                ),
+                (
+                    "the subdirectory is a directory",
+                    dir.path().join("subdirectory").is_dir(),
+                ),
+                ("mod.ts is a file", dir.path().join("mod.ts").is_file()),
+            ]
+        }
+        fn assert(left: Vec<(&'static str, bool)>) -> Result<(), String> {
+            let expected = [false, false, true, true, true];
+            let found: Vec<bool> = left.iter().map(|(_, holds)| *holds).collect();
+            if found == expected {
+                Ok(())
+            } else {
+                Err(format!("{left:?}"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:ts-api.generate+1/test]
     // [spec:drt:req:cli.concurrent/test]
     #[test]
-    fn readers_never_find_mod_ts_missing_or_partial() {
-        let dir = tempfile::tempdir().unwrap();
-        let ours = generated_files().unwrap();
-        let mut theirs = ours.clone();
-        theirs[0].1.push_str("// Another runtime's mod.ts.\n");
-        generate(dir.path()).unwrap();
-        let mod_ts = dir.path().join("mod.ts");
-        let writing = AtomicBool::new(true);
+    fn readers_never_find_mod_ts_missing_or_partial() -> Result<(), String> {
+        /// Our mod.ts and the other one the writers write, and each
+        /// different thing a reader found at mod.ts while they wrote.
+        fn step() -> serde_json::Value {
+            let dir = tempfile::tempdir().unwrap();
+            let ours = generated_files().unwrap();
+            let mut theirs = ours.clone();
+            theirs[0].1.push_str("// Another runtime's mod.ts.\n");
+            generate(dir.path()).unwrap();
+            let mod_ts = dir.path().join("mod.ts");
+            let writing = AtomicBool::new(true);
 
-        std::thread::scope(|scope| {
-            let reader = scope.spawn(|| {
-                let mut reads = 0;
-                while writing.load(Ordering::Relaxed) || reads == 0 {
-                    let text = std::fs::read_to_string(&mod_ts).unwrap();
-                    assert!(text == ours[0].1 || text == theirs[0].1, "{text:.80}");
-                    reads += 1;
-                }
-            });
-            let writers: Vec<_> = (0..4)
-                .map(|i| {
-                    let (dir, theirs) = (dir.path(), &theirs);
-                    scope.spawn(move || {
-                        for _ in 0..200 {
-                            if i % 2 == 0 {
-                                generate(dir).unwrap();
-                            } else {
-                                write_files(dir, theirs).unwrap();
+            let read = std::thread::scope(|scope| {
+                let reader = scope.spawn(|| {
+                    let mut read = BTreeSet::new();
+                    while writing.load(Ordering::Relaxed) || read.is_empty() {
+                        read.insert(std::fs::read_to_string(&mod_ts).map_err(|e| e.to_string()));
+                    }
+                    read
+                });
+                let writers: Vec<_> = (0..4)
+                    .map(|i| {
+                        let (dir, theirs) = (dir.path(), &theirs);
+                        scope.spawn(move || {
+                            for _ in 0..200 {
+                                if i % 2 == 0 {
+                                    generate(dir).unwrap();
+                                } else {
+                                    write_files(dir, theirs).unwrap();
+                                }
                             }
-                        }
+                        })
                     })
-                })
-                .collect();
-            for writer in writers {
-                writer.join().unwrap();
+                    .collect();
+                for writer in writers {
+                    writer.join().unwrap();
+                }
+                writing.store(false, Ordering::Relaxed);
+                reader.join().unwrap()
+            });
+            serde_json::json!({ "ours": ours[0].1, "theirs": theirs[0].1, "read": read })
+        }
+        fn assert(seen: serde_json::Value) -> Result<(), String> {
+            let whole =
+                [&seen["ours"], &seen["theirs"]].map(|text| serde_json::json!({ "Ok": text }));
+            let read = seen["read"].as_array().map_or(&[][..], Vec::as_slice);
+            if read.is_empty() {
+                return Err("the reader read nothing".into());
             }
-            writing.store(false, Ordering::Relaxed);
-            reader.join().unwrap();
-        });
+            match read.iter().find(|found| !whole.contains(found)) {
+                Some(found) => Err(format!("a reader found {:.80}", found.to_string())),
+                None => Ok(()),
+            }
+        }
+        assert(step())
     }
 }
 

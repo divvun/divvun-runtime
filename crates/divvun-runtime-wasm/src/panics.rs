@@ -45,21 +45,29 @@ mod tests {
 
     // [spec:drt:req:wasm.sink.panics/test]
     #[test]
-    fn each_trap_is_reported_with_its_own_panic() {
-        let panics = Panics::new();
-        panics.hold(2, "the first".to_owned());
-        panics.hold(3, "the second".to_owned());
-        assert_eq!(
-            panics.report(3, "unreachable"),
-            "thread 3 panicked: the second"
-        );
-        assert_eq!(
-            panics.report(2, "unreachable"),
-            "thread 2 panicked: the first"
-        );
-        assert_eq!(
-            panics.report(2, "unreachable"),
-            "thread 2 trapped: unreachable"
-        );
+    fn each_trap_is_reported_with_its_own_panic() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let panics = Panics::new();
+            panics.hold(2, "the first".to_owned());
+            panics.hold(3, "the second".to_owned());
+            vec![
+                panics.report(3, "unreachable"),
+                panics.report(2, "unreachable"),
+                panics.report(2, "unreachable"),
+            ]
+        }
+        fn assert(reports: Vec<String>) -> Result<(), String> {
+            let expected = [
+                "thread 3 panicked: the second",
+                "thread 2 panicked: the first",
+                "thread 2 trapped: unreachable",
+            ];
+            if reports == expected {
+                Ok(())
+            } else {
+                Err(format!("{reports:?}"))
+            }
+        }
+        assert(step())
     }
 }

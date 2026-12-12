@@ -1,11 +1,12 @@
 //! Starting pipelines through the C ABI, forwarding through them and
 //! cancelling them.
 
+use std::result::Result;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 
-use super::tests::{bundle_of, calling, loaded, reversing_bundle, run, slice};
+use super::tests::{Called, bundle_of, calling, loaded, reversing_bundle, run, slice, taken};
 use super::*;
 
 /// A cohort of one reading, as a grammar checker's CG stream gives it.
@@ -13,22 +14,23 @@ const COHORT: &str = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
 
 /// The pipeline the bundle `bundle` starts with `config`, through
 /// [`DRT_Bundle_create`], or the error it fails with.
-fn created(bundle: *const Bundle, config: &str) -> std::result::Result<usize, String> {
-    let (pipe, error) = calling(|e, c| unsafe { DRT_Bundle_create(bundle, slice(config), e, c) });
-    match pipe.is_null() {
-        false => Ok(pipe as usize),
+fn created(bundle: *const Bundle, config: &str) -> Result<usize, String> {
+    let Called { returned, error } =
+        calling(|e, c| unsafe { DRT_Bundle_create(bundle, slice(config), e, c) });
+    match returned.is_null() {
+        false => Ok(returned as usize),
         true => Err(error.unwrap()),
     }
 }
 
 /// What the pipeline at the address `pipe` gives for `input`.
-fn forward(pipe: usize, input: &str) -> std::result::Result<Vec<u8>, String> {
+fn forward(pipe: usize, input: &str) -> Result<Vec<u8>, String> {
     super::tests::forward(pipe as *mut PipelineHandle, input)
 }
 
 /// The unit, `utf-8` or `utf-16`, that the positions of the suggest report
 /// `output` holds are in.
-fn encoding(output: std::result::Result<Vec<u8>, String>) -> String {
+fn encoding(output: Result<Vec<u8>, String>) -> String {
     let report: serde_json::Value = serde_json::from_slice(&output.unwrap()).unwrap();
     report["encoding"].as_str().unwrap().to_string()
 }
@@ -54,142 +56,272 @@ fn trickling(count: i64, delay_ms: i64) -> tempfile::TempDir {
     }))
 }
 
-// [spec:drt:sem:ffi.pipeline/test]
-#[test]
-fn pipelines_start_with_their_json_configuration() {
-    let dir = tempfile::tempdir().unwrap();
-    crate::modules::divvun::suggest::fixture_tests::write_suggest_bundle(dir.path());
-    let bundle = loaded(dir.path());
-    let utf16 = r#"{ "suggest": { "encoding": "utf-16" } }"#;
-
-    let pipe = created(bundle, utf16).unwrap();
-    assert_eq!(encoding(forward(pipe, COHORT)), "utf-16");
-    unsafe { DRT_PipelineHandle_drop(pipe as *mut PipelineHandle) };
-    let pipe = created(bundle, "{}").unwrap();
-    assert_eq!(encoding(forward(pipe, COHORT)), "utf-8");
-    unsafe { DRT_PipelineHandle_drop(pipe as *mut PipelineHandle) };
-    assert_eq!(encoding(run(bundle, COHORT, utf16)), "utf-16");
-    assert_eq!(encoding(run(bundle, COHORT, "{}")), "utf-8");
-
-    let not_json = "the configuration is not JSON: ";
-    let error = created(bundle, "{ suggest").unwrap_err();
-    assert!(error.starts_with(not_json), "{error}");
-    let error = run(bundle, COHORT, "{ suggest").unwrap_err();
-    assert!(error.starts_with(not_json), "{error}");
-    unsafe { DRT_Bundle_drop(bundle) };
+/// What a pipeline gave for two inputs forwarded one after the other, and
+/// how long the forward the test timed waited.
+struct Timed {
+    first: Result<Vec<u8>, String>,
+    then: Result<Vec<u8>, String>,
+    waited: Duration,
 }
 
 // [spec:drt:sem:ffi.pipeline/test]
 #[test]
-fn threads_forward_through_one_pipeline_at_once() {
-    let dir = reversing_bundle();
-    let bundle = loaded(dir.path());
-    let pipe = created(bundle, "{}").unwrap();
+fn pipelines_start_with_their_json_configuration() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        let dir = tempfile::tempdir().unwrap();
+        crate::modules::divvun::suggest::fixture_tests::write_suggest_bundle(dir.path());
+        let bundle = loaded(dir.path());
+        let utf16 = r#"{ "suggest": { "encoding": "utf-16" } }"#;
 
-    let threads: Vec<_> = (0..8)
-        .map(|thread| {
-            std::thread::spawn(move || {
-                for n in 0..20 {
-                    let input = format!("{thread}-{n}");
-                    let reversed: String = input.chars().rev().collect();
-                    assert_eq!(forward(pipe, &input), Ok(reversed.into_bytes()));
+        let mut encodings = Vec::new();
+        for config in [utf16, "{}"] {
+            let pipe = created(bundle, config).unwrap();
+            encodings.push(encoding(forward(pipe, COHORT)));
+            unsafe { DRT_PipelineHandle_drop(pipe as *mut PipelineHandle) };
+        }
+        encodings.push(encoding(run(bundle, COHORT, utf16)));
+        encodings.push(encoding(run(bundle, COHORT, "{}")));
+
+        let not_json =
+            calling(|e, c| unsafe { DRT_Bundle_create(bundle, slice("{ suggest"), e, c) });
+        let refused = [not_json.error, run(bundle, COHORT, "{ suggest").err()];
+        unsafe { DRT_Bundle_drop(bundle) };
+        json!({ "encodings": encodings, "refused": refused })
+    }
+    fn assert(seen: serde_json::Value) -> Result<(), String> {
+        if seen["encodings"] != json!(["utf-16", "utf-8", "utf-16", "utf-8"]) {
+            return Err(format!("{seen:#}"));
+        }
+        let not_json = "the configuration is not JSON: ";
+        for refused in seen["refused"].as_array().map_or(&[][..], Vec::as_slice) {
+            if !refused.as_str().is_some_and(|e| e.starts_with(not_json)) {
+                return Err(format!("{seen:#}"));
+            }
+        }
+        Ok(())
+    }
+    assert(step())
+}
+
+// [spec:drt:sem:ffi.pipeline/test]
+#[test]
+fn threads_forward_through_one_pipeline_at_once() -> Result<(), String> {
+    /// Each input forwarded, by whichever thread, and what it gave.
+    fn step() -> Vec<(String, Called<Option<Vec<u8>>>)> {
+        let dir = reversing_bundle();
+        let bundle = loaded(dir.path());
+        let pipe = created(bundle, "{}").unwrap();
+
+        let threads: Vec<_> = (0..8)
+            .map(|thread| {
+                std::thread::spawn(move || {
+                    (0..20)
+                        .map(|n| {
+                            let input = format!("{thread}-{n}");
+                            let Called { returned, error } = calling(|e, c| unsafe {
+                                let pipe = pipe as *mut PipelineHandle;
+                                DRT_PipelineHandle_forward(pipe, slice(&input), e, c)
+                            });
+                            let returned = taken(returned);
+                            (input, Called { returned, error })
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let outputs = threads
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap())
+            .collect();
+        unsafe {
+            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+            DRT_Bundle_drop(bundle);
+        }
+        outputs
+    }
+    fn assert(outputs: Vec<(String, Called<Option<Vec<u8>>>)>) -> Result<(), String> {
+        if outputs.len() != 8 * 20 {
+            return Err(format!("{} outputs", outputs.len()));
+        }
+        for (input, Called { returned, error }) in outputs {
+            let reversed: String = input.chars().rev().collect();
+            if returned != Some(reversed.into_bytes()) {
+                return Err(format!("{input}: {returned:?}, {error:?}"));
+            }
+        }
+        Ok(())
+    }
+    assert(step())
+}
+
+// [spec:drt:req:ffi.pipeline.first-value/test]
+#[test]
+fn a_forward_gives_the_first_value_as_bytes() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        let dir = reversing_bundle();
+        let bundle = loaded(dir.path());
+        let pipe = created(bundle, "{}").unwrap();
+        let reversed = forward(pipe, "åbc");
+        unsafe { DRT_PipelineHandle_drop(pipe as *mut PipelineHandle) };
+        unsafe { DRT_Bundle_drop(bundle) };
+
+        let dir = tempfile::tempdir().unwrap();
+        crate::modules::divvun::suggest::fixture_tests::write_suggest_bundle(dir.path());
+        let bundle = loaded(dir.path());
+        let ran = calling(|e, c| unsafe {
+            DRT_Bundle_runPipeline(bundle, slice(COHORT), slice("{}"), e, c)
+        });
+        let report = taken(ran.returned).unwrap_or_else(|| panic!("{:?}", ran.error));
+        let report: serde_json::Value = serde_json::from_slice(&report).expect("JSON as its text");
+        unsafe { DRT_Bundle_drop(bundle) };
+        json!({ "reversed": reversed, "report": report })
+    }
+    fn assert(seen: serde_json::Value) -> Result<(), String> {
+        if seen["reversed"] != json!({ "Ok": "cbå".as_bytes() }) {
+            return Err(format!("{}", seen["reversed"]));
+        }
+        if seen["report"]["errors"] != json!([]) {
+            return Err(format!("{}", seen["report"]));
+        }
+        Ok(())
+    }
+    assert(step())
+}
+
+// [spec:drt:req:ffi.pipeline.first-value/test]
+#[test]
+fn an_error_or_no_value_fails_the_forward() -> Result<(), String> {
+    fn step() -> Vec<Called<Option<Vec<u8>>>> {
+        let json_entry = bundle_of(json!({
+            "entry": { "value_type": "json" },
+            "output": { "ref": "#/entry" },
+            "commands": {}
+        }));
+        let silent = trickling(0, 0);
+        [json_entry, silent]
+            .iter()
+            .map(|dir| {
+                let bundle = loaded(dir.path());
+                let Called { returned, error } = calling(|e, c| unsafe {
+                    DRT_Bundle_runPipeline(bundle, slice("abc"), slice("{}"), e, c)
+                });
+                unsafe { DRT_Bundle_drop(bundle) };
+                Called {
+                    returned: taken(returned),
+                    error,
                 }
             })
-        })
-        .collect();
-    for thread in threads {
-        thread.join().unwrap();
+            .collect()
     }
-    unsafe {
-        DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
-        DRT_Bundle_drop(bundle);
+    fn assert(failed: Vec<Called<Option<Vec<u8>>>>) -> Result<(), String> {
+        let expected = [
+            "the pipeline takes json, but was given string",
+            "the pipeline gave no output",
+        ];
+        if failed.len() != expected.len() {
+            return Err(format!("{} runs", failed.len()));
+        }
+        for (Called { returned, error }, expected) in failed.into_iter().zip(expected) {
+            if returned.is_some() || error.as_deref() != Some(expected) {
+                return Err(format!("{returned:?}, {error:?}, not {expected:?}"));
+            }
+        }
+        Ok(())
     }
+    assert(step())
 }
 
 // [spec:drt:req:ffi.pipeline.first-value/test]
 #[test]
-fn a_forward_gives_the_first_value_as_bytes() {
-    let dir = reversing_bundle();
-    let bundle = loaded(dir.path());
-    let pipe = created(bundle, "{}").unwrap();
-    assert_eq!(forward(pipe, "åbc"), Ok("cbå".as_bytes().to_vec()));
-    unsafe { DRT_PipelineHandle_drop(pipe as *mut PipelineHandle) };
-    unsafe { DRT_Bundle_drop(bundle) };
+fn a_forward_cancels_the_values_after_its_first() -> Result<(), String> {
+    fn step() -> Timed {
+        let dir = trickling(10, 200);
+        let bundle = loaded(dir.path());
+        let pipe = created(bundle, "{}").unwrap();
 
-    let dir = tempfile::tempdir().unwrap();
-    crate::modules::divvun::suggest::fixture_tests::write_suggest_bundle(dir.path());
-    let bundle = loaded(dir.path());
-    let report = run(bundle, COHORT, "{}").unwrap();
-    let report: serde_json::Value = serde_json::from_slice(&report).expect("JSON as its text");
-    assert_eq!(report["errors"], json!([]));
-    unsafe { DRT_Bundle_drop(bundle) };
-}
-
-// [spec:drt:req:ffi.pipeline.first-value/test]
-#[test]
-fn an_error_or_no_value_fails_the_forward() {
-    let json_entry = bundle_of(json!({
-        "entry": { "value_type": "json" },
-        "output": { "ref": "#/entry" },
-        "commands": {}
-    }));
-    let bundle = loaded(json_entry.path());
-    let error = run(bundle, "abc", "{}").unwrap_err();
-    assert_eq!(error, "the pipeline takes json, but was given string");
-    unsafe { DRT_Bundle_drop(bundle) };
-
-    let silent = trickling(0, 0);
-    let bundle = loaded(silent.path());
-    assert_eq!(
-        run(bundle, "abc", "{}"),
-        Err("the pipeline gave no output".to_string())
-    );
-    unsafe { DRT_Bundle_drop(bundle) };
-}
-
-// [spec:drt:req:ffi.pipeline.first-value/test]
-#[test]
-fn a_forward_cancels_the_values_after_its_first() {
-    let dir = trickling(10, 200);
-    let bundle = loaded(dir.path());
-    let pipe = created(bundle, "{}").unwrap();
-
-    let first = forward(pipe, "a").unwrap();
-    assert!(first.starts_with(b"a#"), "{first:?}");
-    // Had the nine values after the first gone on, they would hold the
-    // trickle 1.8 s before it took the next input.
-    let started = Instant::now();
-    let next = forward(pipe, "b").unwrap();
-    assert!(next.starts_with(b"b#"), "{next:?}");
-    let waited = started.elapsed();
-    assert!(waited < Duration::from_millis(1200), "{waited:?}");
-    unsafe {
-        DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
-        DRT_Bundle_drop(bundle);
+        let first = forward(pipe, "a");
+        let started = Instant::now();
+        let Called { returned, error } = calling(|e, c| unsafe {
+            DRT_PipelineHandle_forward(pipe as *mut PipelineHandle, slice("b"), e, c)
+        });
+        let waited = started.elapsed();
+        unsafe {
+            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+            DRT_Bundle_drop(bundle);
+        }
+        Timed {
+            first,
+            then: taken(returned).ok_or(error.unwrap_or_default()),
+            waited,
+        }
     }
+    fn assert(
+        Timed {
+            first,
+            then,
+            waited,
+        }: Timed,
+    ) -> Result<(), String> {
+        let gave = |output: &Result<Vec<u8>, String>, prefix: &[u8]| {
+            output.as_ref().is_ok_and(|bytes| bytes.starts_with(prefix))
+        };
+        if !gave(&first, b"a#") || !gave(&then, b"b#") {
+            return Err(format!("{first:?}, then {then:?}"));
+        }
+        // Had the nine values after the first gone on, they would hold the
+        // trickle 1.8 s before it took the next input.
+        if waited >= Duration::from_millis(1200) {
+            return Err(format!("the next input waited {waited:?}"));
+        }
+        Ok(())
+    }
+    assert(step())
 }
 
 // [spec:drt:req:ffi.pipeline.cancel/test]
 #[test]
-fn cancel_fails_waiting_forwards_but_keeps_pipelines() {
-    let dir = trickling(1, 1500);
-    let bundle = loaded(dir.path());
-    let pipe = created(bundle, "{}").unwrap();
+fn cancel_fails_waiting_forwards_but_keeps_pipelines() -> Result<(), String> {
+    fn step() -> Timed {
+        let dir = trickling(1, 1500);
+        let bundle = loaded(dir.path());
+        let pipe = created(bundle, "{}").unwrap();
 
-    let waiting = std::thread::spawn(move || {
-        let started = Instant::now();
-        (forward(pipe, "a"), started.elapsed())
-    });
-    std::thread::sleep(Duration::from_millis(300));
-    unsafe { DRT_PipelineHandle_cancel(pipe as *const PipelineHandle) };
-    let (cancelled, waited) = waiting.join().unwrap();
-    assert_eq!(cancelled, Err("the pipeline gave no output".to_string()));
-    assert!(waited < Duration::from_millis(1200), "{waited:?}");
+        let waiting = std::thread::spawn(move || {
+            let started = Instant::now();
+            (forward(pipe, "a"), started.elapsed())
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        unsafe { DRT_PipelineHandle_cancel(pipe as *const PipelineHandle) };
+        let (first, waited) = waiting.join().unwrap();
 
-    let after = forward(pipe, "b").unwrap();
-    assert!(after.starts_with(b"b#"), "{after:?}");
-    unsafe {
-        DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
-        DRT_Bundle_drop(bundle);
+        let then = forward(pipe, "b");
+        unsafe {
+            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+            DRT_Bundle_drop(bundle);
+        }
+        Timed {
+            first,
+            then,
+            waited,
+        }
     }
+    fn assert(
+        Timed {
+            first,
+            then,
+            waited,
+        }: Timed,
+    ) -> Result<(), String> {
+        if first != Err("the pipeline gave no output".to_string()) {
+            return Err(format!("the cancelled forward gave {first:?}"));
+        }
+        if waited >= Duration::from_millis(1200) {
+            return Err(format!("the cancelled forward waited {waited:?}"));
+        }
+        if !then.as_ref().is_ok_and(|bytes| bytes.starts_with(b"b#")) {
+            return Err(format!("after cancelling, {then:?}"));
+        }
+        Ok(())
+    }
+    assert(step())
 }

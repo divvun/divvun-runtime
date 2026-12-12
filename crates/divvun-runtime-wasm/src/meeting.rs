@@ -50,6 +50,7 @@ impl Meeting {
         }
     }
 
+    // [spec:drt:sem:wasm.test-hooks+1]
     /// Says whether every thread was started, which lets them leave once
     /// all have come, or, when one was not, sends the rest away.
     pub(crate) fn started(&self, all: bool) {
@@ -57,6 +58,7 @@ impl Meeting {
         self.changed.notify_all();
     }
 
+    // [spec:drt:sem:wasm.test-hooks+1]
     /// Comes to the meeting and waits for it to end.
     pub(crate) fn attend(&self) -> Attendance {
         let mut state = self.lock();
@@ -106,7 +108,7 @@ mod tests {
 
     /// Starts `threads` threads that attend `meeting`, each sending how its
     /// wait ended to the receiver this gives.
-    fn attend(meeting: &Arc<Meeting>, threads: usize) -> mpsc::Receiver<Attendance> {
+    fn attending(meeting: &Arc<Meeting>, threads: usize) -> mpsc::Receiver<Attendance> {
         let (sender, results) = mpsc::channel();
         for _ in 0..threads {
             let meeting = Arc::clone(meeting);
@@ -120,34 +122,64 @@ mod tests {
 
     // [spec:drt:sem:wasm.test-hooks+1/test]
     #[test]
-    fn no_thread_leaves_before_every_one_is_started() {
-        let meeting = Arc::new(Meeting::new(3, Duration::from_secs(10)));
-        let results = attend(&meeting, 3);
-        std::thread::sleep(Duration::from_millis(50));
-        assert!(results.try_recv().is_err(), "a thread left early");
-
-        meeting.started(true);
-        assert_eq!(attendances(&results, 3), [const { Attendance::All }; 3]);
+    fn no_thread_leaves_before_every_one_is_started() -> Result<(), String> {
+        /// How each thread's wait ended, or how the first that left before
+        /// every thread was started left.
+        fn step() -> Result<Vec<Attendance>, Attendance> {
+            let meeting = Arc::new(Meeting::new(3, Duration::from_secs(10)));
+            let results = attending(&meeting, 3);
+            std::thread::sleep(Duration::from_millis(50));
+            if let Ok(early) = results.try_recv() {
+                return Err(early);
+            }
+            meeting.started(true);
+            Ok(attendances(&results, 3))
+        }
+        fn assert(ended: Result<Vec<Attendance>, Attendance>) -> Result<(), String> {
+            match ended {
+                Ok(ended) if ended == [const { Attendance::All }; 3] => Ok(()),
+                Ok(ended) => Err(format!("{ended:?}")),
+                Err(early) => Err(format!("a thread left early: {early:?}")),
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:sem:wasm.test-hooks+1/test]
     #[test]
-    fn a_thread_not_started_sends_the_rest_away() {
-        let meeting = Arc::new(Meeting::new(3, Duration::from_secs(10)));
-        let results = attend(&meeting, 2);
-        meeting.started(false);
-        assert_eq!(
-            attendances(&results, 2),
-            [const { Attendance::CalledOff }; 2]
-        );
+    fn a_thread_not_started_sends_the_rest_away() -> Result<(), String> {
+        fn step() -> Vec<Attendance> {
+            let meeting = Arc::new(Meeting::new(3, Duration::from_secs(10)));
+            let results = attending(&meeting, 2);
+            meeting.started(false);
+            attendances(&results, 2)
+        }
+        fn assert(ended: Vec<Attendance>) -> Result<(), String> {
+            if ended == [const { Attendance::CalledOff }; 2] {
+                Ok(())
+            } else {
+                Err(format!("{ended:?}"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:sem:wasm.test-hooks+1/test]
     #[test]
-    fn a_thread_that_never_comes_ends_the_wait() {
-        let meeting = Arc::new(Meeting::new(2, Duration::from_millis(50)));
-        let results = attend(&meeting, 1);
-        meeting.started(true);
-        assert_eq!(attendances(&results, 1), [Attendance::Missing { came: 1 }]);
+    fn a_thread_that_never_comes_ends_the_wait() -> Result<(), String> {
+        fn step() -> Vec<Attendance> {
+            let meeting = Arc::new(Meeting::new(2, Duration::from_millis(50)));
+            let results = attending(&meeting, 1);
+            meeting.started(true);
+            attendances(&results, 1)
+        }
+        fn assert(ended: Vec<Attendance>) -> Result<(), String> {
+            if ended == [Attendance::Missing { came: 1 }] {
+                Ok(())
+            } else {
+                Err(format!("{ended:?}"))
+            }
+        }
+        assert(step())
     }
 }

@@ -1,15 +1,23 @@
 //! The pipeline-authoring API as `generate` writes it, read as text, and run
 //! and type-checked by Deno.
 
+use std::path::Path;
+
 use crate::modules::{CommandDef, Ty, get_modules, get_structs};
 
 use super::*;
 
-/// The files `generate` writes into a new directory, by name.
-fn generated() -> HashMap<String, String> {
-    let dir = tempfile::tempdir().unwrap();
-    generate(dir.path()).unwrap();
-    std::fs::read_dir(dir.path())
+/// Returns `Err` with the message the rest formats unless `$ok` holds.
+macro_rules! ensure {
+    ($ok:expr, $($why:tt)+) => {
+        if !$ok {
+            return Err(format!($($why)+));
+        }
+    };
+}
+
+fn files_in(dir: &Path) -> HashMap<String, String> {
+    std::fs::read_dir(dir)
         .unwrap()
         .map(|entry| {
             let path = entry.unwrap().path();
@@ -19,16 +27,45 @@ fn generated() -> HashMap<String, String> {
         .collect()
 }
 
+/// The files `generate` wrote, by name, and what else a test's producer
+/// read from the code under test.
+struct Generated<T> {
+    files: HashMap<String, String>,
+    read: T,
+}
+
 // [spec:drt:def:ts-api+1/test]
 #[test]
-fn the_bindings_are_mod_ts_and_module_files() {
-    let files = generated();
+fn the_bindings_are_mod_ts_and_module_files() -> Result<(), String> {
+    /// The files, and each module's commands in `MODULES`, sorted.
+    fn step() -> Generated<Vec<(String, Vec<String>)>> {
+        let dir = tempfile::tempdir().unwrap();
+        generate(dir.path()).unwrap();
+        let mut commands: Vec<(String, Vec<String>)> = (MODULES.iter())
+            .map(|(module, commands)| {
+                let mut names: Vec<String> = commands.keys().cloned().collect();
+                names.sort();
+                (module.clone(), names)
+            })
+            .collect();
+        commands.sort();
+        Generated {
+            files: files_in(dir.path()),
+            read: commands,
+        }
+    }
+    assert_a_file_per_module(step())
+}
+
+fn assert_a_file_per_module(
+    Generated { files, read }: Generated<Vec<(String, Vec<String>)>>,
+) -> Result<(), String> {
     let mut names: Vec<&str> = files.keys().map(String::as_str).collect();
     names.sort();
     let mut expected = vec!["mod.ts".to_string()];
     expected.extend(get_modules().iter().map(|m| format!("{}.ts", m.name)));
     expected.sort();
-    assert_eq!(names, expected);
+    ensure!(names == expected, "the files are {names:?}");
 
     let annotation = |line: &str| {
         line.trim()
@@ -39,24 +76,30 @@ fn the_bindings_are_mod_ts_and_module_files() {
         .split_inclusive('\n')
         .filter(|line| !annotation(line))
         .collect();
-    assert_eq!(files["mod.ts"], unannotated);
+    ensure!(
+        files["mod.ts"] == unannotated,
+        "mod.ts is not init.ts unannotated"
+    );
     for module in get_modules() {
         let file = &files[&format!("{}.ts", module.name)];
-        assert!(
+        ensure!(
             file.starts_with("import { Arg, Command, PipelineValue } from './mod.ts';\n"),
             "{}.ts",
             module.name
         );
     }
 
-    for module in get_modules() {
-        let mut commands: Vec<&str> = MODULES[module.name].keys().map(String::as_str).collect();
-        commands.sort();
-        let mut declared: Vec<&str> = module.commands.iter().map(|c| c.name).collect();
-        declared.sort();
-        assert_eq!(commands, declared, "{}", module.name);
-    }
-    assert_eq!(MODULES.len(), get_modules().len());
+    let mut declared: Vec<(String, Vec<String>)> = (get_modules().iter())
+        .map(|module| {
+            let mut commands: Vec<String> =
+                module.commands.iter().map(|c| c.name.to_string()).collect();
+            commands.sort();
+            (module.name.to_string(), commands)
+        })
+        .collect();
+    declared.sort();
+    ensure!(read == declared, "MODULES holds {read:?}");
+    Ok(())
 }
 
 /// The TypeScript type `ts-api.command-fn` gives an argument of type `ty`.
@@ -83,36 +126,58 @@ fn options_type(command: &CommandDef) -> String {
 }
 
 /// The text of `file` from the first `start` through the first `end` after it.
-fn declaration<'a>(file: &'a str, start: &str, end: &str) -> &'a str {
-    let at = file.find(start).unwrap_or_else(|| panic!("no {start}"));
-    let length = file[at..]
-        .find(end)
-        .unwrap_or_else(|| panic!("{start} ends"));
-    &file[at..at + length + end.len()]
+fn declaration<'a>(file: &'a str, start: &str, end: &str) -> Result<&'a str, String> {
+    let at = file.find(start).ok_or(format!("no {start}"))?;
+    let length = file[at..].find(end).ok_or(format!("{start} never ends"))?;
+    Ok(&file[at..at + length + end.len()])
 }
 
 // [spec:drt:def:ts-api.command-fn+2/test]
 #[test]
-fn each_command_is_a_function_of_its_options() {
-    let all = [
-        Ty::Path,
-        Ty::String,
-        Ty::Json,
-        Ty::Bytes,
-        Ty::Int,
-        Ty::ArrayString,
-        Ty::ArrayBytes,
-        Ty::MapPath,
-        Ty::MapString,
-        Ty::MapBytes,
-        Ty::Struct("SpellerConfig"),
-        Ty::Any,
-    ];
-    for ty in &all {
-        assert_eq!(ty.as_ts_type(), ts_type(ty), "{}", ty.as_dr_type());
+fn each_command_is_a_function_of_its_options() -> Result<(), String> {
+    /// The files, and the TypeScript type of each type an argument has.
+    fn step() -> Generated<Vec<(Ty, String)>> {
+        let all = [
+            Ty::Path,
+            Ty::String,
+            Ty::Json,
+            Ty::Bytes,
+            Ty::Int,
+            Ty::ArrayString,
+            Ty::ArrayBytes,
+            Ty::MapPath,
+            Ty::MapString,
+            Ty::MapBytes,
+            Ty::Struct("SpellerConfig"),
+            Ty::Any,
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        generate(dir.path()).unwrap();
+        Generated {
+            files: files_in(dir.path()),
+            read: (all.into_iter())
+                .map(|ty| {
+                    let typescript = ty.as_ts_type();
+                    (ty, typescript)
+                })
+                .collect(),
+        }
+    }
+    assert_a_function_per_command(step())
+}
+
+fn assert_a_function_per_command(
+    Generated { files, read }: Generated<Vec<(Ty, String)>>,
+) -> Result<(), String> {
+    ensure!(read.len() == 12, "{read:?}");
+    for (ty, typescript) in &read {
+        ensure!(
+            *typescript == ts_type(ty),
+            "{}: {typescript}",
+            ty.as_dr_type()
+        );
     }
 
-    let files = generated();
     for module in get_modules() {
         let file = &files[&format!("{}.ts", module.name)];
         for command in module.commands {
@@ -133,21 +198,21 @@ fn each_command_is_a_function_of_its_options() {
                 ),
                 format!("export function {name}(input: PipelineValue{tail}): Command;\n"),
             ] {
-                assert!(
+                ensure!(
                     file.contains(&overload),
                     "{}.ts lacks {overload}",
                     module.name
                 );
             }
 
-            let body = declaration(file, &format!("export function {name}(arg1"), "\n}\n");
+            let body = declaration(file, &format!("export function {name}(arg1"), "\n}\n")?;
             let fields = [
                 format!("        module: \"{}\",\n", module.name),
                 format!("        command: \"{name}\",\n"),
                 format!("        returns: \"{}\",\n", command.returns.as_dr_type()),
             ];
             for field in &fields {
-                assert!(body.contains(field.as_str()), "{body}");
+                ensure!(body.contains(field.as_str()), "{body}");
             }
             for (key, value) in [
                 ("schema", command.schema),
@@ -155,18 +220,22 @@ fn each_command_is_a_function_of_its_options() {
                 ("kind", command.kind),
             ] {
                 let field = format!("        {key}: \"{}\",\n", value.unwrap_or_default());
-                assert_eq!(body.contains(&field), value.is_some(), "{key}: {body}");
+                ensure!(body.contains(&field) == value.is_some(), "{key}: {body}");
             }
             if command.args.is_empty() {
-                assert!(!file.contains(&format!("interface {options} ")));
-                assert!(!body.contains("args:"), "{body}");
+                ensure!(
+                    !file.contains(&format!("interface {options} ")),
+                    "{options} is declared"
+                );
+                ensure!(!body.contains("args:"), "{body}");
                 continue;
             }
-            let interface = declaration(file, &format!("export interface {options} {{\n"), "\n}\n");
+            let interface =
+                declaration(file, &format!("export interface {options} {{\n"), "\n}\n")?;
             for arg in command.args {
                 let optional = if arg.optional { "?" } else { "" };
                 let property = format!("    {}{optional}: {};\n", arg.name, ts_type(&arg.ty));
-                assert!(
+                ensure!(
                     interface.contains(&property),
                     "{interface} lacks {property}"
                 );
@@ -175,7 +244,7 @@ fn each_command_is_a_function_of_its_options() {
                     arg.name,
                     arg.ty.as_dr_type()
                 );
-                assert!(body.contains(&value), "{body} lacks {value}");
+                ensure!(body.contains(&value), "{body} lacks {value}");
             }
         }
     }
@@ -186,16 +255,17 @@ fn each_command_is_a_function_of_its_options() {
             file,
             &format!("export interface {} {{\n", def.name),
             "\n}\n",
-        );
+        )?;
         for field in def.fields {
             let optional = if field.optional { "?" } else { "" };
             let property = format!("    {}{optional}: {};\n", field.name, field.ty);
-            assert!(
+            ensure!(
                 interface.contains(&property),
                 "{interface} lacks {property}"
             );
         }
     }
+    Ok(())
 }
 
 fn one_line(doc: &[&str]) -> String {
@@ -219,86 +289,109 @@ fn doc_of(shape: Option<&'static facet::Shape>, name: &str) -> &'static [&'stati
 
 // [spec:drt:req:ts-api.jsdoc/test]
 #[test]
-fn doc_comments_become_jsdoc_and_nothing_else_does() {
-    let files = generated();
-    let trickle = &files["debug.ts"];
-    assert!(
-        trickle.contains("    /** Number of values given for each input. */\n    count: number;\n")
-    );
-    assert!(trickle.contains(
-        "/**\n * Streaming test command: trickles `count` values out one at a time, with\n"
-    ));
+fn doc_comments_become_jsdoc_and_nothing_else_does() -> Result<(), String> {
+    /// Each module's interfaces and command functions, as its file holds
+    /// them below its import of `mod.ts`, by the file's name.
+    fn step() -> HashMap<String, String> {
+        (get_modules().iter())
+            .map(|module| {
+                let body = generate_body(module).expect("the module's bindings format");
+                (format!("{}.ts", module.name), body)
+            })
+            .collect()
+    }
+    fn assert(files: HashMap<String, String>) -> Result<(), String> {
+        let trickle = &files["debug.ts"];
+        ensure!(
+            trickle.contains(
+                "    /** Number of values given for each input. */\n    count: number;\n"
+            ),
+            "trickle's count is undocumented"
+        );
+        ensure!(
+            trickle.contains(
+                "/**\n * Streaming test command: trickles `count` values out one at a time, with\n"
+            ),
+            "trickle is undocumented"
+        );
 
-    for module in get_modules() {
-        let file = &files[&format!("{}.ts", module.name)];
-        for command in module.commands {
-            let overload = format!("export function {}(id: string", command.name);
-            let before = &file[..file.find(&overload).unwrap()];
-            let doc = command.shape.map_or(&[][..], |s| s.doc);
-            if doc.is_empty() {
-                assert!(!before.ends_with(" */\n"), "{}", command.name);
-            } else {
-                let jsdoc: String = doc.iter().map(|line| format!(" *{line}\n")).collect();
-                assert!(
-                    before.ends_with(&format!("/**\n{jsdoc} */\n")),
-                    "{}",
-                    command.name
-                );
-            }
+        for module in get_modules() {
+            let file = &files[&format!("{}.ts", module.name)];
+            for command in module.commands {
+                let overload = format!("export function {}(id: string", command.name);
+                let at = file.find(&overload).ok_or(format!("no {overload}"))?;
+                let before = &file[..at];
+                let doc = command.shape.map_or(&[][..], |s| s.doc);
+                if doc.is_empty() {
+                    ensure!(!before.ends_with(" */\n"), "{}", command.name);
+                } else {
+                    let jsdoc: String = doc.iter().map(|line| format!(" *{line}\n")).collect();
+                    ensure!(
+                        before.ends_with(&format!("/**\n{jsdoc} */\n")),
+                        "{}",
+                        command.name
+                    );
+                }
 
-            if command.args.is_empty() {
-                continue;
-            }
-            let interface = declaration(
-                file,
-                &format!("export interface {} {{\n", options_type(command)),
-                "\n}\n",
-            );
-            for arg in command.args {
-                let property = format!("    {}{}: ", arg.name, if arg.optional { "?" } else { "" });
-                let before = &interface[..interface.find(&property).unwrap()];
-                let doc = doc_of(command.shape, arg.name);
-                let jsdoc = format!("    /** {} */\n", one_line(doc));
-                assert_eq!(before.ends_with(&jsdoc), !doc.is_empty(), "{}", arg.name);
-                assert_eq!(before.ends_with(" */\n"), !doc.is_empty(), "{}", arg.name);
+                if command.args.is_empty() {
+                    continue;
+                }
+                let interface = declaration(
+                    file,
+                    &format!("export interface {} {{\n", options_type(command)),
+                    "\n}\n",
+                )?;
+                for arg in command.args {
+                    let property =
+                        format!("    {}{}: ", arg.name, if arg.optional { "?" } else { "" });
+                    let at = interface.find(&property).ok_or(format!("no {property}"))?;
+                    let before = &interface[..at];
+                    let doc = doc_of(command.shape, arg.name);
+                    let jsdoc = format!("    /** {} */\n", one_line(doc));
+                    ensure!(before.ends_with(&jsdoc) == !doc.is_empty(), "{}", arg.name);
+                    ensure!(before.ends_with(" */\n") == !doc.is_empty(), "{}", arg.name);
+                }
             }
         }
-    }
 
-    for def in get_structs() {
-        let file = &files[&format!("{}.ts", def.module)];
-        let start = format!("export interface {} {{\n", def.name);
-        let before = &file[..file.find(&start).unwrap()];
-        let doc = def.shape.map_or(&[][..], |s| s.doc);
-        assert_eq!(before.ends_with(" */\n"), !doc.is_empty(), "{}", def.name);
-        let interface = declaration(file, &start, "\n}\n");
-        for field in def.fields {
-            let property = format!(
-                "    {}{}: ",
-                field.name,
-                if field.optional { "?" } else { "" }
-            );
-            let before = &interface[..interface.find(&property).unwrap()];
-            let doc = doc_of(def.shape, field.name);
-            let jsdoc_line = before.lines().last().unwrap_or_default();
-            if doc.is_empty() {
-                assert!(!jsdoc_line.ends_with(" */"), "{}.{}", def.name, field.name);
-            } else {
-                let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-                let shown = jsdoc_line
-                    .trim()
-                    .trim_start_matches("/**")
-                    .trim_end_matches("*/");
-                assert_eq!(
-                    words(shown),
-                    words(&one_line(doc)),
-                    "{}.{}",
-                    def.name,
-                    field.name
+        for def in get_structs() {
+            let file = &files[&format!("{}.ts", def.module)];
+            let start = format!("export interface {} {{\n", def.name);
+            let at = file.find(&start).ok_or(format!("no {start}"))?;
+            let before = &file[..at];
+            let doc = def.shape.map_or(&[][..], |s| s.doc);
+            ensure!(before.ends_with(" */\n") == !doc.is_empty(), "{}", def.name);
+            let interface = declaration(file, &start, "\n}\n")?;
+            for field in def.fields {
+                let property = format!(
+                    "    {}{}: ",
+                    field.name,
+                    if field.optional { "?" } else { "" }
                 );
+                let at = interface.find(&property).ok_or(format!("no {property}"))?;
+                let before = &interface[..at];
+                let doc = doc_of(def.shape, field.name);
+                let jsdoc_line = before.lines().last().unwrap_or_default();
+                if doc.is_empty() {
+                    ensure!(!jsdoc_line.ends_with(" */"), "{}.{}", def.name, field.name);
+                } else {
+                    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let shown = jsdoc_line
+                        .trim()
+                        .trim_start_matches("/**")
+                        .trim_end_matches("*/");
+                    ensure!(
+                        words(shown) == words(&one_line(doc)),
+                        "{}.{}: {shown}",
+                        def.name,
+                        field.name
+                    );
+                }
             }
         }
+        Ok(())
     }
+    assert(step())
 }
 
 /// What Deno does with `script`, run (`run`) or type-checked (`check`) in a
@@ -308,7 +401,14 @@ fn doc_comments_become_jsdoc_and_nothing_else_does() {
 fn deno(command: &str, script: &str) -> (bool, String, String) {
     let dir = tempfile::tempdir().unwrap();
     generate(dir.path().join(".divvun-rt")).unwrap();
-    std::fs::write(dir.path().join("script.ts"), script).unwrap();
+    deno_in(dir.path(), command, script)
+}
+
+/// What Deno does with `script`, as [`deno`] says, in `dir`, whose
+/// `.divvun-rt` the caller wrote the bindings to.
+#[cfg(feature = "deno")]
+fn deno_in(dir: &Path, command: &str, script: &str) -> (bool, String, String) {
+    std::fs::write(dir.join("script.ts"), script).unwrap();
     let mut deno = std::process::Command::new("deno");
     match command {
         "run" => deno.args(["run", "--allow-read", "script.ts"]),
@@ -316,7 +416,7 @@ fn deno(command: &str, script: &str) -> (bool, String, String) {
         // directory, `script.ts` among them.
         _ => deno.arg(command),
     };
-    let output = deno.current_dir(dir.path()).output().expect("deno runs");
+    let output = deno.current_dir(dir).output().expect("deno runs");
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
     (
         output.status.success(),
@@ -328,29 +428,49 @@ fn deno(command: &str, script: &str) -> (bool, String, String) {
 // [spec:drt:def:ts-api+1/test]
 #[cfg(feature = "deno")]
 #[test]
-fn a_pipeline_imports_each_module_as_a_namespace() {
-    let mut script = String::new();
-    for module in get_modules() {
+fn a_pipeline_imports_each_module_as_a_namespace() -> Result<(), String> {
+    /// What each module a pipeline imports as a namespace exports, by the
+    /// module's name, or what Deno printed when it failed.
+    fn step() -> Result<HashMap<String, Vec<String>>, String> {
+        let mut script = String::new();
+        for module in get_modules() {
+            script.push_str(&format!(
+                "import * as {0} from \"./.divvun-rt/{0}.ts\";\n",
+                module.name
+            ));
+        }
+        let names: Vec<&str> = get_modules().iter().map(|m| m.name).collect();
         script.push_str(&format!(
-            "import * as {0} from \"./.divvun-rt/{0}.ts\";\n",
-            module.name
+            "const modules = {{ {} }};\nconsole.log(JSON.stringify(Object.fromEntries(\
+             Object.entries(modules).map(([name, ns]) => [name, Object.keys(ns).sort()]))));\n",
+            names.join(", ")
         ));
-    }
-    let names: Vec<&str> = get_modules().iter().map(|m| m.name).collect();
-    script.push_str(&format!(
-        "const modules = {{ {} }};\nconsole.log(JSON.stringify(Object.fromEntries(\
-         Object.entries(modules).map(([name, ns]) => [name, Object.keys(ns).sort()]))));\n",
-        names.join(", ")
-    ));
 
-    let (ran, stdout, stderr) = deno("run", &script);
-    assert!(ran, "{stderr}");
-    let exported: HashMap<String, Vec<String>> = serde_json::from_str(&stdout).unwrap();
-    for module in get_modules() {
-        let mut commands: Vec<&str> = module.commands.iter().map(|c| c.name).collect();
-        commands.sort();
-        assert_eq!(exported[module.name], commands, "{}", module.name);
+        let dir = tempfile::tempdir().unwrap();
+        generate(dir.path().join(".divvun-rt")).unwrap();
+        let (ran, stdout, stderr) = deno_in(dir.path(), "run", &script);
+        match ran {
+            true => Ok(serde_json::from_str(&stdout).expect("the script prints JSON")),
+            false => Err(stderr),
+        }
     }
+    fn assert(exported: Result<HashMap<String, Vec<String>>, String>) -> Result<(), String> {
+        let exported = exported?;
+        for module in get_modules() {
+            let mut commands: Vec<&str> = module.commands.iter().map(|c| c.name).collect();
+            commands.sort();
+            ensure!(
+                exported
+                    .get(module.name)
+                    .is_some_and(|names| *names == commands),
+                "{} exports {:?}",
+                module.name,
+                exported.get(module.name)
+            );
+        }
+        Ok(())
+    }
+    assert(step())
 }
 
 /// A script that builds commands through the API, and prints as JSON what

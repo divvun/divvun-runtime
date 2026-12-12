@@ -20,9 +20,9 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 // Only the error's codes and conversions, and the panics the sink holds, are
 // tested natively; the rest of the module needs a Web Worker.
-#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+#[cfg(any(test, target_family = "wasm"))]
 mod error;
-#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+#[cfg(any(test, target_family = "wasm"))]
 mod panics;
 
 #[cfg(target_family = "wasm")]
@@ -49,16 +49,33 @@ pub fn version() -> String {
 mod tests {
     // [spec:drt:def:wasm+1/test]
     #[test]
-    fn the_package_is_at_the_crates_version() {
-        assert_eq!(super::version(), env!("CARGO_PKG_VERSION"));
-        let manifest = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../js/runtime/package.json"
-        ))
-        .expect("js/runtime/package.json is in the repository");
-        let manifest: serde_json::Value =
-            serde_json::from_str(&manifest).expect("package.json is JSON");
-        assert_eq!(manifest["name"], "@divvun/runtime");
-        assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
+    fn the_package_is_at_the_crates_version() -> Result<(), String> {
+        /// What `version` gives, then the name and version package.json
+        /// has.
+        fn step() -> [serde_json::Value; 3] {
+            let manifest = std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../js/runtime/package.json"
+            ))
+            .expect("js/runtime/package.json is in the repository");
+            let manifest: serde_json::Value =
+                serde_json::from_str(&manifest).expect("package.json is JSON");
+            [
+                super::version().into(),
+                manifest["name"].clone(),
+                manifest["version"].clone(),
+            ]
+        }
+        fn assert([exported, name, version]: [serde_json::Value; 3]) -> Result<(), String> {
+            let crate_version = env!("CARGO_PKG_VERSION");
+            if exported == crate_version && name == "@divvun/runtime" && version == crate_version {
+                Ok(())
+            } else {
+                Err(format!(
+                    "the crate is at {crate_version}; version() gives {exported}, and package.json is {name} at {version}"
+                ))
+            }
+        }
+        assert(step())
     }
 }
