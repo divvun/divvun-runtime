@@ -1,5 +1,7 @@
 use std::io::IsTerminal;
 
+use divvun_runtime_cli::{Usage, shell::Shell};
+
 // [spec:drt:def:cli]
 fn main() -> miette::Result<()> {
     // Keep the C-ABI surface linked; see divvun_runtime::ffi::link_keep.
@@ -26,7 +28,17 @@ fn main() -> miette::Result<()> {
         .with_ansi(std::io::stderr().is_terminal())
         .init();
 
-    tokio::runtime::Runtime::new()
+    let result = tokio::runtime::Runtime::new()
         .map_err(|e| miette::miette!("Failed to create tokio runtime: {}", e))?
-        .block_on(divvun_runtime_cli::run_cli())
+        .block_on(divvun_runtime_cli::run_cli(
+            &mut Shell::new(),
+            std::env::args_os(),
+            std::io::stdin(),
+        ));
+    if let Err(report) = &result
+        && let Some(Usage(error)) = report.downcast_ref()
+    {
+        error.exit();
+    }
+    result
 }

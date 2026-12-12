@@ -430,112 +430,113 @@ derived_priorities (
 
 assertions (
     {id docs.fieldbook, kind @complete, author "brendan@necessary.nu", at 2026-11-21T10:54:55.89339Z}
-    {id docs.grammar-config, kind @complete, author "brendan@necessary.nu", at 2026-11-21T13:13:06.893872Z}
-    {id hardening.cleanup.registry, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:02:00.199698Z}
-    {id hardening.cleanup.lol-test, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:21:11.094791Z}
-    {id hardening.pipeline.parse-once, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:26:17.222164Z}
-    {id hardening.cleanup.commands, kind @complete, author "brendan@necessary.nu", at 2026-11-21T19:49:55.734843Z}
-    {id hardening.modules.suggest.harness, kind @complete, author "brendan@necessary.nu", at 2026-11-21T20:01:48.317733Z}
-    {id hardening.cross-repo, kind @complete, author "brendan@necessary.nu", at 2026-12-03T09:20:37.610479Z}
-    {id hardening.licence, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:01:25.65526Z}
-    {id docs.mkdocs, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:02:21.025474Z}
-    {id hardening.cleanup.untracked, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:09:37.105542Z}
+    {id docs.fieldbook-gaps.package-names, kind @complete, author "brendan@necessary.nu", at 2026-12-03T14:37:33.817579Z}
     {id docs.fieldbook-gaps.swift-modulemaps, kind @complete, author "brendan@necessary.nu", at 2026-12-03T12:04:43.050934Z}
     {id docs.fieldbook-gaps.ts-namespaces, kind @complete, author "brendan@necessary.nu", at 2026-12-03T12:08:19.947979Z}
-    {id docs.fieldbook-gaps.package-names, kind @complete, author "brendan@necessary.nu", at 2026-12-03T14:37:33.817579Z}
+    {id docs.grammar-config, kind @complete, author "brendan@necessary.nu", at 2026-11-21T13:13:06.893872Z}
+    {id docs.mkdocs, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:02:21.025474Z}
+    {id docs.private-types, kind @complete, author "brendan@necessary.nu", at 2026-12-06T20:14:04.636085Z}
     {id docs.rust-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-03T14:52:13.428887Z}
-    {id hardening.pipeline.test-barrier, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:32:56.931089Z}
-    {id hardening.checks, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:50:32.988505Z}
     {id docs.spec-guides, kind @complete, author "brendan@necessary.nu", at 2026-12-03T16:26:15.946297Z}
-    {id hardening.warnings, kind @complete, author "brendan@necessary.nu", at 2026-12-03T17:02:03.491733Z}
     {id docs.troubleshooting, kind @complete, author "brendan@necessary.nu", at 2026-12-03T23:40:13.96534Z}
+    {id hardening.checks, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:50:32.988505Z}
+    {id hardening.checks-macros, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:40:46.957443Z}
+    {id hardening.cleanup.commands, kind @complete, author "brendan@necessary.nu", at 2026-11-21T19:49:55.734843Z}
+    {id hardening.cleanup.lol-test, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:21:11.094791Z}
+    {id hardening.cleanup.registry, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:02:00.199698Z}
+    {id hardening.cleanup.untracked, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:09:37.105542Z}
+    {id hardening.cli.test-flags, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:00:21.932973Z}
+    {id hardening.cross-repo, kind @complete, author "brendan@necessary.nu", at 2026-12-03T09:20:37.610479Z}
     {id hardening.feature-builds, kind @complete, author "brendan@necessary.nu", at 2026-12-03T23:47:09.445328Z}
     {id hardening.feature-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-04T00:28:50.882087Z}
-    {id tests.ffi, kind @complete, author "brendan@necessary.nu", at 2026-12-04T00:48:11.213603Z}
-    {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
-    {id docs.private-types, kind @complete, author "brendan@necessary.nu", at 2026-12-06T20:14:04.636085Z}
+    {id hardening.licence, kind @complete, author "brendan@necessary.nu", at 2026-12-03T10:01:25.65526Z}
+    {id hardening.modules.cg3-tag-hash, kind @complete, author "brendan@necessary.nu", at 2026-12-09T14:24:21.758552Z}
+    {id hardening.modules.suggest-overlap, kind @complete, author "brendan@necessary.nu", at 2026-12-06T23:19:11.714725Z}
+    {id hardening.modules.suggest.harness, kind @complete, author "brendan@necessary.nu", at 2026-11-21T20:01:48.317733Z}
+    {id hardening.pipeline.parse-once, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:26:17.222164Z}
+    {id hardening.pipeline.test-barrier, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:32:56.931089Z}
+    {id hardening.warnings, kind @complete, author "brendan@necessary.nu", at 2026-12-03T17:02:03.491733Z}
     {id hardening.wasm-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-06T20:31:49.218491Z}
     {id tests.cli, kind @complete, author "brendan@necessary.nu", at 2026-12-06T20:50:27.466796Z}
-    {id hardening.cli.test-flags, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:00:21.932973Z}
-    {id tests.rest.pipeline, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:20:34.504697Z}
-    {id tests.rest.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:14:39.426728Z}
+    {id tests.ffi, kind @complete, author "brendan@necessary.nu", at 2026-12-04T00:48:11.213603Z}
     {id tests.rest.bindings, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:33:40.382702Z}
-    {id hardening.checks-macros, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:40:46.957443Z}
-    {id hardening.modules.suggest-overlap, kind @complete, author "brendan@necessary.nu", at 2026-12-06T23:19:11.714725Z}
-    {id hardening.modules.cg3-tag-hash, kind @complete, author "brendan@necessary.nu", at 2026-12-09T14:24:21.758552Z}
-    {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
+    {id tests.rest.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:14:39.426728Z}
+    {id tests.rest.pipeline, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:20:34.504697Z}
+    {id tests.shape.cli, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:37:47.940756Z}
     {id tests.shape.fixtures, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:47:18.435373Z}
+    {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
+    {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
 )
 
 impl_evidence (
     {id bindings.java, covered_rules (
         drt:def:java
         drt:def:java.bundle
+        drt:def:java.pipeline
         drt:req:java.bundle.null-arguments
         drt:req:java.close
-        drt:sem:java.concurrency
         drt:req:java.errors
         drt:req:java.library
         drt:req:java.memory
-        drt:def:java.pipeline
+        drt:sem:java.concurrency
     ), covered_claims (
         {impl_name java, rule drt:def:java}
         {impl_name java, rule drt:def:java.bundle}
+        {impl_name java, rule drt:def:java.pipeline}
         {impl_name java, rule drt:req:java.bundle.null-arguments}
         {impl_name java, rule drt:req:java.close}
-        {impl_name java, rule drt:sem:java.concurrency}
         {impl_name java, rule drt:req:java.errors}
         {impl_name java, rule drt:req:java.library}
         {impl_name java, rule drt:req:java.memory}
-        {impl_name java, rule drt:def:java.pipeline}
+        {impl_name java, rule drt:sem:java.concurrency}
     )}
     {id bindings.swift, covered_rules (
         drt:def:swift
         drt:def:swift.bundle
+        drt:def:swift.pipeline
         drt:req:swift.c-module
-        drt:sem:swift.concurrency
         drt:req:swift.errors
         drt:req:swift.lifetime
         drt:req:swift.memory
-        drt:def:swift.pipeline
+        drt:sem:swift.concurrency
     ), covered_claims (
         {impl_name swift, rule drt:def:swift}
         {impl_name swift, rule drt:def:swift.bundle}
+        {impl_name swift, rule drt:def:swift.pipeline}
         {impl_name swift, rule drt:req:swift.c-module}
-        {impl_name swift, rule drt:sem:swift.concurrency}
         {impl_name swift, rule drt:req:swift.errors}
         {impl_name swift, rule drt:req:swift.lifetime}
         {impl_name swift, rule drt:req:swift.memory}
-        {impl_name swift, rule drt:def:swift.pipeline}
+        {impl_name swift, rule drt:sem:swift.concurrency}
     )}
     {id bundle, covered_rules (
         drt:def:bundle
-        drt:req:bundle.archive
         drt:def:bundle.assets
+        drt:def:bundle.context
+        drt:req:bundle.archive
         drt:req:bundle.assets.dev-paths
         drt:req:bundle.assets.glob
-        drt:sem:bundle.assets.identity
         drt:req:bundle.assets.read
-        drt:def:bundle.context
         drt:req:bundle.directory
         drt:req:bundle.load
         drt:req:bundle.memory
         drt:req:bundle.metadata
         drt:req:bundle.pipelines
+        drt:sem:bundle.assets.identity
     ), covered_claims (
         {impl_name main, rule drt:def:bundle}
-        {impl_name main, rule drt:req:bundle.archive}
         {impl_name main, rule drt:def:bundle.assets}
+        {impl_name main, rule drt:def:bundle.context}
+        {impl_name main, rule drt:req:bundle.archive}
         {impl_name main, rule drt:req:bundle.assets.dev-paths}
         {impl_name main, rule drt:req:bundle.assets.glob}
-        {impl_name main, rule drt:sem:bundle.assets.identity}
         {impl_name main, rule drt:req:bundle.assets.read}
-        {impl_name main, rule drt:def:bundle.context}
         {impl_name main, rule drt:req:bundle.directory}
         {impl_name main, rule drt:req:bundle.load}
         {impl_name main, rule drt:req:bundle.memory}
         {impl_name main, rule drt:req:bundle.metadata}
         {impl_name main, rule drt:req:bundle.pipelines}
+        {impl_name main, rule drt:sem:bundle.assets.identity}
     )}
     {id cli, covered_rules (
         drt:def:cli
@@ -545,13 +546,8 @@ impl_evidence (
         drt:req:cli.bundle.attributes
         drt:req:cli.bundle.dev
         drt:req:cli.bundle.missing-assets
-        drt:sem:cli.external
-        drt:sem:cli.highlight
-        drt:sem:cli.list
         drt:req:cli.no-command
-        drt:sem:cli.repl
         drt:req:cli.repl.breakpoint
-        drt:sem:cli.repl.commands
         drt:req:cli.repl.output
         drt:req:cli.repl.save
         drt:req:cli.repl.set
@@ -562,6 +558,11 @@ impl_evidence (
         drt:req:cli.run.print
         drt:req:cli.run.stdin
         drt:req:cli.sync
+        drt:sem:cli.external
+        drt:sem:cli.highlight
+        drt:sem:cli.list
+        drt:sem:cli.repl
+        drt:sem:cli.repl.commands
     ), covered_claims (
         {impl_name main, rule drt:def:cli}
         {impl_name main, rule drt:def:cli.ast}
@@ -570,13 +571,8 @@ impl_evidence (
         {impl_name main, rule drt:req:cli.bundle.attributes}
         {impl_name main, rule drt:req:cli.bundle.dev}
         {impl_name main, rule drt:req:cli.bundle.missing-assets}
-        {impl_name main, rule drt:sem:cli.external}
-        {impl_name main, rule drt:sem:cli.highlight}
-        {impl_name main, rule drt:sem:cli.list}
         {impl_name main, rule drt:req:cli.no-command}
-        {impl_name main, rule drt:sem:cli.repl}
         {impl_name main, rule drt:req:cli.repl.breakpoint}
-        {impl_name main, rule drt:sem:cli.repl.commands}
         {impl_name main, rule drt:req:cli.repl.output}
         {impl_name main, rule drt:req:cli.repl.save}
         {impl_name main, rule drt:req:cli.repl.set}
@@ -587,33 +583,38 @@ impl_evidence (
         {impl_name main, rule drt:req:cli.run.print}
         {impl_name main, rule drt:req:cli.run.stdin}
         {impl_name main, rule drt:req:cli.sync}
+        {impl_name main, rule drt:sem:cli.external}
+        {impl_name main, rule drt:sem:cli.highlight}
+        {impl_name main, rule drt:sem:cli.list}
+        {impl_name main, rule drt:sem:cli.repl}
+        {impl_name main, rule drt:sem:cli.repl.commands}
     )}
     {id ffi, covered_rules (
         drt:def:ffi.abi
         drt:def:ffi.abi.handles
         drt:req:ffi.abi.strings
-        drt:sem:ffi.bundle
         drt:req:ffi.bundle.commands
         drt:req:ffi.bundle.metadata
         drt:req:ffi.errors
         drt:req:ffi.memory
         drt:req:ffi.memory.drop
-        drt:sem:ffi.pipeline
         drt:req:ffi.pipeline.cancel
         drt:req:ffi.pipeline.first-value
+        drt:sem:ffi.bundle
+        drt:sem:ffi.pipeline
     ), covered_claims (
         {impl_name main, rule drt:def:ffi.abi}
         {impl_name main, rule drt:def:ffi.abi.handles}
         {impl_name main, rule drt:req:ffi.abi.strings}
-        {impl_name main, rule drt:sem:ffi.bundle}
         {impl_name main, rule drt:req:ffi.bundle.commands}
         {impl_name main, rule drt:req:ffi.bundle.metadata}
         {impl_name main, rule drt:req:ffi.errors}
         {impl_name main, rule drt:req:ffi.memory}
         {impl_name main, rule drt:req:ffi.memory.drop}
-        {impl_name main, rule drt:sem:ffi.pipeline}
         {impl_name main, rule drt:req:ffi.pipeline.cancel}
         {impl_name main, rule drt:req:ffi.pipeline.first-value}
+        {impl_name main, rule drt:sem:ffi.bundle}
+        {impl_name main, rule drt:sem:ffi.pipeline}
     )}
     {id fixes.asset-error-location, covered_rules (
         drt:req:module.error.asset-location
@@ -1168,245 +1169,245 @@ impl_evidence (
         {id drt:req:ts-api.package.tsconfig, version 0}
     )}
     {id modules.cg3, covered_rules (
-        drt:sem:cg3.mwesplit
-        drt:sem:cg3.sentences
-        drt:req:cg3.sentences.drt
-        drt:req:cg3.sentences.mode
         drt:def:cg3.stream
         drt:def:cg3.stream.blocks
+        drt:req:cg3.sentences.drt
+        drt:req:cg3.sentences.mode
         drt:req:cg3.stream.display
         drt:req:cg3.stream.iter
-        drt:syn:cg3.stream.reading
-        drt:sem:cg3.streamcmd
         drt:req:cg3.streamcmd.vars
-        drt:sem:cg3.vislcg3
         drt:req:cg3.vislcg3.model
         drt:req:cg3.vislcg3.trace
+        drt:sem:cg3.mwesplit
+        drt:sem:cg3.sentences
+        drt:sem:cg3.streamcmd
+        drt:sem:cg3.vislcg3
+        drt:syn:cg3.stream.reading
     ), covered_claims (
-        {impl_name main, rule drt:sem:cg3.mwesplit}
-        {impl_name main, rule drt:sem:cg3.sentences}
-        {impl_name main, rule drt:req:cg3.sentences.drt}
-        {impl_name main, rule drt:req:cg3.sentences.mode}
         {impl_name main, rule drt:def:cg3.stream}
         {impl_name main, rule drt:def:cg3.stream.blocks}
+        {impl_name main, rule drt:req:cg3.sentences.drt}
+        {impl_name main, rule drt:req:cg3.sentences.mode}
         {impl_name main, rule drt:req:cg3.stream.display}
         {impl_name main, rule drt:req:cg3.stream.iter}
-        {impl_name main, rule drt:syn:cg3.stream.reading}
-        {impl_name main, rule drt:sem:cg3.streamcmd}
         {impl_name main, rule drt:req:cg3.streamcmd.vars}
-        {impl_name main, rule drt:sem:cg3.vislcg3}
         {impl_name main, rule drt:req:cg3.vislcg3.model}
         {impl_name main, rule drt:req:cg3.vislcg3.trace}
+        {impl_name main, rule drt:sem:cg3.mwesplit}
+        {impl_name main, rule drt:sem:cg3.sentences}
+        {impl_name main, rule drt:sem:cg3.streamcmd}
+        {impl_name main, rule drt:sem:cg3.vislcg3}
+        {impl_name main, rule drt:syn:cg3.stream.reading}
     )}
     {id modules.divvun, covered_rules (
-        drt:sem:divvun.blanktag
         drt:def:divvun.blanktag.model
-        drt:req:divvun.blanktag.model-errors
-        drt:req:divvun.blanktag.stream
-        drt:sem:divvun.cgspell
         drt:def:divvun.cgspell.config
-        drt:req:divvun.cgspell.config-errors
-        drt:req:divvun.cgspell.is-correct
         drt:def:divvun.cgspell.models
-        drt:req:divvun.cgspell.models-errors
-        drt:req:divvun.cgspell.readings
-        drt:sem:divvun.suggest
-        drt:req:divvun.suggest.cg-format
         drt:def:divvun.suggest.config
         drt:def:divvun.suggest.error-tags
+        drt:def:divvun.suggest.message-files
+        drt:def:divvun.suggest.report
+        drt:req:divvun.blanktag.model-errors
+        drt:req:divvun.blanktag.stream
+        drt:req:divvun.cgspell.config-errors
+        drt:req:divvun.cgspell.is-correct
+        drt:req:divvun.cgspell.models-errors
+        drt:req:divvun.cgspell.readings
+        drt:req:divvun.suggest.cg-format
         drt:req:divvun.suggest.errors-json
         drt:req:divvun.suggest.locale-fallback
-        drt:def:divvun.suggest.message-files
         drt:req:divvun.suggest.message-files-errors
         drt:req:divvun.suggest.messages
         drt:req:divvun.suggest.overlap
         drt:req:divvun.suggest.preferences
-        drt:def:divvun.suggest.report
         drt:req:divvun.suggest.span
         drt:req:divvun.suggest.span.alternatives
         drt:req:divvun.suggest.span.blanks
         drt:req:divvun.suggest.span.tidy
         drt:req:divvun.suggest.suggestions
+        drt:sem:divvun.blanktag
+        drt:sem:divvun.cgspell
+        drt:sem:divvun.suggest
     ), covered_claims (
-        {impl_name main, rule drt:sem:divvun.blanktag}
         {impl_name main, rule drt:def:divvun.blanktag.model}
-        {impl_name main, rule drt:req:divvun.blanktag.model-errors}
-        {impl_name main, rule drt:req:divvun.blanktag.stream}
-        {impl_name main, rule drt:sem:divvun.cgspell}
         {impl_name main, rule drt:def:divvun.cgspell.config}
-        {impl_name main, rule drt:req:divvun.cgspell.config-errors}
-        {impl_name main, rule drt:req:divvun.cgspell.is-correct}
         {impl_name main, rule drt:def:divvun.cgspell.models}
-        {impl_name main, rule drt:req:divvun.cgspell.models-errors}
-        {impl_name main, rule drt:req:divvun.cgspell.readings}
-        {impl_name main, rule drt:sem:divvun.suggest}
-        {impl_name main, rule drt:req:divvun.suggest.cg-format}
         {impl_name main, rule drt:def:divvun.suggest.config}
         {impl_name main, rule drt:def:divvun.suggest.error-tags}
+        {impl_name main, rule drt:def:divvun.suggest.message-files}
+        {impl_name main, rule drt:def:divvun.suggest.report}
+        {impl_name main, rule drt:req:divvun.blanktag.model-errors}
+        {impl_name main, rule drt:req:divvun.blanktag.stream}
+        {impl_name main, rule drt:req:divvun.cgspell.config-errors}
+        {impl_name main, rule drt:req:divvun.cgspell.is-correct}
+        {impl_name main, rule drt:req:divvun.cgspell.models-errors}
+        {impl_name main, rule drt:req:divvun.cgspell.readings}
+        {impl_name main, rule drt:req:divvun.suggest.cg-format}
         {impl_name main, rule drt:req:divvun.suggest.errors-json}
         {impl_name main, rule drt:req:divvun.suggest.locale-fallback}
-        {impl_name main, rule drt:def:divvun.suggest.message-files}
         {impl_name main, rule drt:req:divvun.suggest.message-files-errors}
         {impl_name main, rule drt:req:divvun.suggest.messages}
         {impl_name main, rule drt:req:divvun.suggest.overlap}
         {impl_name main, rule drt:req:divvun.suggest.preferences}
-        {impl_name main, rule drt:def:divvun.suggest.report}
         {impl_name main, rule drt:req:divvun.suggest.span}
         {impl_name main, rule drt:req:divvun.suggest.span.alternatives}
         {impl_name main, rule drt:req:divvun.suggest.span.blanks}
         {impl_name main, rule drt:req:divvun.suggest.span.tidy}
         {impl_name main, rule drt:req:divvun.suggest.suggestions}
+        {impl_name main, rule drt:sem:divvun.blanktag}
+        {impl_name main, rule drt:sem:divvun.cgspell}
+        {impl_name main, rule drt:sem:divvun.suggest}
     )}
     {id modules.hfst, covered_rules (
         drt:req:hfst.lookup
-        drt:sem:hfst.tokenize
         drt:req:hfst.tokenize.model
         drt:req:hfst.tokenize.ssml
         drt:req:hfst.tokenize.ssml.break
         drt:req:hfst.tokenize.ssml.escape
         drt:req:hfst.tokenize.ssml.sub
         drt:req:hfst.tokenize.ssml.tags
+        drt:sem:hfst.tokenize
     ), covered_claims (
         {impl_name main, rule drt:req:hfst.lookup}
-        {impl_name main, rule drt:sem:hfst.tokenize}
         {impl_name main, rule drt:req:hfst.tokenize.model}
         {impl_name main, rule drt:req:hfst.tokenize.ssml}
         {impl_name main, rule drt:req:hfst.tokenize.ssml.break}
         {impl_name main, rule drt:req:hfst.tokenize.ssml.escape}
         {impl_name main, rule drt:req:hfst.tokenize.ssml.sub}
         {impl_name main, rule drt:req:hfst.tokenize.ssml.tags}
+        {impl_name main, rule drt:sem:hfst.tokenize}
     )}
     {id modules.registry, covered_rules (
         drt:def:module
         drt:def:module.arg
         drt:def:module.asset-cache
-        drt:req:module.asset-cache.retry
-        drt:req:module.asset-cache.single-flight
-        drt:req:module.asset-cache.weak
         drt:def:module.command
         drt:def:module.error
-        drt:req:module.error.location
-        drt:req:module.features
-        drt:sem:module.forward
-        drt:req:module.init
-        drt:req:module.register
         drt:def:module.struct
         drt:def:module.ty
         drt:def:module.worker
+        drt:req:module.asset-cache.retry
+        drt:req:module.asset-cache.single-flight
+        drt:req:module.asset-cache.weak
+        drt:req:module.error.location
+        drt:req:module.features
+        drt:req:module.init
+        drt:req:module.register
         drt:req:module.worker.gone
         drt:req:module.worker.in-place
         drt:req:module.worker.reply
         drt:req:module.worker.serial
+        drt:sem:module.forward
     ), covered_claims (
         {impl_name main, rule drt:def:module}
         {impl_name main, rule drt:def:module.arg}
         {impl_name main, rule drt:def:module.asset-cache}
-        {impl_name main, rule drt:req:module.asset-cache.retry}
-        {impl_name main, rule drt:req:module.asset-cache.single-flight}
-        {impl_name main, rule drt:req:module.asset-cache.weak}
         {impl_name main, rule drt:def:module.command}
         {impl_name main, rule drt:def:module.error}
-        {impl_name main, rule drt:req:module.error.location}
-        {impl_name main, rule drt:req:module.features}
-        {impl_name main, rule drt:sem:module.forward}
-        {impl_name main, rule drt:req:module.init}
-        {impl_name main, rule drt:req:module.register}
         {impl_name main, rule drt:def:module.struct}
         {impl_name main, rule drt:def:module.ty}
         {impl_name main, rule drt:def:module.worker}
+        {impl_name main, rule drt:req:module.asset-cache.retry}
+        {impl_name main, rule drt:req:module.asset-cache.single-flight}
+        {impl_name main, rule drt:req:module.asset-cache.weak}
+        {impl_name main, rule drt:req:module.error.location}
+        {impl_name main, rule drt:req:module.features}
+        {impl_name main, rule drt:req:module.init}
+        {impl_name main, rule drt:req:module.register}
         {impl_name main, rule drt:req:module.worker.gone}
         {impl_name main, rule drt:req:module.worker.in-place}
         {impl_name main, rule drt:req:module.worker.reply}
         {impl_name main, rule drt:req:module.worker.serial}
+        {impl_name main, rule drt:sem:module.forward}
     )}
     {id modules.speech, covered_rules (
-        drt:sem:speech.normalize
-        drt:req:speech.normalize.expansion
-        drt:sem:speech.phon
         drt:def:speech.phon.models
-        drt:req:speech.phon.models-errors
-        drt:sem:speech.tts
         drt:def:speech.tts.args
+        drt:req:speech.normalize.expansion
+        drt:req:speech.phon.models-errors
         drt:req:speech.tts.args-errors
         drt:req:speech.tts.ssml
+        drt:sem:speech.normalize
+        drt:sem:speech.phon
+        drt:sem:speech.tts
     ), covered_claims (
-        {impl_name main, rule drt:sem:speech.normalize}
-        {impl_name main, rule drt:req:speech.normalize.expansion}
-        {impl_name main, rule drt:sem:speech.phon}
         {impl_name main, rule drt:def:speech.phon.models}
-        {impl_name main, rule drt:req:speech.phon.models-errors}
-        {impl_name main, rule drt:sem:speech.tts}
         {impl_name main, rule drt:def:speech.tts.args}
+        {impl_name main, rule drt:req:speech.normalize.expansion}
+        {impl_name main, rule drt:req:speech.phon.models-errors}
         {impl_name main, rule drt:req:speech.tts.args-errors}
         {impl_name main, rule drt:req:speech.tts.ssml}
+        {impl_name main, rule drt:sem:speech.normalize}
+        {impl_name main, rule drt:sem:speech.phon}
+        {impl_name main, rule drt:sem:speech.tts}
     )}
     {id modules.spell, covered_rules (
-        drt:sem:spell.suggest
         drt:req:spell.suggest.models
+        drt:sem:spell.suggest
     ), covered_claims (
-        {impl_name main, rule drt:sem:spell.suggest}
         {impl_name main, rule drt:req:spell.suggest.models}
+        {impl_name main, rule drt:sem:spell.suggest}
     )}
     {id modules.utility, covered_rules (
-        drt:sem:debug.trickle
         drt:req:debug.trickle.cancel
+        drt:req:jq.filter.results
+        drt:sem:debug.trickle
         drt:sem:example.text
         drt:sem:jq.filter
-        drt:req:jq.filter.results
         drt:sem:ssml.strip
     ), covered_claims (
-        {impl_name main, rule drt:sem:debug.trickle}
         {impl_name main, rule drt:req:debug.trickle.cancel}
+        {impl_name main, rule drt:req:jq.filter.results}
+        {impl_name main, rule drt:sem:debug.trickle}
         {impl_name main, rule drt:sem:example.text}
         {impl_name main, rule drt:sem:jq.filter}
-        {impl_name main, rule drt:req:jq.filter.results}
         {impl_name main, rule drt:sem:ssml.strip}
     )}
     {id pipeline.definition, covered_rules (
         drt:def:pipeline.definition
         drt:def:pipeline.definition.arg
-        drt:req:pipeline.definition.assets
         drt:def:pipeline.definition.bundle
         drt:def:pipeline.definition.command
         drt:def:pipeline.definition.dev
+        drt:req:pipeline.definition.assets
         drt:req:pipeline.definition.legacy
         drt:req:pipeline.definition.lookup
     ), covered_claims (
         {impl_name main, rule drt:def:pipeline.definition}
         {impl_name main, rule drt:def:pipeline.definition.arg}
-        {impl_name main, rule drt:req:pipeline.definition.assets}
         {impl_name main, rule drt:def:pipeline.definition.bundle}
         {impl_name main, rule drt:def:pipeline.definition.command}
         {impl_name main, rule drt:def:pipeline.definition.dev}
+        {impl_name main, rule drt:req:pipeline.definition.assets}
         {impl_name main, rule drt:req:pipeline.definition.legacy}
         {impl_name main, rule drt:req:pipeline.definition.lookup}
     )}
     {id pipeline.run, covered_rules (
+        drt:def:pipeline.handle
+        drt:def:pipeline.handle.envelope
+        drt:def:pipeline.handle.stage
         drt:req:pipeline.config
         drt:req:pipeline.config.tap
-        drt:def:pipeline.handle
         drt:req:pipeline.handle.cancel
-        drt:sem:pipeline.handle.drop
         drt:req:pipeline.handle.drop-stream
-        drt:def:pipeline.handle.envelope
-        drt:sem:pipeline.handle.failure
         drt:req:pipeline.handle.forward
         drt:req:pipeline.handle.in-flight
-        drt:def:pipeline.handle.stage
         drt:req:pipeline.handle.wiring
+        drt:sem:pipeline.handle.drop
+        drt:sem:pipeline.handle.failure
     ), covered_claims (
+        {impl_name main, rule drt:def:pipeline.handle}
+        {impl_name main, rule drt:def:pipeline.handle.envelope}
+        {impl_name main, rule drt:def:pipeline.handle.stage}
         {impl_name main, rule drt:req:pipeline.config}
         {impl_name main, rule drt:req:pipeline.config.tap}
-        {impl_name main, rule drt:def:pipeline.handle}
         {impl_name main, rule drt:req:pipeline.handle.cancel}
-        {impl_name main, rule drt:sem:pipeline.handle.drop}
         {impl_name main, rule drt:req:pipeline.handle.drop-stream}
-        {impl_name main, rule drt:def:pipeline.handle.envelope}
-        {impl_name main, rule drt:sem:pipeline.handle.failure}
         {impl_name main, rule drt:req:pipeline.handle.forward}
         {impl_name main, rule drt:req:pipeline.handle.in-flight}
-        {impl_name main, rule drt:def:pipeline.handle.stage}
         {impl_name main, rule drt:req:pipeline.handle.wiring}
+        {impl_name main, rule drt:sem:pipeline.handle.drop}
+        {impl_name main, rule drt:sem:pipeline.handle.failure}
     )}
     {id ts-api, covered_rules (
         drt:def:ts-api
@@ -1430,22 +1431,22 @@ impl_evidence (
     {id wasm, covered_rules (
         drt:def:wasm
         drt:def:wasm.errors
+        drt:def:wasm.package
+        drt:def:wasm.package.errors
+        drt:def:wasm.package.glue
         drt:req:wasm.host
         drt:req:wasm.host.pool
         drt:req:wasm.host.start
         drt:req:wasm.host.worker
-        drt:sem:wasm.output
-        drt:def:wasm.package
-        drt:def:wasm.package.errors
-        drt:sem:wasm.package.forward
         drt:req:wasm.package.free
-        drt:def:wasm.package.glue
         drt:req:wasm.package.init
         drt:req:wasm.package.logging
         drt:req:wasm.package.poison
         drt:req:wasm.runtime-thread
         drt:req:wasm.sink
         drt:req:wasm.sleep
+        drt:sem:wasm.output
+        drt:sem:wasm.package.forward
         drt:sem:wasm.test-hooks
     ), covered_claims (
         {impl_name main, rule drt:def:wasm}
@@ -1454,19 +1455,19 @@ impl_evidence (
         {impl_name main, rule drt:req:wasm.host.pool}
         {impl_name main, rule drt:req:wasm.host.start}
         {impl_name main, rule drt:req:wasm.host.worker}
-        {impl_name main, rule drt:sem:wasm.output}
         {impl_name main, rule drt:req:wasm.runtime-thread}
         {impl_name main, rule drt:req:wasm.sink}
         {impl_name main, rule drt:req:wasm.sleep}
+        {impl_name main, rule drt:sem:wasm.output}
         {impl_name main, rule drt:sem:wasm.test-hooks}
         {impl_name ts, rule drt:def:wasm.package}
         {impl_name ts, rule drt:def:wasm.package.errors}
-        {impl_name ts, rule drt:sem:wasm.package.forward}
-        {impl_name ts, rule drt:req:wasm.package.free}
         {impl_name ts, rule drt:def:wasm.package.glue}
+        {impl_name ts, rule drt:req:wasm.package.free}
         {impl_name ts, rule drt:req:wasm.package.init}
         {impl_name ts, rule drt:req:wasm.package.logging}
         {impl_name ts, rule drt:req:wasm.package.poison}
+        {impl_name ts, rule drt:sem:wasm.package.forward}
     )}
 )
 
