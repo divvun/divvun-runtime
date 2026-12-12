@@ -7,10 +7,15 @@
 
 use divvun_runtime_test_fixtures as common;
 
+use divvun_runtime::modules::PipelineValue;
+use futures_util::StreamExt;
+
+const SCRIPT: &str = "Define TOP {hello} ;\n";
+
 /// Runs each of `inputs` through a pipeline that tokenizes it, and gives
 /// the strings of `output`, `tok` or `sentences`.
 async fn run(output: &str, inputs: &[&str]) -> Vec<Vec<String>> {
-    common::tokenize("Define TOP {hello} ;\n", output, inputs).await
+    common::tokenize(SCRIPT, output, inputs).await
 }
 
 // [spec:drt:req:hfst.tokenize.ssml.breaks-only/test]
@@ -43,24 +48,36 @@ async fn breaks_alone_end_the_stream_on_a_line() {
 // [spec:drt:req:cg3.sentences.break-line/test]
 // The pause marker is what speech.tts gives one audio value of silence for.
 #[tokio::test(flavor = "multi_thread")]
-async fn breaks_alone_give_one_pause() {
-    let sentences = run(
-        "sentences",
-        &[
+async fn breaks_alone_give_one_pause() -> Result<(), String> {
+    async fn step() -> Vec<Vec<String>> {
+        let (_dir, handle) = common::integration_b::tokenizing(SCRIPT, "sentences").await;
+        let mut sentences = Vec::new();
+        for document in [
             "<speak><break time=\"1s\"/><break strength=\"weak\"/></speak>",
             "<speak><break time=\"1s\"/><s>xyz</s><break time=\"1s\"/></speak>",
             "<speak><break strength=\"none\"/></speak>",
             "<speak></speak>",
-        ],
-    )
-    .await;
-    assert_eq!(
-        sentences,
-        [
-            vec!["\x1FBREAK:1250\x1F"],
-            vec!["\x1FBREAK:2000\x1F"],
-            vec![],
-            vec![],
-        ]
-    );
+        ] {
+            let stream = handle.forward(PipelineValue::String(document.into())).await;
+            sentences.push(
+                (stream.map(|value| match value.expect("the input runs") {
+                    PipelineValue::String(s) => s,
+                    other => format!("{other:?}"),
+                }))
+                .collect()
+                .await,
+            );
+        }
+        sentences
+    }
+    gives_one_pause(step().await)
+}
+
+fn gives_one_pause(sentences: Vec<Vec<String>>) -> Result<(), String> {
+    let want: [&[&str]; 4] = [&["\x1FBREAK:1250\x1F"], &["\x1FBREAK:2000\x1F"], &[], &[]];
+    if sentences == want {
+        Ok(())
+    } else {
+        Err(format!("{sentences:?}"))
+    }
 }

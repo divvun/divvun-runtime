@@ -28,7 +28,7 @@ type Thfst = divvun_fst::transducer::thfst::BytesThfstTransducer;
 /// lower being better. `lexicon_path` and `mutator_path` name the speller's
 /// lexicon and error model, THFST transducers in the bundle's assets.
 #[derive(facet::Facet)]
-struct Suggest {
+pub struct Suggest {
     #[facet(opaque)]
     _context: Arc<Context>,
     #[facet(opaque)]
@@ -44,6 +44,8 @@ struct Suggest {
     args = [lexicon_path = "Path", mutator_path = "Path"]
 )]
 impl Suggest {
+    /// Builds the command from its `lexicon_path` and `mutator_path`
+    /// arguments, loading the speller they name.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,

@@ -1,13 +1,14 @@
 #![cfg(all(feature = "fs", feature = "mod-cg3", feature = "mod-jq"))]
 
-use std::path::Path;
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
 use divvun_runtime::{
+    ast::{Arg, PipelineHandle},
     bundle::Bundle,
-    modules::{PipelineValue, get_modules},
+    modules::{Error, PipelineValue, get_modules, runtime::Forward},
 };
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use serde_json::json;
 
 /// Writes a bundle archive at `path` holding `files`, stored as
@@ -86,113 +87,165 @@ fn outer_pipeline(pipeline_path: &str, dev: bool) -> Vec<u8> {
     .unwrap()
 }
 
-async fn run(bundle: &Bundle, input: &str) -> Vec<Result<String, String>> {
-    let handle = bundle
-        .create(json!({ "fwd": { "set": "lang" } }))
-        .await
-        .expect("a pipeline");
-    handle
-        .forward(PipelineValue::String(input.into()))
-        .await
-        .map(|value| match value {
-            Ok(PipelineValue::String(s)) => Ok(s),
-            Ok(other) => panic!("the inner pipeline gives strings, not {other}"),
-            Err(e) => Err(e.to_string()),
-        })
-        .collect()
-        .await
+/// Starts `bundle`'s pipeline, configuring `fwd` to set `lang`.
+async fn start(bundle: &Bundle) -> PipelineHandle {
+    let config = json!({ "fwd": { "set": "lang" } });
+    bundle.create(config).await.expect("a pipeline")
 }
 
-fn expected(input: &str) -> Vec<Result<String, String>> {
-    (0..2)
-        .map(|i| Ok(format!("<STREAMCMD:SETVAR:lang>\n{input}#{i}")))
-        .collect()
+/// A value an input gave, which must be a string, or the error it ended
+/// with, as `error: <message>`.
+fn shown(value: Result<PipelineValue, Error>) -> String {
+    match value {
+        Ok(PipelineValue::String(s)) => s,
+        Ok(other) => panic!("the inner pipeline gives strings, not {other}"),
+        Err(e) => format!("error: {e}"),
+    }
+}
+
+async fn strings(stream: impl Stream<Item = Result<PipelineValue, Error>>) -> Vec<String> {
+    stream.map(shown).collect().await
+}
+
+fn forward_args(pipeline_path: &str) -> HashMap<String, Arg> {
+    let args = json!({ "pipeline_path": { "type": "path", "value": pipeline_path } });
+    serde_json::from_value(args).unwrap()
 }
 
 // [spec:drt:req:runtime.forward+1/test]
 // [spec:drt:req:runtime.forward.run/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn forward_runs_a_bundle_in_the_assets() {
-    let dir = tempfile::tempdir().unwrap();
+async fn forward_runs_a_bundle_in_the_assets() -> Result<(), String> {
+    /// For a bundle read from a directory, a dev bundle, an archive and an
+    /// archive in memory, each with the other bundle among its assets: what
+    /// an input gives through its pipeline, then through a
+    /// `runtime.forward` built on its context.
+    async fn step() -> Vec<Vec<String>> {
+        let dir = tempfile::tempdir().unwrap();
 
-    let directory = dir.path().join("directory");
-    std::fs::create_dir_all(directory.join("assets")).unwrap();
-    inner_drb(&directory.join("assets/inner.drb")).await;
-    std::fs::write(
-        directory.join("pipeline.json"),
-        outer_pipeline("inner.drb", false),
-    )
-    .unwrap();
-    let bundle = Bundle::from_path(&directory).await.expect("it loads");
-    assert_eq!(run(&bundle, "viessu").await, expected("viessu"));
+        let directory = dir.path().join("directory");
+        std::fs::create_dir_all(directory.join("assets")).unwrap();
+        inner_drb(&directory.join("assets/inner.drb")).await;
+        std::fs::write(
+            directory.join("pipeline.json"),
+            outer_pipeline("inner.drb", false),
+        )
+        .unwrap();
+        let from_directory = Bundle::from_path(&directory).await.expect("it loads");
 
-    let dev = dir.path().join("dev");
-    std::fs::create_dir_all(&dev).unwrap();
-    inner_drb(&dev.join("inner.drb")).await;
-    std::fs::write(
-        dev.join("pipeline.json"),
-        outer_pipeline("@inner.drb", true),
-    )
-    .unwrap();
-    let bundle = Bundle::from_path(&dev).await.expect("it loads");
-    assert_eq!(run(&bundle, "Dat").await, expected("Dat"));
+        let dev = dir.path().join("dev");
+        std::fs::create_dir_all(&dev).unwrap();
+        inner_drb(&dev.join("inner.drb")).await;
+        std::fs::write(
+            dev.join("pipeline.json"),
+            outer_pipeline("@inner.drb", true),
+        )
+        .unwrap();
+        let from_dev = Bundle::from_path(&dev).await.expect("it loads");
 
-    let inner = dir.path().join("inner.drb");
-    inner_drb(&inner).await;
-    let archive = dir.path().join("outer.drb");
-    drb(
-        &archive,
-        &[
-            ("pipeline.json", outer_pipeline("inner.drb", false)),
-            ("inner.drb", std::fs::read(&inner).unwrap()),
-        ],
-    )
-    .await;
-    let bundle = Bundle::from_bundle(&archive).await.expect("it loads");
-    assert_eq!(run(&bundle, "ja").await, expected("ja"));
-    let bundle = Bundle::from_bytes(std::fs::read(&archive).unwrap())
-        .await
-        .expect("it loads");
-    assert_eq!(run(&bundle, "ii").await, expected("ii"));
+        let inner = dir.path().join("inner.drb");
+        inner_drb(&inner).await;
+        let archive = dir.path().join("outer.drb");
+        drb(
+            &archive,
+            &[
+                ("pipeline.json", outer_pipeline("inner.drb", false)),
+                ("inner.drb", std::fs::read(&inner).unwrap()),
+            ],
+        )
+        .await;
+        let from_archive = Bundle::from_bundle(&archive).await.expect("it loads");
+        let from_memory = Bundle::from_bytes(std::fs::read(&archive).unwrap())
+            .await
+            .expect("it loads");
+
+        let mut seen = Vec::new();
+        for (bundle, path, input) in [
+            (from_directory, "inner.drb", "viessu"),
+            (from_dev, "@inner.drb", "Dat"),
+            (from_archive, "inner.drb", "ja"),
+            (from_memory, "inner.drb", "ii"),
+        ] {
+            let handle = start(&bundle).await;
+            seen.push(strings(handle.forward(PipelineValue::String(input.into())).await).await);
+
+            let forward = Forward::new(Arc::clone(bundle.context()), forward_args(path))
+                .await
+                .expect("it builds");
+            let config = Arc::new(json!({ "set": "lang" }));
+            let given = forward.forward(PipelineValue::String(input.into()), config);
+            seen.push(match given.await {
+                Ok(values) => values.0.into_iter().map(|v| shown(Ok(v))).collect(),
+                Err(e) => vec![shown(Err(e))],
+            });
+        }
+        seen
+    }
+    each_runs_the_other_bundle(step().await)
 }
 
 // [spec:drt:req:runtime.forward.run/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn an_inner_error_fails_the_input() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("assets")).unwrap();
-    let json_only = json!({
-        "entry": { "value_type": "string" },
-        "output": { "ref": "jq" },
-        "commands": {
-            "jq": {
-                "module": "jq",
-                "command": "jq",
-                "args": { "filter": { "type": "string", "value": "." } },
-                "input": { "ref": "#/entry" },
-                "returns": "json"
+async fn an_inner_error_fails_the_input() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("assets")).unwrap();
+        let json_only = json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "jq" },
+            "commands": {
+                "jq": {
+                    "module": "jq",
+                    "command": "jq",
+                    "args": { "filter": { "type": "string", "value": "." } },
+                    "input": { "ref": "#/entry" },
+                    "returns": "json"
+                }
             }
-        }
-    });
-    drb(
-        &dir.path().join("assets/json.drb"),
-        &[("pipeline.json", serde_json::to_vec(&json_only).unwrap())],
-    )
-    .await;
-    std::fs::write(
-        dir.path().join("pipeline.json"),
-        outer_pipeline("json.drb", false),
-    )
-    .unwrap();
-    let bundle = Bundle::from_path(dir.path()).await.expect("it loads");
+        });
+        drb(
+            &dir.path().join("assets/json.drb"),
+            &[("pipeline.json", serde_json::to_vec(&json_only).unwrap())],
+        )
+        .await;
+        std::fs::write(
+            dir.path().join("pipeline.json"),
+            outer_pipeline("json.drb", false),
+        )
+        .unwrap();
+        let bundle = Bundle::from_path(dir.path()).await.expect("it loads");
+        let handle = start(&bundle).await;
+        strings(handle.forward(PipelineValue::String("viessu".into())).await).await
+    }
+    fails_the_input(step().await)
+}
 
-    let values = run(&bundle, "viessu").await;
-    assert_eq!(
-        values,
-        [Err::<String, _>(
-            "Could not convert input to json".to_string()
-        )]
-    );
+fn each_runs_the_other_bundle(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let inputs = ["viessu", "Dat", "ja", "ii"];
+    let want = (inputs.iter())
+        .flat_map(|input| [input, input])
+        .map(|input| {
+            (0..2)
+                .map(|i| format!("<STREAMCMD:SETVAR:lang>\n{input}#{i}"))
+                .collect::<Vec<_>>()
+        });
+    if seen.len() != 2 * inputs.len() {
+        return Err(format!("{seen:?}"));
+    }
+    for (seen, want) in seen.iter().zip(want) {
+        if *seen != want {
+            return Err(format!("{seen:?} is not {want:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn fails_the_input(values: Vec<String>) -> Result<(), String> {
+    if values == ["error: Could not convert input to json"] {
+        Ok(())
+    } else {
+        Err(format!("{values:?}"))
+    }
 }
 
 // [spec:drt:req:runtime.forward.output/test]

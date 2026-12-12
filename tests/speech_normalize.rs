@@ -4,9 +4,12 @@
 
 use divvun_runtime_test_fixtures as common;
 
-use std::path::Path;
+use std::{collections::HashMap, path::Path, sync::Arc};
 
-use divvun_runtime::modules::PipelineValue;
+use divvun_runtime::{
+    ast::Arg,
+    modules::{PipelineValue, speech::Normalize},
+};
 use serde_json::json;
 
 fn chars(text: &str) -> Vec<String> {
@@ -43,43 +46,64 @@ fn models(assets: &Path) {
     );
 }
 
-async fn normalize(stream: &str) -> String {
-    let path = |p: &str| json!({ "type": "path", "value": p });
-    let args = json!({
-        "normalizers": { "type": "{path}", "value": { "Num": "num.hfstol" } },
-        "generator": path("gen.hfstol"),
-        "analyzer": path("ana.hfstol")
-    });
-    let (_dir, bundle) = common::load_with_assets("string", "speech.normalize", args, models).await;
-    let values = common::run(&bundle.unwrap(), PipelineValue::String(stream.into()))
-        .await
-        .unwrap();
-    match &values[..] {
+fn one_string(values: &[PipelineValue]) -> String {
+    match values {
         [PipelineValue::String(s)] => s.clone(),
-        other => panic!("one string, not {other:?}"),
+        other => format!("{other:?}"),
     }
 }
 
 // [spec:drt:sem:speech.normalize+1/test]
 // [spec:drt:req:speech.normalize.expansion/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_tagged_reading_is_expanded_and_regenerated() {
-    let cases = [
-        (
+async fn a_tagged_reading_is_expanded_and_regenerated() -> Result<(), String> {
+    /// What each stream gives through the pipeline, then from a command
+    /// built with `Normalize::new` on the bundle's context.
+    async fn step() -> Vec<String> {
+        let path = |p: &str| json!({ "type": "path", "value": p });
+        let args = json!({
+            "normalizers": { "type": "{path}", "value": { "Num": "num.hfstol" } },
+            "generator": path("gen.hfstol"),
+            "analyzer": path("ana.hfstol")
+        });
+        let (_dir, bundle) =
+            common::load_with_assets("string", "speech.normalize", args.clone(), models).await;
+        let bundle = bundle.expect("it loads");
+        let streams = [
             "\"<3>\"\n\t\"3\" Num Sg\n: \n",
-            "\"<3>\"\n\t\"three\" Num Sg \"THREE\"phon \"3\"oldlemma\n: \n",
-        ),
-        (
             "\"<4>\"\n\t\"4\" N\n\t\"4\" Num Sg\n",
-            "\"<4>\"\n\t\"four\" Num Sg \"four\"phon \"4\"oldlemma\n",
-        ),
-        (
             "\"<5>\"\n\t\"5\" Num Sg\n",
-            "\"<5>\"\n\t\"five\" Num Sg \"five\"phon \"5\"oldlemma\n",
-        ),
-        ("\"<x>\"\n\t\"x\" N Sg\n", "\"<x>\"\n\t\"x\" N Sg\n"),
+            "\"<x>\"\n\t\"x\" N Sg\n",
+        ];
+        let mut seen = Vec::new();
+        for stream in streams {
+            let values = common::run(&bundle, PipelineValue::String(stream.into())).await;
+            seen.push(one_string(&values.expect("the input runs")));
+        }
+        let args: HashMap<String, Arg> = serde_json::from_value(args).unwrap();
+        let built = Normalize::new(Arc::clone(bundle.context()), args).await;
+        let normalize = built.expect("it builds");
+        for stream in streams {
+            let input = PipelineValue::String(stream.into());
+            let given = Arc::clone(&normalize).forward(input, Arc::new(json!(null)));
+            seen.push(one_string(&given.await.expect("the input runs").0));
+        }
+        seen
+    }
+    expands_and_regenerates(step().await)
+}
+
+fn expands_and_regenerates(seen: Vec<String>) -> Result<(), String> {
+    let expected = [
+        "\"<3>\"\n\t\"three\" Num Sg \"THREE\"phon \"3\"oldlemma\n: \n",
+        "\"<4>\"\n\t\"four\" Num Sg \"four\"phon \"4\"oldlemma\n",
+        "\"<5>\"\n\t\"five\" Num Sg \"five\"phon \"5\"oldlemma\n",
+        "\"<x>\"\n\t\"x\" N Sg\n",
     ];
-    for (stream, expected) in cases {
-        assert_eq!(normalize(stream).await, expected, "{stream}");
+    let want: Vec<&str> = expected.iter().chain(&expected).copied().collect();
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
     }
 }

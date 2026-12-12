@@ -5,7 +5,14 @@
 
 use divvun_runtime_test_fixtures as common;
 
-use divvun_runtime::modules::PipelineValue;
+use std::sync::Arc;
+
+use divvun_runtime::{
+    ast::PipelineHandle,
+    modules::{Error, PipelineValue},
+    util::fluent_loader::FluentLoader,
+};
+use futures_util::{Stream, StreamExt};
 use serde_json::{Value, json};
 
 /// `ä` is an error, `&err`, with a suggestion generated from `b+N`.
@@ -36,21 +43,32 @@ async fn load(
     .await
 }
 
-/// What `divvun.suggest`, over `files`, gives for `stream` with `config`.
-async fn suggest(files: &[(&str, &str)], config: Value, stream: &str) -> PipelineValue {
-    let (_dir, bundle) = load(files).await;
+async fn start(files: &[(&str, &str)], config: Value) -> (tempfile::TempDir, PipelineHandle) {
+    let (dir, bundle) = load(files).await;
     let bundle = bundle.expect("the bundle loads");
-    let handle = bundle.create(json!({ "c": config })).await.unwrap();
-    let mut values = common::run_handle(&handle, PipelineValue::String(stream.into())).await;
+    (dir, bundle.create(json!({ "c": config })).await.unwrap())
+}
+
+async fn one(stream: impl Stream<Item = Result<PipelineValue, Error>>) -> PipelineValue {
+    let mut values: Vec<_> = stream.map(|v| v.expect("the input runs")).collect().await;
     assert_eq!(values.len(), 1);
     values.remove(0)
 }
 
-async fn report(files: &[(&str, &str)], config: Value, stream: &str) -> Value {
-    match suggest(files, config, stream).await {
+fn report_in(value: PipelineValue) -> Value {
+    match value {
         PipelineValue::Json(report) => report,
         other => panic!("a report, not {other:?}"),
     }
+}
+
+async fn suggest(files: &[(&str, &str)], config: Value, stream: &str) -> PipelineValue {
+    let (_dir, handle) = start(files, config).await;
+    one(handle.forward(PipelineValue::String(stream.into())).await).await
+}
+
+async fn report(files: &[(&str, &str)], config: Value, stream: &str) -> Value {
+    report_in(suggest(files, config, stream).await)
 }
 
 /// Each error's `error_id`, `title` and `description`, in order.
@@ -100,23 +118,28 @@ async fn positions_are_bytes_unless_utf_16() {
 
 // [spec:drt:def:divvun.suggest.config/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_config_that_does_not_parse_is_ignored() {
-    let bad = json!({ "format": "cg", "encoding": 5, "ignore": ["err"] });
-    let ignored = report(&[MESSAGE], bad, STREAM).await;
-    assert_eq!(ignored, report(&[MESSAGE], json!(null), STREAM).await);
-    assert_eq!(ignored["encoding"], "utf-8");
-    assert_eq!(ignored["errors"].as_array().unwrap().len(), 1);
-
-    let good = json!({ "ignore": ["err"], "locales": ["se"], "encoding": "utf-16" });
-    let errors = ("errors.json", r#"{ "err": [{ "id": "err" }] }"#);
-    let applied = report(&[MESSAGE, errors], good, STREAM).await;
-    assert_eq!(
-        (
-            applied["encoding"].as_str(),
-            applied["errors"].as_array().unwrap().len()
-        ),
-        (Some("utf-16"), 0)
-    );
+async fn a_config_that_does_not_parse_is_ignored() -> Result<(), String> {
+    /// The report with a configuration that does not parse, then with none,
+    /// then with one that ignores the error, with `errors.json` naming it.
+    async fn step() -> Vec<Value> {
+        let errors = ("errors.json", r#"{ "err": [{ "id": "err" }] }"#);
+        let good = json!({ "ignore": ["err"], "locales": ["se"], "encoding": "utf-16" });
+        let mut reports = Vec::new();
+        for (files, config) in [
+            (
+                vec![MESSAGE],
+                json!({ "format": "cg", "encoding": 5, "ignore": ["err"] }),
+            ),
+            (vec![MESSAGE], json!(null)),
+            (vec![MESSAGE, errors], good),
+        ] {
+            let (_dir, handle) = start(&files, config).await;
+            let report = handle.forward(PipelineValue::String(STREAM.into())).await;
+            reports.push(report_in(one(report).await));
+        }
+        reports
+    }
+    ignores_a_bad_config(step().await)
 }
 
 // [spec:drt:req:divvun.suggest.errors-json/test]
@@ -153,35 +176,48 @@ async fn report_ids(files: &[(&str, &str)], stream: &str) -> Vec<String> {
 
 // [spec:drt:req:divvun.suggest.locale-fallback/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn each_message_falls_back_on_its_own() {
-    let files = [
-        ("errors-en.ftl", "a = A en\nb = B en\n"),
-        (
-            "errors-se.ftl",
-            "a = A se\nc =\n    .desc = only an attribute\n",
-        ),
-        ("errors-fi.ftl", "c = C fi\n"),
-    ];
-    let stream = ["a", "b", "c", "d"].map(|tag| error(tag, tag)).concat();
-    let titles = |locales: Value| {
-        let stream = stream.clone();
-        async move {
-            let report = report(&files, json!({ "locales": locales }), &stream).await;
-            messages(&report)
-                .into_iter()
-                .map(|(_, title, _)| title)
-                .collect::<Vec<_>>()
+async fn each_message_falls_back_on_its_own() -> Result<(), String> {
+    /// For each list of locales, the titles of the errors `a` to `d` in the
+    /// report, then the titles the bundle's messages give for them, or
+    /// `none`.
+    async fn step() -> Vec<Vec<String>> {
+        let files = [
+            ("errors-en.ftl", "a = A en\nb = B en\n"),
+            (
+                "errors-se.ftl",
+                "a = A se\nc =\n    .desc = only an attribute\n",
+            ),
+            ("errors-fi.ftl", "c = C fi\n"),
+        ];
+        let stream = ["a", "b", "c", "d"].map(|tag| error(tag, tag)).concat();
+        let (_dir, bundle) = load(&files).await;
+        let bundle = bundle.expect("the bundle loads");
+        let loader = FluentLoader::new(Arc::clone(bundle.context()), "errors-*.ftl", "en")
+            .await
+            .expect("the messages load");
+        let mut seen = Vec::new();
+        for locales in [vec!["se"], vec!["se-NO"], vec!["fi", "se"]] {
+            let config = json!({ "c": { "locales": locales } });
+            let handle = bundle.create(config).await.unwrap();
+            let report = handle.forward(PipelineValue::String(stream.clone())).await;
+            let report = report_in(one(report).await);
+            seen.push(
+                messages(&report)
+                    .into_iter()
+                    .map(|(_, title, _)| title)
+                    .collect(),
+            );
+
+            let mut titles = Vec::new();
+            for id in ["a", "b", "c", "d"] {
+                let found = loader.get_message_localized(&locales, id, None);
+                titles.push(found.map_or("none".to_string(), |(title, _)| title));
+            }
+            seen.push(titles);
         }
-    };
-    assert_eq!(titles(json!(["se"])).await, ["A se", "B en", "C fi", "d"]);
-    assert_eq!(
-        titles(json!(["se-NO"])).await,
-        ["A en", "B en", "C fi", "d"]
-    );
-    assert_eq!(
-        titles(json!(["fi", "se"])).await,
-        ["A se", "B en", "C fi", "d"]
-    );
+        seen
+    }
+    falls_back_per_message(step().await)
 }
 
 // [spec:drt:req:divvun.suggest.cg-format/test]
@@ -194,4 +230,37 @@ async fn cg_format_adds_the_generated_forms() {
     };
     let expected = "\"<ö>\"\n\t\"ö\" N\n: \n\"<ä>\"\n\t\"ä\" N &err\n\t\"b\" N &err &SUGGEST\nb+N\tbee\n: \n\"<c>\"\n\t\"c\" V\n;\t\"c\" N\n";
     assert_eq!(cg, expected);
+}
+
+fn ignores_a_bad_config(reports: Vec<Value>) -> Result<(), String> {
+    let [ignored, unconfigured, applied] = reports.as_slice() else {
+        return Err(format!("{reports:?}"));
+    };
+    if ignored != unconfigured {
+        return Err(format!("{ignored} is not {unconfigured}"));
+    }
+    let errors = |report: &Value| report["errors"].as_array().map(Vec::len);
+    if (ignored["encoding"].as_str(), errors(ignored)) != (Some("utf-8"), Some(1)) {
+        return Err(format!("a bad configuration gave {ignored}"));
+    }
+    match (applied["encoding"].as_str(), errors(applied)) {
+        (Some("utf-16"), Some(0)) => Ok(()),
+        _ => Err(format!("a good configuration gave {applied}")),
+    }
+}
+
+fn falls_back_per_message(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let want = [
+        ["A se", "B en", "C fi", "d"],
+        ["A se", "B en", "C fi", "none"],
+        ["A en", "B en", "C fi", "d"],
+        ["A en", "B en", "C fi", "none"],
+        ["A se", "B en", "C fi", "d"],
+        ["A se", "B en", "C fi", "none"],
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
 }

@@ -78,82 +78,91 @@ fn argument_values_read_by_their_json() {
 
 // [spec:drt:req:pipeline.definition.assets/test]
 #[test]
-fn assets_are_every_path_argument_as_written() {
-    let path = |ty: &str, value: serde_json::Value| json!({ "type": ty, "value": value });
-    let args = json!({
-        "one": path("path", json!("a.hfst")),
-        "list": path("[path]", json!(["b.hfst", "c.hfst"])),
-        "map": path("{path}", json!({ "x": "d.hfst" })),
-        "again": path("path", json!("a.hfst")),
-        "mixed": path("[path]", json!(["e.hfst", 1])),
-        "number": path("path", json!(1)),
-        "boolean": path("path", json!(true)),
-        "none": { "type": "path" },
-        "text": path("string", json!("not-an-asset"))
-    });
-    let defn = definition(json!({
-        "entry": { "value_type": "string" },
-        "output": { "ref": "c" },
-        "commands": { "c": command(json!({ "ref": "#/entry" }), args) }
-    }));
-    let mut assets = defn.assets();
-    assets.sort();
-    let expected: Vec<PathBuf> = ["a.hfst", "a.hfst", "b.hfst", "c.hfst", "d.hfst"]
-        .iter()
-        .map(PathBuf::from)
-        .collect();
-    assert_eq!(assets, expected);
+fn assets_are_every_path_argument_as_written() -> Result<(), String> {
+    /// The assets of a definition, sorted, then of a bundle holding it and
+    /// a dev pipeline.
+    fn step() -> Vec<Vec<PathBuf>> {
+        let path = |ty: &str, value: serde_json::Value| json!({ "type": ty, "value": value });
+        let args = json!({
+            "one": path("path", json!("a.hfst")),
+            "list": path("[path]", json!(["b.hfst", "c.hfst"])),
+            "map": path("{path}", json!({ "x": "d.hfst" })),
+            "again": path("path", json!("a.hfst")),
+            "mixed": path("[path]", json!(["e.hfst", 1])),
+            "number": path("path", json!(1)),
+            "boolean": path("path", json!(true)),
+            "none": { "type": "path" },
+            "text": path("string", json!("not-an-asset"))
+        });
+        let defn = definition(json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "c" },
+            "commands": { "c": command(json!({ "ref": "#/entry" }), args) }
+        }));
+        let mut assets = defn.assets();
+        assets.sort();
 
-    let bundle = PipelineBundle::from_json(json!({
-        "version": 1,
-        "default": "p",
-        "pipelines": {
-            "p": serde_json::to_value(&defn).unwrap(),
-            "local": {
-                "dev": true,
-                "entry": { "value_type": "string" },
-                "output": { "ref": "c" },
-                "commands": {
-                    "c": command(json!({ "ref": "#/entry" }), json!({ "m": path("path", json!("@dev.hfst")) }))
+        let bundle = PipelineBundle::from_json(json!({
+            "version": 1,
+            "default": "p",
+            "pipelines": {
+                "p": serde_json::to_value(&defn).unwrap(),
+                "local": {
+                    "dev": true,
+                    "entry": { "value_type": "string" },
+                    "output": { "ref": "c" },
+                    "commands": {
+                        "c": command(json!({ "ref": "#/entry" }), json!({ "m": path("path", json!("@dev.hfst")) }))
+                    }
                 }
             }
-        }
-    }))
-    .unwrap();
-    assert_eq!(bundle.assets().len(), 5);
-    assert!(!bundle.assets().contains(&PathBuf::from("@dev.hfst")));
+        }))
+        .unwrap();
+        vec![assets, bundle.assets()]
+    }
+    lists_the_path_arguments(step())
 }
 
 // [spec:drt:def:pipeline.definition.bundle/test]
 // [spec:drt:req:pipeline.definition.lookup/test]
 #[test]
-fn a_bundle_lists_and_finds_its_pipelines() {
-    let pipeline = json!({
-        "entry": { "value_type": "string" },
-        "output": { "ref": "c" },
-        "commands": { "c": command(json!({ "ref": "#/entry" }), json!({})) }
-    });
-    let bundle = PipelineBundle::from_json(json!({
-        "version": 1,
-        "default": "b",
-        "pipelines": { "c": pipeline, "b": pipeline, "a": pipeline }
-    }))
-    .unwrap();
-    assert_eq!(bundle.version, 1);
-    assert_eq!(bundle.list_pipelines(), ["c", "b", "a"]);
-    let default = bundle.get_pipeline(None).unwrap();
-    assert!(std::ptr::eq(default, &bundle.pipelines["b"]));
-    let named = bundle.get_pipeline(Some("a")).unwrap();
-    assert!(std::ptr::eq(named, &bundle.pipelines["a"]));
-    assert!(bundle.get_pipeline(Some("nowhere")).is_none());
-
-    let unnamed = PipelineBundle::from_json(json!({
-        "version": 1,
-        "default": "nowhere",
-        "pipelines": { "a": pipeline }
-    }))
-    .expect("nothing checks that the default names a pipeline");
-    assert!(unnamed.get_pipeline(None).is_none());
+fn a_bundle_lists_and_finds_its_pipelines() -> Result<(), String> {
+    /// The bundle's version and pipelines, then what each lookup finds, by
+    /// the name it is held under.
+    fn step() -> Vec<String> {
+        let pipeline = json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "c" },
+            "commands": { "c": command(json!({ "ref": "#/entry" }), json!({})) }
+        });
+        let bundle = PipelineBundle::from_json(json!({
+            "version": 1,
+            "default": "b",
+            "pipelines": { "c": pipeline, "b": pipeline, "a": pipeline }
+        }))
+        .unwrap();
+        let unnamed = PipelineBundle::from_json(json!({
+            "version": 1,
+            "default": "nowhere",
+            "pipelines": { "a": pipeline }
+        }))
+        .expect("nothing checks that the default names a pipeline");
+        let found = |bundle: &PipelineBundle, name: Option<&str>| {
+            let found = bundle.get_pipeline(name);
+            let held =
+                (bundle.pipelines.iter()).find(|(_, p)| found.is_some_and(|f| std::ptr::eq(f, *p)));
+            format!("{name:?} finds {:?}", held.map(|(held, _)| held))
+        };
+        vec![
+            format!("version {}", bundle.version),
+            format!("lists {:?}", bundle.list_pipelines()),
+            found(&bundle, None),
+            found(&bundle, Some("a")),
+            found(&bundle, Some("nowhere")),
+            found(&unnamed, None),
+        ]
+    }
+    finds_each_pipeline(step())
 }
 
 // [spec:drt:def:pipeline.definition.command/test]
@@ -224,30 +233,86 @@ fn dev_pipelines_are_marked_and_list_no_assets() {
 
 // [spec:drt:req:pipeline.definition.legacy/test]
 #[test]
-fn json_without_a_version_is_one_default_pipeline() {
-    let pipeline = json!({
-        "entry": { "value_type": "string" },
-        "output": { "ref": "c" },
-        "commands": { "c": command(json!({ "ref": "#/entry" }), json!({})) }
-    });
-    let bundle = PipelineBundle::from_json(pipeline).unwrap();
-    assert_eq!(bundle.version, 1);
-    assert_eq!(bundle.default, "default");
-    assert_eq!(bundle.list_pipelines(), ["default"]);
-    assert!(
-        bundle
-            .get_pipeline(None)
-            .unwrap()
-            .commands
-            .contains_key("c")
-    );
+fn json_without_a_version_is_one_default_pipeline() -> Result<(), String> {
+    /// The bundle a pipeline without a version reads as, then whether each
+    /// JSON of neither shape reads.
+    fn step() -> Vec<String> {
+        let pipeline = json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "c" },
+            "commands": { "c": command(json!({ "ref": "#/entry" }), json!({})) }
+        });
+        let bundle = PipelineBundle::from_json(pipeline).unwrap();
+        let commands = (bundle.get_pipeline(None).unwrap().commands.keys()).collect::<Vec<_>>();
+        let mut read = vec![
+            format!("version {}", bundle.version),
+            format!("default {}", bundle.default),
+            format!("lists {:?}", bundle.list_pipelines()),
+            format!("default runs {commands:?}"),
+        ];
+        for json in [
+            json!([1, 2]),
+            json!("pipeline"),
+            json!({ "entry": 1 }),
+            json!({ "version": 1, "pipelines": 3 }),
+        ] {
+            read.push(format!(
+                "{json} reads: {}",
+                PipelineBundle::from_json(json.clone()).is_ok()
+            ));
+        }
+        read
+    }
+    reads_as_one_default_pipeline(step())
+}
 
-    for json in [
-        json!([1, 2]),
-        json!("pipeline"),
-        json!({ "entry": 1 }),
-        json!({ "version": 1, "pipelines": 3 }),
-    ] {
-        assert!(PipelineBundle::from_json(json).is_err());
+fn lists_the_path_arguments(assets: Vec<Vec<PathBuf>>) -> Result<(), String> {
+    let [definition, bundle] = assets.as_slice() else {
+        return Err(format!("{assets:?}"));
+    };
+    let expected: Vec<PathBuf> = ["a.hfst", "a.hfst", "b.hfst", "c.hfst", "d.hfst"]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    if *definition != expected {
+        return Err(format!("the definition lists {definition:?}"));
+    }
+    if bundle.len() != 5 || bundle.contains(&PathBuf::from("@dev.hfst")) {
+        return Err(format!("the bundle lists {bundle:?}"));
+    }
+    Ok(())
+}
+
+fn finds_each_pipeline(found: Vec<String>) -> Result<(), String> {
+    let want = [
+        "version 1",
+        "lists [\"c\", \"b\", \"a\"]",
+        "None finds Some(\"b\")",
+        "Some(\"a\") finds Some(\"a\")",
+        "Some(\"nowhere\") finds None",
+        "None finds None",
+    ];
+    if found == want {
+        Ok(())
+    } else {
+        Err(format!("found {found:#?}"))
+    }
+}
+
+fn reads_as_one_default_pipeline(read: Vec<String>) -> Result<(), String> {
+    let want = [
+        "version 1",
+        "default default",
+        "lists [\"default\"]",
+        "default runs [\"c\"]",
+        "[1,2] reads: false",
+        "\"pipeline\" reads: false",
+        "{\"entry\":1} reads: false",
+        "{\"version\":1,\"pipelines\":3} reads: false",
+    ];
+    if read == want {
+        Ok(())
+    } else {
+        Err(format!("read {read:#?}"))
     }
 }

@@ -11,6 +11,8 @@ use hfst::hfst_output_stream::HfstOutputStream;
 use hfst::tools::pmatch2fst::{Pmatch2FstOptions, compile_ruleset, write_ruleset};
 use serde_json::json;
 
+pub mod integration_b;
+
 /// Writes at `path` the pmatch tokenizer the pmatch2fst script `script`
 /// compiles to.
 pub fn tokenizer(path: &Path, script: &str) {

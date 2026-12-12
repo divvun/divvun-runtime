@@ -1,16 +1,26 @@
 #![cfg(all(feature = "fs", feature = "mod-cg3"))]
 
-use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
+use std::sync::Arc;
+
+use divvun_runtime::{
+    bundle::Bundle,
+    modules::{PipelineValue, cg3::Vislcg3},
+};
 use futures_util::StreamExt;
 use serde_json::json;
 
-/// A bundle whose pipeline is `cg3.vislcg3` alone, with `config` as its
-/// `config` argument when given, the grammar selecting the noun.
-async fn load(config: Option<serde_json::Value>) -> Result<Bundle, divvun_runtime::bundle::Error> {
+fn vislcg3_args(config: Option<serde_json::Value>) -> serde_json::Value {
     let mut args = json!({ "model_path": { "type": "path", "value": "grammar.cg3" } });
     if let Some(config) = config {
         args["config"] = json!({ "type": "Vislcg3Config", "value": config });
     }
+    args
+}
+
+/// A bundle whose pipeline is `cg3.vislcg3` alone, with `config` as its
+/// `config` argument when given, the grammar selecting the noun.
+async fn load(config: Option<serde_json::Value>) -> Result<Bundle, divvun_runtime::bundle::Error> {
+    let args = vislcg3_args(config);
     let pipeline = json!({
         "entry": { "value_type": "string" },
         "output": { "ref": "cg" },
@@ -63,21 +73,32 @@ async fn disambiguate(config: serde_json::Value) -> String {
 
 // [spec:drt:req:cg3.vislcg3.trace/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn trace_keeps_removed_readings_and_tags_rules() {
-    let traced = disambiguate(json!({ "trace": true })).await;
-    let expected = "\"<viessu>\"\n\t\"viessu\" N Sg SELECT:3\n;\t\"viessut\" V Ind SELECT:3\n";
-    assert_eq!(traced, expected);
+async fn trace_keeps_removed_readings_and_tags_rules() -> Result<(), String> {
+    /// What a traced run gives, then a run configured to trace only by its
+    /// handle, then the help of building with a `trace` that is not a
+    /// boolean, in a loaded bundle and by itself.
+    async fn step() -> Vec<String> {
+        let traced = disambiguate(json!({ "trace": true })).await;
+        let plain = load(None).await.unwrap();
+        let handle_config = json!({ "cg": { "trace": true } });
+        let untraced = run(&plain, handle_config).await;
 
-    let plain = load(None).await.unwrap();
-    let handle_config = json!({ "cg": { "trace": true } });
-    assert_eq!(
-        run(&plain, handle_config).await,
-        "\"<viessu>\"\n\t\"viessu\" N Sg\n"
-    );
-
-    let error = load(Some(json!({ "trace": "yes" }))).await.err().unwrap();
-    let help = miette::Diagnostic::help(&error).unwrap().to_string();
-    assert_eq!(help, "at pipeline.json:/commands/cg/args/config");
+        let not_a_boolean = Some(json!({ "trace": "yes" }));
+        let error = load(not_a_boolean.clone()).await.err().unwrap();
+        let loaded = miette::Diagnostic::help(&error).map(|h| h.to_string());
+        let args = serde_json::from_value(vislcg3_args(not_a_boolean)).unwrap();
+        let built = Vislcg3::new(Arc::clone(plain.context()), args).await;
+        let direct = built
+            .err()
+            .and_then(|e| miette::Diagnostic::help(&e).map(|h| h.to_string()));
+        vec![
+            traced,
+            untraced,
+            loaded.unwrap_or_default(),
+            direct.unwrap_or_default(),
+        ]
+    }
+    traces_only_when_configured(step().await)
 }
 
 // [spec:drt:req:cg3.vislcg3-config/test]
@@ -107,4 +128,18 @@ fn every_vislcg3_config_field_is_optional_in_typescript() {
         .filter(|line| !line.is_empty() && !line.starts_with("/**"))
         .collect();
     assert_eq!(declared, ["trace?: boolean;"], "{fields}");
+}
+
+fn traces_only_when_configured(seen: Vec<String>) -> Result<(), String> {
+    let want = [
+        "\"<viessu>\"\n\t\"viessu\" N Sg SELECT:3\n;\t\"viessut\" V Ind SELECT:3\n",
+        "\"<viessu>\"\n\t\"viessu\" N Sg\n",
+        "at pipeline.json:/commands/cg/args/config",
+        "at pipeline.json:/args/config",
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
 }

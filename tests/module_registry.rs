@@ -99,26 +99,26 @@ fn command(module: &str, name: &str) -> &'static CommandDef {
 
 // [spec:drt:def:module/test]
 #[test]
-fn modules_are_sorted_and_hold_their_commands() {
-    let modules = get_modules();
-    assert!(std::ptr::eq(modules, get_modules()));
-    let names: Vec<_> = modules.iter().map(|m| m.name).collect();
-    let mut sorted = names.clone();
-    sorted.sort();
-    sorted.dedup();
-    assert_eq!(names, sorted);
-
-    for module in modules {
-        assert!(!module.commands.is_empty());
-        assert!(module.commands.iter().all(|c| c.module == module.name));
+fn modules_are_sorted_and_hold_their_commands() -> Result<(), String> {
+    /// Whether a second call gives the same list, then each module with
+    /// its commands, sorted, under the module each names.
+    fn step() -> Vec<String> {
+        let modules = get_modules();
+        let mut seen = vec![format!(
+            "listed once: {}",
+            std::ptr::eq(modules, get_modules())
+        )];
+        for module in modules.iter() {
+            let commands = module.commands.iter();
+            let mut commands: Vec<_> = commands
+                .map(|c| format!("{}.{}", c.module, c.name))
+                .collect();
+            commands.sort();
+            seen.push(format!("{}: {}", module.name, commands.join(" ")));
+        }
+        seen
     }
-    let probe = modules.iter().find(|m| m.name == "probe").unwrap();
-    let commands: Vec<_> = probe.commands.iter().map(|c| c.name).collect();
-    assert_eq!(commands, ["count"]);
-    let example = modules.iter().find(|m| m.name == "example").unwrap();
-    let mut names: Vec<_> = example.commands.iter().map(|c| c.name).collect();
-    names.sort();
-    assert_eq!(names, ["reverse", "upper"]);
+    sorted_and_holding_their_commands(step())
 }
 
 // [spec:drt:req:module.features/test]
@@ -237,110 +237,114 @@ async fn arguments_are_declared_but_not_checked() {
 
 // [spec:drt:def:module.ty+2/test]
 #[test]
-fn each_type_has_its_tag() {
-    let tags = [
-        (Ty::Path, "path"),
-        (Ty::String, "string"),
-        (Ty::Json, "json"),
-        (Ty::Bytes, "bytes"),
-        (Ty::Int, "int"),
-        (Ty::ArrayString, "[string]"),
-        (Ty::ArrayBytes, "[bytes]"),
-        (Ty::MapPath, "{path}"),
-        (Ty::MapString, "{string}"),
-        (Ty::MapBytes, "{bytes}"),
-        (Ty::Struct("SuggestConfig"), "SuggestConfig"),
-        (Ty::Any, "any"),
-    ];
-    for (ty, tag) in tags {
-        assert_eq!(ty.as_dr_type(), tag);
+fn each_type_has_its_tag() -> Result<(), String> {
+    /// The tag of each type, then the type `runtime.forward` returns.
+    fn step() -> Vec<String> {
+        let types = [
+            Ty::Path,
+            Ty::String,
+            Ty::Json,
+            Ty::Bytes,
+            Ty::Int,
+            Ty::ArrayString,
+            Ty::ArrayBytes,
+            Ty::MapPath,
+            Ty::MapString,
+            Ty::MapBytes,
+            Ty::Struct("SuggestConfig"),
+            Ty::Any,
+        ];
+        let mut tags: Vec<String> = types
+            .iter()
+            .map(|ty| ty.as_dr_type().into_owned())
+            .collect();
+        tags.push(format!("{:?}", command("runtime", "forward").returns));
+        tags
     }
-    assert!(matches!(command("runtime", "forward").returns, Ty::Any));
+    tags_each_type(step())
 }
 
 // [spec:drt:def:module.struct/test]
 #[cfg(feature = "mod-divvun")]
 #[test]
-fn structs_declare_their_fields_as_typescript() {
-    let fields = |name: &str| -> (&str, Vec<(&str, &str, bool)>) {
-        let def = get_structs().find(|s| s.name == name).unwrap();
-        assert!(def.shape.is_some());
-        let fields = def
-            .fields
-            .iter()
-            .map(|f| (f.name, f.ty, f.optional))
-            .collect();
-        (def.module, fields)
-    };
-    let (module, err) = fields("GrammarErr");
-    assert_eq!(module, "divvun");
-    assert_eq!(err[0], ("form", "string", false));
-    assert_eq!(err[1], ("start", "number", false));
-    assert_eq!(err.last().unwrap(), &("suggestions", "string[]", false));
-    let (_, output) = fields("GrammarOutput");
-    assert!(output.contains(&("errors", "GrammarErr[]", false)));
-    let (_, config) = fields("SuggestConfig");
-    assert!(config.contains(&("locales", "string[]", true)));
-    let (module, cg3) = fields("Vislcg3Config");
-    assert_eq!((module, cg3), ("cg3", vec![("trace", "boolean", true)]));
+fn structs_declare_their_fields_as_typescript() -> Result<(), String> {
+    /// Each struct's module and name, marked when it has no shape, then
+    /// its fields as TypeScript declares them.
+    fn step() -> Vec<Vec<String>> {
+        let mut structs = Vec::new();
+        for name in [
+            "GrammarErr",
+            "GrammarOutput",
+            "SuggestConfig",
+            "Vislcg3Config",
+        ] {
+            let def = get_structs().find(|s| s.name == name).unwrap();
+            let shaped = if def.shape.is_some() {
+                ""
+            } else {
+                " (no shape)"
+            };
+            let mut declared = vec![format!("{}.{}{shaped}", def.module, def.name)];
+            for f in def.fields {
+                let optional = if f.optional { "?" } else { "" };
+                declared.push(format!("{}{optional}: {}", f.name, f.ty));
+            }
+            structs.push(declared);
+        }
+        structs
+    }
+    declares_the_fields(step())
 }
 
 // [spec:drt:def:module.error/test]
 #[test]
-fn errors_give_their_message_and_location_as_help() {
-    let help = |e: &Error| e.help().map(|h| h.to_string());
-    let bare = Error::msg("bad");
-    assert_eq!(bare.to_string(), "bad");
-    assert_eq!(help(&bare), None);
-
-    let in_file = Error::msg("bad").at_file("assets/m.hfst");
-    assert_eq!(in_file.to_string(), "bad");
-    assert_eq!(help(&in_file).as_deref(), Some("at assets/m.hfst"));
-
-    let at_path = Error::msg("bad")
-        .at_file("pipeline.json")
-        .at_path("/commands/t");
-    assert_eq!(
-        help(&at_path).as_deref(),
-        Some("at pipeline.json:/commands/t")
-    );
-    let at = Error::msg("bad").at("pipeline.json", "/commands/t/args/x");
-    assert_eq!(
-        help(&at).as_deref(),
-        Some("at pipeline.json:/commands/t/args/x")
-    );
-
-    let io = std::io::Error::other("disk on fire");
-    let wrapped = Error::wrap(io).at_file("m.bin");
-    let cloned = wrapped.clone();
-    assert_eq!(cloned.to_string(), "disk on fire");
-    assert_eq!(help(&cloned).as_deref(), Some("at m.bin"));
+fn errors_give_their_message_and_location_as_help() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let io = std::io::Error::other("disk on fire");
+        let wrapped = Error::wrap(io).at_file("m.bin");
+        let errors = [
+            Error::msg("bad"),
+            Error::msg("bad").at_file("assets/m.hfst"),
+            (Error::msg("bad").at_file("pipeline.json")).at_path("/commands/t"),
+            Error::msg("bad").at("pipeline.json", "/commands/t/args/x"),
+            wrapped.clone(),
+        ];
+        let mut seen = Vec::new();
+        for error in &errors {
+            let help = error.help().map(|h| h.to_string());
+            seen.push(format!("{error}, {}", help.as_deref().unwrap_or("no help")));
+        }
+        seen
+    }
+    help_gives_each_location(step())
 }
 
 // [spec:drt:req:module.error.location+1/test]
 #[cfg(feature = "mod-cg3")]
 #[tokio::test]
-async fn a_build_error_is_located_at_its_command() {
-    let help = |e: &Error| e.help().unwrap().to_string();
-    assert_eq!(
-        help(&Error::msg("x").in_command("t")),
-        "at pipeline.json:/commands/t"
-    );
-    let arg = Error::msg("x")
-        .at("pipeline.json", "/args/m")
-        .in_command("t");
-    assert_eq!(help(&arg), "at pipeline.json:/commands/t/args/m");
-    let asset = Error::msg("x").at("m.hfst", "/0").in_command("t");
-    assert_eq!(help(&asset), "at m.hfst:/0");
-
-    for key in [json!({}), json!({ "key": { "type": "int", "value": 1 } })] {
-        let error = load(json!({ "sc": step("cg3", "streamcmd", key) }))
-            .await
-            .err()
-            .unwrap();
-        let help = error.help().unwrap().to_string();
-        assert_eq!(help, "at pipeline.json:/commands/sc/args/key");
+async fn a_build_error_is_located_at_its_command() -> Result<(), String> {
+    /// The help of errors put in command `t`, then of loading `cg3.streamcmd`
+    /// with no key and with one that is not a string.
+    async fn helps() -> Vec<String> {
+        let errors = [
+            Error::msg("x").in_command("t"),
+            (Error::msg("x").at("pipeline.json", "/args/m")).in_command("t"),
+            Error::msg("x").at("m.hfst", "/0").in_command("t"),
+        ];
+        let mut helps: Vec<String> = errors
+            .iter()
+            .map(|e| e.help().unwrap().to_string())
+            .collect();
+        for key in [json!({}), json!({ "key": { "type": "int", "value": 1 } })] {
+            let error = load(json!({ "sc": step("cg3", "streamcmd", key) }))
+                .await
+                .err()
+                .unwrap();
+            helps.push(error.help().unwrap().to_string());
+        }
+        helps
     }
+    locates_each_at_its_command(helps().await)
 }
 
 // [spec:drt:req:module.init/test]
@@ -364,4 +368,116 @@ async fn commands_are_built_once_from_their_arguments() {
         2,
         "every handle shares the built commands"
     );
+}
+
+fn sorted_and_holding_their_commands(seen: Vec<String>) -> Result<(), String> {
+    let Some((once, modules)) = seen.split_first() else {
+        return Err("nothing listed".into());
+    };
+    if once != "listed once: true" {
+        return Err(once.clone());
+    }
+    let names: Vec<&str> = modules.iter().filter_map(|m| m.split(':').next()).collect();
+    if !names.windows(2).all(|pair| pair[0] < pair[1]) {
+        return Err(format!("not sorted and unique: {names:?}"));
+    }
+    for module in modules {
+        let Some((name, commands)) = module.split_once(": ") else {
+            return Err(format!("{module} holds no command"));
+        };
+        if !commands
+            .split(' ')
+            .all(|c| c.starts_with(&format!("{name}.")))
+        {
+            return Err(format!("{module} holds another module's command"));
+        }
+    }
+    for want in [
+        "example: example.reverse example.upper",
+        "probe: probe.count",
+    ] {
+        if !modules.iter().any(|m| m == want) {
+            return Err(format!("no {want} in {modules:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn tags_each_type(tags: Vec<String>) -> Result<(), String> {
+    let want = [
+        "path",
+        "string",
+        "json",
+        "bytes",
+        "int",
+        "[string]",
+        "[bytes]",
+        "{path}",
+        "{string}",
+        "{bytes}",
+        "SuggestConfig",
+        "any",
+        "Any",
+    ];
+    if tags == want {
+        Ok(())
+    } else {
+        Err(format!("{tags:?}"))
+    }
+}
+
+fn declares_the_fields(structs: Vec<Vec<String>>) -> Result<(), String> {
+    let [err, output, config, cg3] = structs.as_slice() else {
+        return Err(format!("{structs:?}"));
+    };
+    let err_fields = ["divvun.GrammarErr", "form: string", "start: number"];
+    if !err.starts_with(&err_fields.map(String::from))
+        || err.last().map(String::as_str) != Some("suggestions: string[]")
+    {
+        return Err(format!("{err:?}"));
+    }
+    if output.first().map(String::as_str) != Some("divvun.GrammarOutput")
+        || !output.iter().any(|f| f == "errors: GrammarErr[]")
+    {
+        return Err(format!("{output:?}"));
+    }
+    if config.first().map(String::as_str) != Some("divvun.SuggestConfig")
+        || !config.iter().any(|f| f == "locales?: string[]")
+    {
+        return Err(format!("{config:?}"));
+    }
+    if cg3 != &["cg3.Vislcg3Config", "trace?: boolean"] {
+        return Err(format!("{cg3:?}"));
+    }
+    Ok(())
+}
+
+fn help_gives_each_location(seen: Vec<String>) -> Result<(), String> {
+    let want = [
+        "bad, no help",
+        "bad, at assets/m.hfst",
+        "bad, at pipeline.json:/commands/t",
+        "bad, at pipeline.json:/commands/t/args/x",
+        "disk on fire, at m.bin",
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
+}
+
+fn locates_each_at_its_command(helps: Vec<String>) -> Result<(), String> {
+    let want = [
+        "at pipeline.json:/commands/t",
+        "at pipeline.json:/commands/t/args/m",
+        "at m.hfst:/0",
+        "at pipeline.json:/commands/sc/args/key",
+        "at pipeline.json:/commands/sc/args/key",
+    ];
+    if helps == want {
+        Ok(())
+    } else {
+        Err(format!("{helps:#?}"))
+    }
 }
