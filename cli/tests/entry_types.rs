@@ -1,73 +1,172 @@
 //! `run` given each type of entry, its input piped in.
 
-use std::{
-    io::Write,
-    process::{Command, Output, Stdio},
-};
+mod support {
+    pub mod cli;
+    pub mod definitions;
+    pub mod input;
+    pub mod piped;
+}
 
-/// Runs `input` once through a pipeline that gives back what its entry, of
-/// type `entry`, takes, and gives what `run` wrote to `--output-path`.
-fn run(entry: &str, input: &[u8]) -> (Output, Option<Vec<u8>>) {
+use std::path::Path;
+
+use divvun_runtime_cli::{cli::RunArgs, command::run::run};
+use serde_json::{Value, json};
+use support::cli::{called, ran, runtime, shell, text};
+use support::definitions::{echoing, write_pipeline};
+use support::input::run_with_input;
+use support::piped::piped;
+
+/// `run`'s arguments for the pipeline in `dir`, writing what it gives to
+/// `written`.
+fn args(dir: &Path, written: &Path) -> RunArgs {
+    RunArgs {
+        path: Some(dir.into()),
+        input: None,
+        config: Vec::new(),
+        output_path: Some(written.into()),
+        command: None,
+        skip_check: false,
+        pipeline: None,
+        break_after: None,
+    }
+}
+
+/// A directory holding a pipeline that gives back what its entry, of type
+/// `entry`, takes, and the path `run` is to write what it gives to.
+fn echo(entry: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
-    let pipeline = serde_json::json!({
-        "entry": { "value_type": entry },
-        "output": { "ref": "#/entry" },
-        "commands": {}
-    });
-    std::fs::write(dir.path().join("pipeline.json"), pipeline.to_string()).unwrap();
+    write_pipeline(dir.path(), &echoing(entry));
     let written = dir.path().join("output");
+    (dir, written)
+}
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_divvun-runtime"))
+/// What `run` wrote to `path`: its text, its bytes when they are not text,
+/// or null.
+fn written(path: &Path) -> Value {
+    match std::fs::read(path) {
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(text) => text.into(),
+            Err(bytes) => bytes.into_bytes().into(),
+        },
+        Err(_) => Value::Null,
+    }
+}
+
+/// Runs `input` through the pipeline in `dir` as a process, giving what it
+/// printed and what it wrote.
+fn piped_in(dir: &Path, written_to: &Path, input: &[u8]) -> Value {
+    let mut command = runtime();
+    command
         .arg("run")
         .arg("--path")
-        .arg(dir.path())
+        .arg(dir)
         .arg("--output-path")
-        .arg(&written)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    (output, std::fs::read(&written).ok())
+        .arg(written_to);
+    let mut seen = ran(&run_with_input(&mut command, input));
+    seen["written"] = written(written_to);
+    seen
+}
+
+/// Whether `seen` failed, wrote nothing, and said `said`, as a process
+/// (`stderr`) or as a call (`error`).
+fn refused(seen: &Value, said: &str) -> bool {
+    let error = [&seen["stderr"], &seen["error"]].map(text).concat();
+    seen["success"] != true && seen["written"].is_null() && error.contains(said)
+}
+
+fn takes_text_and_refuses_what_is_not_utf8(seen: Value) -> Result<(), String> {
+    let wrote_it = |seen: &Value| seen["success"] == true && seen["written"] == "viessu\n";
+    let both = |key: &str, check: &dyn Fn(&Value) -> bool| {
+        check(&seen["process"][key]) && check(&seen["called"][key])
+    };
+    if both("text", &wrote_it) && both("not_text", &|seen| refused(seen, "not UTF-8")) {
+        Ok(())
+    } else {
+        Err(format!("a string entry took {seen:#}"))
+    }
 }
 
 // [spec:drt:req:cli.run.entry-type/test]
 // [spec:drt:req:cli.run.stdin/test]
-#[test]
-fn a_string_entry_takes_the_input_as_text() {
-    let (output, written) = run("string", "viessu\n".as_bytes());
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(written.as_deref(), Some("viessu\n".as_bytes()));
+#[tokio::test(flavor = "multi_thread")]
+async fn a_string_entry_takes_the_input_as_text() -> Result<(), String> {
+    async fn step() -> Value {
+        let mut seen = json!({});
+        for (key, input) in [("text", &b"viessu\n"[..]), ("not_text", &[0xff, 0xfe])] {
+            let (dir, to) = echo("string");
+            seen["process"][key] = piped_in(dir.path(), &to, input);
+            let (dir, to) = echo("string");
+            let (mut shell, printed) = shell();
+            let result = run(&mut shell, args(dir.path(), &to), piped(input)).await;
+            seen["called"][key] = called(result, &printed);
+            seen["called"][key]["written"] = written(&to);
+        }
+        seen
+    }
+    takes_text_and_refuses_what_is_not_utf8(step().await)
+}
 
-    let (output, written) = run("string", &[0xff, 0xfe]);
-    assert!(!output.status.success(), "{output:?}");
-    assert!(written.is_none());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("not UTF-8"), "{stderr}");
+fn takes_the_bytes_as_they_are(seen: Value) -> Result<(), String> {
+    let input = json!([0xff, 0x00, b'a', 0xfe, b'\n']);
+    let wrote_it = |seen: &Value| seen["success"] == true && seen["written"] == input;
+    if wrote_it(&seen["process"]) && wrote_it(&seen["called"]) {
+        Ok(())
+    } else {
+        Err(format!("a bytes entry took {seen:#}"))
+    }
 }
 
 // [spec:drt:req:cli.run.entry-type/test]
-#[test]
-fn a_bytes_entry_takes_the_input_undecoded() {
-    let input = [0xff, 0x00, b'a', 0xfe, b'\n'];
-    let (output, written) = run("bytes", &input);
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(written.as_deref(), Some(&input[..]));
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bytes_entry_takes_the_input_undecoded() -> Result<(), String> {
+    async fn step() -> Value {
+        let input = [0xff, 0x00, b'a', 0xfe, b'\n'];
+        let (dir, to) = echo("bytes");
+        let process = piped_in(dir.path(), &to, &input);
+        let (dir, to) = echo("bytes");
+        let (mut shell, printed) = shell();
+        let result = run(&mut shell, args(dir.path(), &to), piped(&input)).await;
+        let mut called = called(result, &printed);
+        called["written"] = written(&to);
+        json!({ "process": process, "called": called })
+    }
+    takes_the_bytes_as_they_are(step().await)
+}
+
+fn takes_json_and_refuses_what_is_not(seen: Value) -> Result<(), String> {
+    let expected = json!({ "viessu": [1, "dat"] });
+    let wrote_it = |seen: &Value| {
+        let json = serde_json::from_str::<Value>(text(&seen["written"]));
+        seen["success"] == true && json.is_ok_and(|json| json == expected)
+    };
+    let both = |key: &str, check: &dyn Fn(&Value) -> bool| {
+        check(&seen["process"][key]) && check(&seen["called"][key])
+    };
+    if both("json", &wrote_it) && both("not_json", &|seen| refused(seen, "the input is not JSON")) {
+        Ok(())
+    } else {
+        Err(format!("a JSON entry took {seen:#}"))
+    }
 }
 
 // [spec:drt:req:cli.run.entry-type/test]
-#[test]
-fn a_json_entry_takes_the_input_as_json() {
-    let (output, written) = run("json", br#"{ "viessu": [1, "dat"] }"#);
-    assert!(output.status.success(), "{output:?}");
-    let written: serde_json::Value = serde_json::from_slice(&written.unwrap()).unwrap();
-    assert_eq!(written, serde_json::json!({ "viessu": [1, "dat"] }));
-
-    let (output, written) = run("json", b"viessu");
-    assert!(!output.status.success(), "{output:?}");
-    assert!(written.is_none());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("the input is not JSON"), "{stderr}");
+#[tokio::test(flavor = "multi_thread")]
+async fn a_json_entry_takes_the_input_as_json() -> Result<(), String> {
+    async fn step() -> Value {
+        let mut seen = json!({});
+        for (key, input) in [
+            ("json", &br#"{ "viessu": [1, "dat"] }"#[..]),
+            ("not_json", b"viessu"),
+        ] {
+            let (dir, to) = echo("json");
+            seen["process"][key] = piped_in(dir.path(), &to, input);
+            let (dir, to) = echo("json");
+            let (mut shell, printed) = shell();
+            let result = run(&mut shell, args(dir.path(), &to), piped(input)).await;
+            seen["called"][key] = called(result, &printed);
+            seen["called"][key]["written"] = written(&to);
+        }
+        seen
+    }
+    takes_json_and_refuses_what_is_not(step().await)
 }

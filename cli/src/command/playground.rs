@@ -8,10 +8,16 @@ use crate::cli::PlaygroundArgs;
 use crate::shell::Shell;
 
 // [spec:drt:sem:cli.external+1]
-pub fn playground(_shell: &mut Shell, args: PlaygroundArgs) -> miette::Result<()> {
+/// Opens `args.path` in the playground, looking for it first at
+/// `configured`, the path `DRT_PLAYGROUND` names.
+pub fn playground(
+    _shell: &mut Shell,
+    args: PlaygroundArgs,
+    configured: Option<PathBuf>,
+) -> miette::Result<()> {
     let path = args.path.unwrap_or_else(|| env::current_dir().unwrap());
 
-    let playground_path = find_playground_binary()?;
+    let playground_path = find_playground_binary(configured)?;
 
     let mut cmd = Command::new(&playground_path);
     cmd.arg(path.canonicalize().into_diagnostic()?);
@@ -26,12 +32,11 @@ pub fn playground(_shell: &mut Shell, args: PlaygroundArgs) -> miette::Result<()
 }
 
 // [spec:drt:sem:cli.external+1]
-fn find_playground_binary() -> miette::Result<PathBuf> {
-    if let Ok(custom_path) = env::var("DRT_PLAYGROUND") {
-        let path = PathBuf::from(custom_path);
-        if path.exists() {
-            return Ok(path);
-        }
+fn find_playground_binary(configured: Option<PathBuf>) -> miette::Result<PathBuf> {
+    if let Some(path) = configured
+        && path.exists()
+    {
+        return Ok(path);
     }
 
     #[cfg(target_os = "macos")]
