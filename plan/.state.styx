@@ -415,6 +415,7 @@ derived_priorities (
     {id tests.rest.bindings, priority 0, derived_at 2026-12-06T21:00:22.127176Z}
     {id tests.rest.modules, priority 0, derived_at 2026-12-06T21:00:22.127176Z}
     {id tests.rest.pipeline, priority 0, derived_at 2026-12-06T21:00:22.127176Z}
+    {id tests.shape.lints, priority 0, derived_at 2026-12-12T13:31:42.946406Z}
     {id tests.ts-api, priority 1, derived_at 2026-12-03T09:50:21.617169Z}
     {id ts-api, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id wasm, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
@@ -455,6 +456,7 @@ assertions (
     {id hardening.checks-macros, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:40:46.957443Z}
     {id hardening.modules.suggest-overlap, kind @complete, author "brendan@necessary.nu", at 2026-12-06T23:19:11.714725Z}
     {id hardening.modules.cg3-tag-hash, kind @complete, author "brendan@necessary.nu", at 2026-12-09T14:24:21.758552Z}
+    {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
 )
 
 impl_evidence (

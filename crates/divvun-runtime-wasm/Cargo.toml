@@ -12,6 +12,9 @@ description = "wasm-bindgen glue behind @divvun/runtime, Divvun Runtime for Web 
 # crate is never published.
 publish = false
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib"]
 

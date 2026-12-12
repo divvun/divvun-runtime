@@ -5,6 +5,9 @@ edition = "2024"
 repository = "https://github.com/divvun/divvun-runtime"
 license = "MIT OR Apache-2.0"
 
+[lints]
+workspace = true
+
 [lib]
 name = "divvun_runtime"
 crate-type = ["lib", "staticlib"]
@@ -202,6 +205,12 @@ deno = ["dep:tempfile"]
 
 [workspace]
 members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "playground/src-tauri"]
+
+# Unused code fails every build, not only clippy's, so a test that leaves a
+# value it was given unused does not compile.
+[workspace.lints.rust]
+dead_code = "deny"
+unused_variables = "deny"
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"

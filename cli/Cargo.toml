@@ -5,6 +5,9 @@ edition = "2024"
 repository = "https://github.com/divvun/divvun-runtime"
 license = "GPL-3.0"
 
+[lints]
+workspace = true
+
 [[bin]]
 name = "divvun-runtime"
 path = "src/main.rs"

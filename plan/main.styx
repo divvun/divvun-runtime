@@ -2947,6 +2947,28 @@ children (
                     }
                 )
             }
+
+            {
+                id tests.shape
+                title "Shape every Rust test for nplan's verify-shape gate, so the branch can merge into main"
+                kind @test
+                children (
+                    {
+                        id tests.shape.lints
+                        title "Deny dead_code and unused_variables in every package's manifest"
+                        kind @build
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:31:32.460612Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Done (nplan complete)"
+                            }
+                        )
+                    }
+                )
+            }
         )
     }
 )
