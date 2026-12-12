@@ -2976,6 +2976,14 @@ children (
                     {
                         id tests.shape.cli
                         title "Shape the CLI's tests (cli/**)"
+                        log (
+                            {
+                                at 2026-12-12T13:34:38.991613Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

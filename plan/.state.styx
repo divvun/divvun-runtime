@@ -464,6 +464,7 @@ assertions (
     {id hardening.modules.suggest-overlap, kind @complete, author "brendan@necessary.nu", at 2026-12-06T23:19:11.714725Z}
     {id hardening.modules.cg3-tag-hash, kind @complete, author "brendan@necessary.nu", at 2026-12-09T14:24:21.758552Z}
     {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
+    {id tests.shape.cli, kind @doing, author "brendan@necessary.nu", at 2026-12-12T13:34:38.991613Z}
 )
 
 impl_evidence (

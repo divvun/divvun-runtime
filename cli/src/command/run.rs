@@ -913,6 +913,12 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
 mod tests {
     use super::*;
 
+    /// Runs `future` to its end on a runtime of several threads, as the
+    /// CLI's `main` runs its commands.
+    fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Runtime::new().unwrap().block_on(future)
+    }
+
     /// An unpacked bundle whose `rev` step fails every input, as
     /// `example.reverse` takes a string and `cg3.to_json` gives it JSON.
     async fn failing_bundle(dir: &std::path::Path) -> Bundle {
@@ -961,92 +967,152 @@ mod tests {
 
     // [spec:drt:req:cli.run.output-command/test]
     #[cfg(unix)]
-    #[tokio::test(flavor = "multi_thread")]
-    async fn one_shot_output_reaches_the_path_and_command() {
-        let dir = tempfile::tempdir().unwrap();
-        let bundle = reversing_bundle(dir.path()).await;
-        let path = dir.path().join("output.txt");
-        let copy = dir.path().join("copy.txt");
-        let command = format!("cat > '{}' <", copy.display());
-        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+    #[test]
+    fn one_shot_output_reaches_the_path_and_command() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("output.txt");
+            let copy = dir.path().join("copy.txt");
+            let command = format!("cat > '{}' <", copy.display());
+            let mut shell = Shell::from_write(Box::new(std::io::sink()));
 
-        run_once(
-            &mut shell,
-            &bundle,
-            serde_json::json!({}),
-            PipelineValue::String("viessu".into()),
-            None,
-            Some(OutputFile {
-                path: &path,
-                command: Some(&command),
-            }),
-        )
-        .await
-        .unwrap();
+            block_on(async {
+                let bundle = reversing_bundle(dir.path()).await;
+                run_once(
+                    &mut shell,
+                    &bundle,
+                    serde_json::json!({}),
+                    PipelineValue::String("viessu".into()),
+                    None,
+                    Some(OutputFile {
+                        path: &path,
+                        command: Some(&command),
+                    }),
+                )
+                .await
+            })
+            .unwrap();
 
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "usseiv");
-        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "usseiv");
+            [path, copy]
+                .iter()
+                .map(|written| std::fs::read_to_string(written).unwrap())
+                .collect()
+        }
+        fn assert(written: Vec<String>) -> Result<(), String> {
+            if written == ["usseiv", "usseiv"] {
+                Ok(())
+            } else {
+                Err(format!("the output path and the copy hold {written:?}"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:cli.run.entry-type/test]
     #[test]
-    fn each_entry_type_takes_its_value() {
-        let text = entry_value(ValueType::String, "viessu\n".into()).unwrap();
-        assert!(matches!(text, PipelineValue::String(s) if s == "viessu\n"));
-        let error = entry_value(ValueType::String, vec![0xff]).unwrap_err();
-        assert!(error.to_string().contains("not UTF-8"), "{error}");
-
-        let bytes = entry_value(ValueType::Bytes, vec![0xff, 0x00]).unwrap();
-        assert!(matches!(bytes, PipelineValue::Bytes(b) if b == [0xff, 0x00]));
-
-        let json = entry_value(ValueType::Json, br#"{"a": [1]}"#.to_vec()).unwrap();
-        let expected = serde_json::json!({ "a": [1] });
-        assert!(matches!(json, PipelineValue::Json(j) if j == expected));
-        for input in [&b"viessu"[..], b"", b"{\"a\":"] {
-            let error = entry_value(ValueType::Json, input.to_vec()).unwrap_err();
-            assert!(error.to_string().contains("not JSON"), "{error}");
+    fn each_entry_type_takes_its_value() -> Result<(), String> {
+        fn step() -> serde_json::Value {
+            let taken = |entry, input: &[u8]| match entry_value(entry, input.to_vec()) {
+                Ok(PipelineValue::String(s)) => serde_json::json!({ "string": s }),
+                Ok(PipelineValue::Bytes(b)) => serde_json::json!({ "bytes": b }),
+                Ok(PipelineValue::Json(j)) => serde_json::json!({ "json": j }),
+                Ok(PipelineValue::Audio(_)) => serde_json::json!("audio"),
+                Err(error) => serde_json::json!({ "error": error.to_string() }),
+            };
+            let not_json = [&b"viessu"[..], b"", b"{\"a\":"]
+                .into_iter()
+                .map(|input| taken(ValueType::Json, input))
+                .collect::<Vec<_>>();
+            serde_json::json!({
+                "text": taken(ValueType::String, b"viessu\n"),
+                "not_utf8": taken(ValueType::String, &[0xff]),
+                "bytes": taken(ValueType::Bytes, &[0xff, 0x00]),
+                "json": taken(ValueType::Json, br#"{"a": [1]}"#),
+                "not_json": not_json,
+            })
         }
+        fn assert(taken: serde_json::Value) -> Result<(), String> {
+            let says = |value: &serde_json::Value, what: &str| {
+                value["error"].as_str().is_some_and(|e| e.contains(what))
+            };
+            let refused_json = taken["not_json"].as_array().is_some_and(|errors| {
+                errors.len() == 3 && errors.iter().all(|e| says(e, "not JSON"))
+            });
+            if taken["text"] == serde_json::json!({ "string": "viessu\n" })
+                && says(&taken["not_utf8"], "not UTF-8")
+                && taken["bytes"] == serde_json::json!({ "bytes": [0xff, 0x00] })
+                && taken["json"] == serde_json::json!({ "json": { "a": [1] } })
+                && refused_json
+            {
+                Ok(())
+            } else {
+                Err(format!("the entry types took {taken:#}"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:cli.run-errors/test]
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_failing_input_fails_with_its_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let bundle = failing_bundle(dir.path()).await;
-        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+    #[test]
+    fn a_failing_input_fails_with_its_error() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let mut shell = Shell::from_write(Box::new(std::io::sink()));
 
-        let error = run_once(
-            &mut shell,
-            &bundle,
-            serde_json::json!({}),
-            PipelineValue::String("viessu".into()),
-            None,
-            None,
-        )
-        .await
-        .unwrap_err();
-
-        assert_eq!(error.to_string(), "Could not convert input to string");
+            block_on(async {
+                let bundle = failing_bundle(dir.path()).await;
+                run_once(
+                    &mut shell,
+                    &bundle,
+                    serde_json::json!({}),
+                    PipelineValue::String("viessu".into()),
+                    None,
+                    None,
+                )
+                .await
+            })
+            .err()
+            .map(|error| error.to_string())
+        }
+        fn assert(error: Option<String>) -> Result<(), String> {
+            if error.as_deref() == Some("Could not convert input to string") {
+                Ok(())
+            } else {
+                Err(format!("the run gave {error:?}"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:cli.run-errors/test]
-    #[tokio::test(flavor = "multi_thread")]
-    async fn breaking_after_a_failing_step_gives_its_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let bundle = failing_bundle(dir.path()).await;
-        let mut shell = Shell::from_write(Box::new(std::io::sink()));
+    #[test]
+    fn breaking_after_a_failing_step_gives_its_error() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let mut shell = Shell::from_write(Box::new(std::io::sink()));
 
-        let error = run_once(
-            &mut shell,
-            &bundle,
-            serde_json::json!({}),
-            PipelineValue::String("viessu".into()),
-            Some("rev"),
-            None,
-        )
-        .await
-        .unwrap_err();
-
-        assert_eq!(error.to_string(), "Could not convert input to string");
+            block_on(async {
+                let bundle = failing_bundle(dir.path()).await;
+                run_once(
+                    &mut shell,
+                    &bundle,
+                    serde_json::json!({}),
+                    PipelineValue::String("viessu".into()),
+                    Some("rev"),
+                    None,
+                )
+                .await
+            })
+            .err()
+            .map(|error| error.to_string())
+        }
+        fn assert(error: Option<String>) -> Result<(), String> {
+            if error.as_deref() == Some("Could not convert input to string") {
+                Ok(())
+            } else {
+                Err(format!("the run gave {error:?}"))
+            }
+        }
+        assert(step())
     }
 }
