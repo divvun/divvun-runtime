@@ -284,52 +284,122 @@ pub fn dump_ast(pipeline_path: impl AsRef<Path>) -> Result<serde_json::Value, Er
 mod tests {
     use super::*;
 
+    /// What [`definition`] did for a directory: the steps it reported, the
+    /// source it found, relative to the directory, with the default
+    /// pipeline's name and its commands' ids, and the names of the entries
+    /// the directory holds afterwards.
+    struct Defined {
+        steps: Vec<Step>,
+        found: Option<(PathBuf, String, Vec<String>)>,
+        entries: Vec<String>,
+    }
+
+    fn entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
     // [spec:drt:req:playground.typescript/test]
     #[test]
-    fn only_a_pipeline_ts_gives_its_definition() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("pipeline.ts"),
-            r#"import * as example from "./.divvun-rt/example.ts";
+    fn only_a_pipeline_ts_gives_its_definition() -> Result<(), String> {
+        fn step() -> Defined {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(
+                dir.path().join("pipeline.ts"),
+                r#"import * as example from "./.divvun-rt/example.ts";
 import { Command, StringEntry } from "./.divvun-rt/mod.ts";
 
 export default function reversed(entry: StringEntry): Command {
   return example.reverse("rev", entry);
 }
 "#,
-        )
-        .unwrap();
+            )
+            .unwrap();
 
-        let mut steps = Vec::new();
-        let (source, definition) = definition(dir.path(), true, &mut |step| steps.push(step))
-            .unwrap()
-            .expect("a definition from pipeline.ts");
+            let mut steps = Vec::new();
+            let found = definition(dir.path(), true, &mut |step| steps.push(step)).unwrap();
+            let canonical = dir.path().canonicalize().unwrap();
+            let found = found.map(|(source, definition)| {
+                let source = source
+                    .strip_prefix(&canonical)
+                    .unwrap_or(&source)
+                    .to_path_buf();
+                let commands = definition.pipelines[&definition.default]
+                    .commands
+                    .keys()
+                    .cloned()
+                    .collect();
+                (source, definition.default, commands)
+            });
+            Defined {
+                steps,
+                found,
+                entries: entries(dir.path()),
+            }
+        }
+        assert_defined_from_pipeline_ts(step())
+    }
 
-        assert_eq!(steps, [Step::Bindings, Step::Check, Step::Definition]);
-        assert_eq!(
-            source,
-            dir.path().canonicalize().unwrap().join("pipeline.ts")
-        );
-        assert_eq!(definition.default, "reversed");
-        assert!(
-            definition.pipelines["reversed"]
-                .commands
-                .contains_key("rev")
-        );
-        assert!(!dir.path().join("pipeline.json").exists());
+    fn assert_defined_from_pipeline_ts(
+        Defined {
+            steps,
+            found,
+            entries,
+        }: Defined,
+    ) -> Result<(), String> {
+        if steps != [Step::Bindings, Step::Check, Step::Definition] {
+            return Err(format!("steps: {steps:?}"));
+        }
+        let Some((source, default, commands)) = found else {
+            return Err("no definition from pipeline.ts".into());
+        };
+        if source != Path::new("pipeline.ts") || default != "reversed" {
+            return Err(format!("{} gave {default}", source.display()));
+        }
+        if !commands.contains(&"rev".to_string()) {
+            return Err(format!("the default pipeline has {commands:?}"));
+        }
+        if entries.contains(&"pipeline.json".to_string()) {
+            return Err("pipeline.json was written".into());
+        }
+        Ok(())
     }
 
     // [spec:drt:req:playground.typescript/test]
     #[test]
-    fn a_directory_without_pipeline_ts_gives_none() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("pipeline.json"), "{}").unwrap();
+    fn a_directory_without_pipeline_ts_gives_none() -> Result<(), String> {
+        fn step() -> Defined {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("pipeline.json"), "{}").unwrap();
 
-        let mut steps = Vec::new();
-        let found = definition(dir.path(), true, &mut |step| steps.push(step)).unwrap();
+            let mut steps = Vec::new();
+            let found = definition(dir.path(), true, &mut |step| steps.push(step)).unwrap();
+            Defined {
+                steps,
+                found: found.map(|(source, definition)| (source, definition.default, Vec::new())),
+                entries: entries(dir.path()),
+            }
+        }
+        assert_nothing_defined(step())
+    }
 
-        assert!(found.is_none());
-        assert!(steps.is_empty());
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    fn assert_nothing_defined(
+        Defined {
+            steps,
+            found,
+            entries,
+        }: Defined,
+    ) -> Result<(), String> {
+        if found.is_some() || !steps.is_empty() {
+            return Err(format!("{found:?} after {steps:?}"));
+        }
+        if entries != ["pipeline.json"] {
+            return Err(format!("the directory holds {entries:?}"));
+        }
+        Ok(())
     }
 }
