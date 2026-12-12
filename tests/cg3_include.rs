@@ -131,192 +131,279 @@ async fn run(bundle: &Bundle) -> Result<String, String> {
     }
 }
 
-// [spec:drt:req:cg3.vislcg3.include+1/test]
-#[tokio::test(flavor = "multi_thread")]
-async fn every_bundle_reads_includes_beside_the_includer() {
-    let dir = tempfile::tempdir().unwrap();
-    for (bundle, kind) in bundles(dir.path(), SPLIT).await {
-        assert_eq!(
-            disambiguate(bundle).await.as_deref(),
-            Ok("\"<viessu>\"\n\t\"viessu\" N Sg\n"),
-            "the {kind} bundle"
-        );
-    }
+/// What a grammar that selects the noun makes of a cohort with a noun and a
+/// verb reading.
+const NOUN: &str = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
+/// What a grammar that selects the verb makes of it.
+const VERB: &str = "\"<viessu>\"\n\t\"viessut\" V Ind\n";
+
+/// What one grammar gave in one kind of bundle, as [`disambiguate`] gives
+/// it.
+struct Outcome {
+    grammar: String,
+    kind: &'static str,
+    gave: Result<String, String>,
 }
 
-// [spec:drt:req:cg3.vislcg3.include+1/test]
-#[tokio::test(flavor = "multi_thread")]
-async fn includes_reaching_out_of_the_assets_are_refused() {
-    for include in ["/etc/passwd", "../x", "cg/../../x", "~/x"] {
-        let dir = tempfile::tempdir().unwrap();
-        for (bundle, kind) in bundles(dir.path(), &including(include)).await {
-            let error = disambiguate(bundle)
-                .await
-                .expect_err(&format!("{include} in the {kind} bundle loads"));
-            assert!(
-                error.contains(&format!("cannot read included grammar `{include}`"))
-                    && error.contains("outside the bundle's assets"),
-                "{include} in the {kind} bundle: {error}"
-            );
+/// The outcome of each of the [`bundles`] in `dir` holding `assets`, whose
+/// grammar is named `grammar`.
+async fn outcomes(dir: &Path, grammar: &str, assets: &[(&str, impl AsRef<[u8]>)]) -> Vec<Outcome> {
+    let mut outcomes = Vec::new();
+    for (bundle, kind) in bundles(dir, assets).await {
+        let gave = disambiguate(bundle).await;
+        let grammar = grammar.to_string();
+        outcomes.push(Outcome {
+            grammar,
+            kind,
+            gave,
+        });
+    }
+    outcomes
+}
+
+fn each_selects_the_noun(outcomes: Vec<Outcome>) -> Result<(), String> {
+    if outcomes.is_empty() {
+        return Err("no bundle was loaded".into());
+    }
+    for Outcome {
+        grammar,
+        kind,
+        gave,
+    } in outcomes
+    {
+        if gave.as_deref() != Ok(NOUN) {
+            return Err(format!("{grammar} in the {kind} bundle gave {gave:?}"));
         }
     }
+    Ok(())
+}
+
+/// Outcomes whose grammar is the include that leaves the assets.
+fn each_include_refused(outcomes: Vec<Outcome>) -> Result<(), String> {
+    if outcomes.is_empty() {
+        return Err("no bundle was loaded".into());
+    }
+    for Outcome {
+        grammar,
+        kind,
+        gave,
+    } in outcomes
+    {
+        let refused = format!("cannot read included grammar `{grammar}`");
+        let outside = "outside the bundle's assets";
+        if !matches!(&gave, Err(error) if error.contains(&refused) && error.contains(outside)) {
+            return Err(format!("{grammar} in the {kind} bundle gave {gave:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// Outcomes whose grammar is the include the working directory holds.
+fn each_unread(outcomes: Vec<Outcome>) -> Result<(), String> {
+    if outcomes.is_empty() {
+        return Err("no bundle was loaded".into());
+    }
+    for Outcome {
+        grammar,
+        kind,
+        gave,
+    } in outcomes
+    {
+        let refused = format!("cannot read included grammar `{grammar}` (");
+        if !matches!(&gave, Err(error) if error.contains(&refused)) {
+            return Err(format!("{grammar} in the {kind} bundle gave {gave:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// Outcomes whose grammar is the file whose `EXTERNAL` rule is refused, as
+/// text, or `main.cg3b` compiled.
+fn each_external_refused(outcomes: Vec<Outcome>) -> Result<(), String> {
+    if outcomes.is_empty() {
+        return Err("no bundle was loaded".into());
+    }
+    for Outcome {
+        grammar,
+        kind,
+        gave,
+    } in outcomes
+    {
+        let refused = match grammar.as_str() {
+            "main.cg3" => {
+                "EXTERNAL rule on line 3 of main.cg3 would run `/nonexistent/cg3-external`"
+            }
+            "cg/external.cg3" => "EXTERNAL rule on line 2 of cg/external.cg3 would run `ls`",
+            "main.cg3b" => "EXTERNAL rule on line 3 would run `/nonexistent/cg3-external`",
+            other => return Err(format!("{other} has no EXTERNAL rule to refuse")),
+        };
+        if !matches!(&gave, Err(error) if error.contains(refused)) {
+            return Err(format!("{grammar} in the {kind} bundle gave {gave:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// What a bundle gave as it loaded, what one loaded after a file it read
+/// changed gave, and what the first gave then.
+fn the_change_read_on_reload(runs: Vec<Result<String, String>>) -> Result<(), String> {
+    let want = [Ok(NOUN), Ok(VERB), Ok(NOUN)].map(|run| run.map(str::to_string));
+    if runs == want {
+        Ok(())
+    } else {
+        Err(format!("gave {runs:?}, not {want:?}"))
+    }
 }
 
 // [spec:drt:req:cg3.vislcg3.include+1/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn the_working_directory_is_never_searched() {
-    assert!(Path::new("Cargo.toml").exists(), "tests run in the package");
-    let dir = tempfile::tempdir().unwrap();
-    for (bundle, kind) in bundles(dir.path(), &including("Cargo.toml")).await {
-        let error = disambiguate(bundle)
-            .await
-            .expect_err(&format!("the {kind} bundle loads"));
-        assert!(
-            error.contains("cannot read included grammar `Cargo.toml` ("),
-            "the {kind} bundle: {error}"
-        );
+async fn every_bundle_reads_includes_beside_the_includer() -> Result<(), String> {
+    async fn step() -> Vec<Outcome> {
+        let dir = tempfile::tempdir().unwrap();
+        outcomes(dir.path(), "main.cg3", SPLIT).await
     }
+    each_selects_the_noun(step().await)
+}
+
+// [spec:drt:req:cg3.vislcg3.include+1/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn includes_reaching_out_of_the_assets_are_refused() -> Result<(), String> {
+    async fn step() -> Vec<Outcome> {
+        let mut refused = Vec::new();
+        for include in ["/etc/passwd", "../x", "cg/../../x", "~/x"] {
+            let dir = tempfile::tempdir().unwrap();
+            refused.extend(outcomes(dir.path(), include, &including(include)).await);
+        }
+        refused
+    }
+    each_include_refused(step().await)
+}
+
+// [spec:drt:req:cg3.vislcg3.include+1/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_working_directory_is_never_searched() -> Result<(), String> {
+    async fn step() -> Vec<Outcome> {
+        assert!(Path::new("Cargo.toml").exists(), "tests run in the package");
+        let dir = tempfile::tempdir().unwrap();
+        outcomes(dir.path(), "Cargo.toml", &including("Cargo.toml")).await
+    }
+    each_unread(step().await)
 }
 
 // [spec:drt:req:bundle.assets.identity.rebuilt/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_rebuilt_archive_is_read_on_reload() {
-    let dir = tempfile::tempdir().unwrap();
-    let drb = dir.path().join("bundle.drb");
-    let noun = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
-    let verb = "\"<viessu>\"\n\t\"viessut\" V Ind\n";
-    let grammar =
-        |tag: &str| format!("DELIMITERS = \"<.>\" ;\nLIST {tag} = {tag} ;\nSELECT {tag} ;\n");
-    archive(&drb, &[("main.cg3", grammar("N"))]).await;
-    let first = Bundle::from_bundle(&drb).await.unwrap();
-    assert_eq!(run(&first).await.as_deref(), Ok(noun));
+async fn a_rebuilt_archive_is_read_on_reload() -> Result<(), String> {
+    async fn step() -> Vec<Result<String, String>> {
+        let dir = tempfile::tempdir().unwrap();
+        let drb = dir.path().join("bundle.drb");
+        let grammar =
+            |tag: &str| format!("DELIMITERS = \"<.>\" ;\nLIST {tag} = {tag} ;\nSELECT {tag} ;\n");
+        archive(&drb, &[("main.cg3", grammar("N"))]).await;
+        let first = Bundle::from_bundle(&drb).await.unwrap();
+        let before = run(&first).await;
 
-    // Built beside it and renamed over it, as an archive rebuilt in place
-    // would be, so that the archive `first` has open is left whole.
-    let rebuilt = dir.path().join("rebuilt.drb");
-    archive(&rebuilt, &[("main.cg3", grammar("V"))]).await;
-    assert_eq!(
-        std::fs::metadata(&rebuilt).unwrap().len(),
-        std::fs::metadata(&drb).unwrap().len(),
-        "the rebuilt archive differs from the first by its time alone"
-    );
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
-    std::fs::File::options()
-        .write(true)
-        .open(&rebuilt)
-        .and_then(|file| file.set_modified(later))
-        .unwrap();
-    std::fs::rename(&rebuilt, &drb).unwrap();
-    let second = Bundle::from_bundle(&drb).await.unwrap();
-
-    assert_eq!(
-        run(&second).await.as_deref(),
-        Ok(verb),
-        "the rebuilt archive"
-    );
-    assert_eq!(run(&first).await.as_deref(), Ok(noun), "the grammar held");
+        // Built beside it and renamed over it, as an archive rebuilt in place
+        // would be, so that the archive `first` has open is left whole.
+        let rebuilt = dir.path().join("rebuilt.drb");
+        archive(&rebuilt, &[("main.cg3", grammar("V"))]).await;
+        assert_eq!(
+            std::fs::metadata(&rebuilt).unwrap().len(),
+            std::fs::metadata(&drb).unwrap().len(),
+            "the rebuilt archive differs from the first by its time alone"
+        );
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&rebuilt)
+            .and_then(|file| file.set_modified(later))
+            .unwrap();
+        std::fs::rename(&rebuilt, &drb).unwrap();
+        let second = Bundle::from_bundle(&drb).await.unwrap();
+        let rebuilt = run(&second).await;
+        let held = run(&first).await;
+        vec![before, rebuilt, held]
+    }
+    the_change_read_on_reload(step().await)
 }
 
 /// A grammar whose `EXTERNAL` rule, on line 3, would run a program.
 const EXTERNAL: &str =
     "DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE /nonexistent/cg3-external (*) ;\n";
 
-/// Why `assets` would not load in any kind of bundle, which each must refuse.
-async fn refusals(assets: &[(&str, Vec<u8>)]) -> Vec<(String, &'static str)> {
-    let dir = tempfile::tempdir().unwrap();
-    let mut refusals = Vec::new();
-    for (bundle, kind) in bundles(dir.path(), assets).await {
-        let error = disambiguate(bundle)
-            .await
-            .expect_err(&format!("the {kind} bundle loads an EXTERNAL rule"));
-        refusals.push((error, kind));
-    }
-    refusals
-}
-
 // [spec:drt:req:cg3.vislcg3.external/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn an_external_rule_is_refused_at_load() {
-    let text = [("main.cg3", EXTERNAL.as_bytes().to_vec())];
-    for (error, kind) in refusals(&text).await {
-        assert!(
-            error.contains(
-                "EXTERNAL rule on line 3 of main.cg3 would run `/nonexistent/cg3-external`"
+async fn an_external_rule_is_refused_at_load() -> Result<(), String> {
+    async fn step() -> Vec<Outcome> {
+        let text = [("main.cg3", EXTERNAL.as_bytes().to_vec())];
+        let dir = tempfile::tempdir().unwrap();
+        let mut refused = outcomes(dir.path(), "main.cg3", &text).await;
+
+        let included = [
+            (
+                "main.cg3",
+                b"DELIMITERS = \"<.>\" ;\nINCLUDE cg/external.cg3 ;\n".to_vec(),
             ),
-            "the {kind} bundle: {error}"
-        );
+            (
+                "cg/external.cg3",
+                b"SECTION\nEXTERNAL ONCE ls (*) ;\n".to_vec(),
+            ),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        refused.extend(outcomes(dir.path(), "cg/external.cg3", &included).await);
+        refused
     }
-
-    let included = [
-        (
-            "main.cg3",
-            b"DELIMITERS = \"<.>\" ;\nINCLUDE cg/external.cg3 ;\n".to_vec(),
-        ),
-        (
-            "cg/external.cg3",
-            b"SECTION\nEXTERNAL ONCE ls (*) ;\n".to_vec(),
-        ),
-    ];
-    for (error, kind) in refusals(&included).await {
-        assert!(
-            error.contains("EXTERNAL rule on line 2 of cg/external.cg3 would run `ls`"),
-            "the {kind} bundle: {error}"
-        );
-    }
+    each_external_refused(step().await)
 }
 
 // [spec:drt:req:cg3.vislcg3.external/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_compiled_external_rule_is_refused_at_load() {
-    use cg3::embed::{CompiledGrammar, FileResolver, LoadOptions};
+async fn a_compiled_external_rule_is_refused_at_load() -> Result<(), String> {
+    async fn step() -> Vec<Outcome> {
+        use cg3::embed::{CompiledGrammar, FileResolver, LoadOptions};
 
-    let allowed = LoadOptions {
-        allow_external: true,
-        ..LoadOptions::default()
-    };
-    let cg3b = CompiledGrammar::from_text(EXTERNAL.as_bytes(), "main.cg3", FileResolver, &allowed)
-        .unwrap()
-        .to_cg3b()
-        .unwrap();
-    for (error, kind) in refusals(&[("main.cg3", cg3b)]).await {
-        assert!(
-            error.contains("EXTERNAL rule on line 3 would run `/nonexistent/cg3-external`"),
-            "the {kind} bundle: {error}"
-        );
+        let allowed = LoadOptions {
+            allow_external: true,
+            ..LoadOptions::default()
+        };
+        let cg3b =
+            CompiledGrammar::from_text(EXTERNAL.as_bytes(), "main.cg3", FileResolver, &allowed)
+                .unwrap()
+                .to_cg3b()
+                .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        outcomes(dir.path(), "main.cg3b", &[("main.cg3", cg3b)]).await
     }
+    each_external_refused(step().await)
 }
 
 // [spec:drt:req:cg3.vislcg3.cache/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn an_edited_include_is_read_on_reload() {
-    let dir = tempfile::tempdir().unwrap();
-    let main = "DELIMITERS = \"<.>\" ;\nINCLUDE rules.cg3 ;\n";
-    directory(
-        dir.path(),
-        &[
-            ("main.cg3", main),
-            ("rules.cg3", "LIST N = N ;\nSELECT N ;\n"),
-        ],
-    );
-    let noun = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
-    let verb = "\"<viessu>\"\n\t\"viessut\" V Ind\n";
-    let first = Bundle::from_path(dir.path()).await.unwrap();
-    assert_eq!(run(&first).await.as_deref(), Ok(noun));
+async fn an_edited_include_is_read_on_reload() -> Result<(), String> {
+    async fn step() -> Vec<Result<String, String>> {
+        let dir = tempfile::tempdir().unwrap();
+        let main = "DELIMITERS = \"<.>\" ;\nINCLUDE rules.cg3 ;\n";
+        directory(
+            dir.path(),
+            &[
+                ("main.cg3", main),
+                ("rules.cg3", "LIST N = N ;\nSELECT N ;\n"),
+            ],
+        );
+        let first = Bundle::from_path(dir.path()).await.unwrap();
+        let before = run(&first).await;
 
-    let rules = dir.path().join("assets/rules.cg3");
-    std::fs::write(&rules, "LIST Verb = V ;\nSELECT Verb ;\n").unwrap();
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
-    std::fs::File::options()
-        .write(true)
-        .open(&rules)
-        .and_then(|file| file.set_modified(later))
-        .unwrap();
-    let second = Bundle::from_path(dir.path()).await.unwrap();
-
-    assert_eq!(
-        run(&second).await.as_deref(),
-        Ok(verb),
-        "the edited include"
-    );
-    assert_eq!(run(&first).await.as_deref(), Ok(noun), "the grammar held");
+        let rules = dir.path().join("assets/rules.cg3");
+        std::fs::write(&rules, "LIST Verb = V ;\nSELECT Verb ;\n").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&rules)
+            .and_then(|file| file.set_modified(later))
+            .unwrap();
+        let second = Bundle::from_path(dir.path()).await.unwrap();
+        let edited = run(&second).await;
+        let held = run(&first).await;
+        vec![before, edited, held]
+    }
+    the_change_read_on_reload(step().await)
 }
