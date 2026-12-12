@@ -116,7 +116,8 @@ impl CommandRunner for Suggest {
     }
 }
 
-#[cfg(all(test, feature = "fs"))]
+#[cfg(test)]
+#[cfg(feature = "fs")]
 mod tests {
     use std::path::Path;
 
@@ -218,41 +219,71 @@ mod tests {
         ])
     }
 
-    // [spec:drt:req:spell.suggest-output/test]
-    #[tokio::test(flavor = "multi_thread")]
-    async fn suggestions_come_as_a_json_array() {
-        let (_dir, context) = speller_bundle();
-        let suggest = Suggest::new(context, args("lexicon.thfst", "mutator.thfst"))
-            .await
-            .expect("the speller loads");
-        let values = suggest
-            .forward("kat".to_string().into(), Arc::new(serde_json::Value::Null))
-            .await
-            .expect("the input runs");
-        let [PipelineValue::Json(json)] = values.0.as_slice() else {
-            panic!("one JSON value, not {values:?}");
-        };
-        assert_eq!(json[0]["index"], 0);
-        assert_eq!(json[0]["word"], "kat");
-        assert_eq!(json[0]["suggestions"][0]["value"], "cat", "{json}");
+    fn suggests_cat_for_kat(report: Result<serde_json::Value, String>) -> Result<(), String> {
+        let json = report?;
+        let first = &json[0];
+        if first["index"] == 0
+            && first["word"] == "kat"
+            && first["suggestions"][0]["value"] == "cat"
+        {
+            Ok(())
+        } else {
+            Err(format!("the report was {json}"))
+        }
     }
 
     // [spec:drt:req:spell.suggest-output/test]
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_model_that_does_not_load_fails_building() {
-        let (_dir, context) = speller_bundle();
-        for (lexicon, mutator) in [
-            ("absent.thfst", "mutator.thfst"),
-            ("lexicon.thfst", "absent.thfst"),
-        ] {
-            let Err(error) = Suggest::new(context.clone(), args(lexicon, mutator)).await else {
-                panic!("{lexicon} and {mutator} cannot both load");
-            };
-            let help = miette::Diagnostic::help(&error).map(|h| h.to_string());
-            assert!(
-                help.as_deref().is_some_and(|h| h.ends_with("absent.thfst")),
-                "{error}: {help:?}"
-            );
+    async fn suggestions_come_as_a_json_array() -> Result<(), String> {
+        async fn step() -> Result<serde_json::Value, String> {
+            let (_dir, context) = speller_bundle();
+            let suggest = Suggest::new(context, args("lexicon.thfst", "mutator.thfst"))
+                .await
+                .expect("the speller loads");
+            let values = suggest
+                .forward("kat".to_string().into(), Arc::new(serde_json::Value::Null))
+                .await
+                .expect("the input runs");
+            match values.0.as_slice() {
+                [PipelineValue::Json(json)] => Ok(json.clone()),
+                _ => Err(format!("one JSON value, not {values:?}")),
+            }
         }
+        suggests_cat_for_kat(step().await)
+    }
+
+    fn names_the_absent_model(helps: Vec<String>) -> Result<(), String> {
+        if helps.len() == 2 && helps.iter().all(|help| help.ends_with("absent.thfst")) {
+            Ok(())
+        } else {
+            Err(format!("the errors' helps were {helps:?}"))
+        }
+    }
+
+    // [spec:drt:req:spell.suggest-output/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_model_that_does_not_load_fails_building() -> Result<(), String> {
+        /// What building the command gives with each of its models missing,
+        /// each error as its help.
+        async fn step() -> Vec<String> {
+            let (_dir, context) = speller_bundle();
+            let mut helps = Vec::new();
+            for (lexicon, mutator) in [
+                ("absent.thfst", "mutator.thfst"),
+                ("lexicon.thfst", "absent.thfst"),
+            ] {
+                helps.push(
+                    match Suggest::new(context.clone(), args(lexicon, mutator)).await {
+                        Ok(_) => format!("{lexicon} and {mutator} both loaded"),
+                        Err(error) => match miette::Diagnostic::help(&error) {
+                            Some(help) => help.to_string(),
+                            None => format!("{error}, with no help"),
+                        },
+                    },
+                );
+            }
+            helps
+        }
+        names_the_absent_model(step().await)
     }
 }
