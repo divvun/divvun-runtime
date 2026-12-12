@@ -2,6 +2,12 @@ mod blanktag;
 pub(crate) mod cgspell;
 pub(crate) mod suggest;
 
+#[cfg(test)]
+mod cgspell_readings_tests;
+
+#[cfg(test)]
+mod cgspell_stream_tests;
+
 pub use blanktag::Blanktag;
 pub use cgspell::Cgspell;
 pub use suggest::{GrammarErr, GrammarOutput, Suggest};

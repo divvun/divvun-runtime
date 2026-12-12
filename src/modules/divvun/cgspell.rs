@@ -60,7 +60,7 @@ pub struct Cgspell {
 /// `is_cg_tag`, which treats every symbol longer than one codepoint as a tag
 /// and everything else as lemma material.
 #[derive(Debug)]
-struct TagSymbols {
+pub(super) struct TagSymbols {
     symbols: HashSet<String>,
     /// Longest symbol in bytes, so lookups only probe plausible slices.
     max_len: usize,
@@ -69,7 +69,7 @@ struct TagSymbols {
 }
 
 impl TagSymbols {
-    fn new<'a>(key_table: impl IntoIterator<Item = &'a str>) -> Self {
+    pub(super) fn new<'a>(key_table: impl IntoIterator<Item = &'a str>) -> Self {
         let symbols: HashSet<String> = key_table
             .into_iter()
             .filter(|sym| sym.chars().count() > 1)
@@ -96,7 +96,7 @@ impl TagSymbols {
     /// from which the rest of the analysis parses entirely as tag symbols.
     /// Lemmas may themselves contain spaces (multiword entries), which is why
     /// this can't just split on whitespace (#50).
-    fn split_lemma<'a>(&self, analysis: &'a str) -> (&'a str, Vec<&'a str>) {
+    pub(super) fn split_lemma<'a>(&self, analysis: &'a str) -> (&'a str, Vec<&'a str>) {
         let len = analysis.len();
         if self.symbols.is_empty() || len == 0 {
             return (analysis, Vec::new());
@@ -461,7 +461,11 @@ fn decapitalise(form: &str) -> Option<String> {
 }
 
 // [spec:drt:req:divvun.cgspell.readings]
-fn print_readings(analyses: &[Suggestion], sugg: &Suggestion, tags: &TagSymbols) -> String {
+pub(super) fn print_readings(
+    analyses: &[Suggestion],
+    sugg: &Suggestion,
+    tags: &TagSymbols,
+) -> String {
     let mut ret = String::new();
     let form = sugg.value.as_str();
     let weight = sugg.weight.0;
@@ -518,7 +522,10 @@ fn print_readings(analyses: &[Suggestion], sugg: &Suggestion, tags: &TagSymbols)
 /// them, as in the incoming stream.
 ///
 /// `spell` is a parameter so the stream layout can be tested without a speller.
-fn render_stream(input: &str, mut spell: impl FnMut(&str) -> String) -> Result<String, Error> {
+pub(super) fn render_stream(
+    input: &str,
+    mut spell: impl FnMut(&str) -> String,
+) -> Result<String, Error> {
     let output = cg3::Output::new(input);
     let mut out = String::new();
 
@@ -594,95 +601,92 @@ impl CommandRunner for Cgspell {
     }
 }
 
-#[cfg(all(test, feature = "fs"))]
+#[cfg(test)]
+#[cfg(feature = "fs")]
 pub(crate) mod is_correct_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use divvun_fst::types::Weight;
 
-    /// Tags as a Giella acceptor stores them: the leading space is part of the
-    /// symbol.
-    fn tags() -> TagSymbols {
-        TagSymbols::new([
-            "@_EPSILON_SYMBOL_@",
-            " N",
-            " V",
-            " IV",
-            " Sg",
-            " Nom",
-            " Acc",
-            " Sem/Hum",
-            " Sem/Lang",
-            " NomAg",
-            "+N",
-            "+Sg",
-            "+Nom",
-            "a",
-            "b",
-            " ",
-        ])
-    }
-
-    fn sugg(value: &str, weight: f32) -> Suggestion {
-        Suggestion::new(value.into(), Weight(weight), None)
-    }
-
-    fn read_config(config: serde_json::Value) -> divvun_fst::speller::SpellerConfig {
+    /// `config` as `divvun.cgspell`'s `config` argument gives it.
+    fn config_arg(config: serde_json::Value) -> Option<ast::Value> {
         let arg: ast::Arg =
             serde_json::from_value(serde_json::json!({ "type": "SpellerConfig", "value": config }))
                 .expect("the argument parses");
-        speller_config(arg.value).expect("the config reads")
+        arg.value
     }
 
     // [spec:drt:req:divvun.cgspell-config/test]
     #[test]
-    fn every_snake_case_setting_takes_effect() {
-        let config = read_config(serde_json::json!({
-            "n_best": 3,
-            "max_weight": 40.5,
-            "beam": 15.5,
-            "reweight": { "start_penalty": 2.5, "curve": 3.0 },
-            "completion_marker": "#",
-            "recase": false,
-            "search_budget": 1000,
-            "word_split_weight": 2.5,
-            "boundary_edit_weight": 1.5,
-            "initial_case_weight": 0.5,
-            "astar_lookahead": true,
-            "search_dedup": false,
-            "mutator_subsets": false,
-        }));
-        assert_eq!(config.n_best, Some(3));
-        assert_eq!(config.max_weight, Some(Weight(40.5)));
-        assert_eq!(config.beam, Some(Weight(15.5)));
-        let reweight = config.reweight.expect("a reweighting");
-        assert_eq!(
-            (
-                reweight.start_penalty,
-                reweight.end_penalty,
-                reweight.mid_penalty
-            ),
-            (2.5, 10.0, 5.0)
-        );
-        assert_eq!(reweight.curve, Some(3.0));
-        assert_eq!(config.completion_marker.as_deref(), Some("#"));
-        assert!(!config.recase);
-        assert_eq!(config.search_budget, Some(1000));
-        assert_eq!(config.word_split_weight, Some(Weight(2.5)));
-        assert_eq!(config.boundary_edit_weight, Some(Weight(1.5)));
-        assert_eq!(config.initial_case_weight, Some(Weight(0.5)));
-        assert!(config.astar_lookahead);
-        assert!(!config.search_dedup);
-        assert!(!config.mutator_subsets);
-
-        let config = read_config(serde_json::json!({
-            "boundary-edit-weight": 1.5,
-            "initial-case-weight": 0.5,
-        }));
-        assert_eq!(config.boundary_edit_weight, Some(Weight(1.5)));
-        assert_eq!(config.initial_case_weight, Some(Weight(0.5)));
+    fn every_snake_case_setting_takes_effect() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let snake = speller_config(config_arg(serde_json::json!({
+                "n_best": 3,
+                "max_weight": 40.5,
+                "beam": 15.5,
+                "reweight": { "start_penalty": 2.5, "curve": 3.0 },
+                "completion_marker": "#",
+                "recase": false,
+                "search_budget": 1000,
+                "word_split_weight": 2.5,
+                "boundary_edit_weight": 1.5,
+                "initial_case_weight": 0.5,
+                "astar_lookahead": true,
+                "search_dedup": false,
+                "mutator_subsets": false,
+            })))
+            .expect("the config reads");
+            let kebab = speller_config(config_arg(serde_json::json!({
+                "boundary-edit-weight": 1.5,
+                "initial-case-weight": 0.5,
+            })))
+            .expect("the config reads");
+            let reweight = (snake.reweight.as_ref())
+                .map(|r| (r.start_penalty, r.end_penalty, r.mid_penalty, r.curve));
+            vec![
+                format!("n_best {:?}", snake.n_best),
+                format!("max_weight {:?}", snake.max_weight),
+                format!("beam {:?}", snake.beam),
+                format!("reweight {reweight:?}"),
+                format!("completion_marker {:?}", snake.completion_marker),
+                format!("recase {}", snake.recase),
+                format!("search_budget {:?}", snake.search_budget),
+                format!("word_split_weight {:?}", snake.word_split_weight),
+                format!("boundary_edit_weight {:?}", snake.boundary_edit_weight),
+                format!("initial_case_weight {:?}", snake.initial_case_weight),
+                format!("astar_lookahead {}", snake.astar_lookahead),
+                format!("search_dedup {}", snake.search_dedup),
+                format!("mutator_subsets {}", snake.mutator_subsets),
+                format!("boundary-edit-weight {:?}", kebab.boundary_edit_weight),
+                format!("initial-case-weight {:?}", kebab.initial_case_weight),
+            ]
+        }
+        fn assert(read: Vec<String>) -> Result<(), String> {
+            let want = [
+                "n_best Some(3)",
+                "max_weight Some(Weight(40.5))",
+                "beam Some(Weight(15.5))",
+                "reweight Some((2.5, 10.0, 5.0, Some(3.0)))",
+                "completion_marker Some(\"#\")",
+                "recase false",
+                "search_budget Some(1000)",
+                "word_split_weight Some(Weight(2.5))",
+                "boundary_edit_weight Some(Weight(1.5))",
+                "initial_case_weight Some(Weight(0.5))",
+                "astar_lookahead true",
+                "search_dedup false",
+                "mutator_subsets false",
+                "boundary-edit-weight Some(Weight(1.5))",
+                "initial-case-weight Some(Weight(0.5))",
+            ];
+            if read == want {
+                Ok(())
+            } else {
+                Err(format!("read {read:#?}, want {want:#?}"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:req:divvun.cgspell-config/test]
@@ -707,183 +711,77 @@ mod tests {
         }
     }
 
-    // [spec:drt:sem:divvun.cgspell/test]
-    /// A cohort used to get a trailing newline of its own on top of the one that
-    /// ends its last reading, so every cohort in the stream was followed by a
-    /// blank line that the rest of the pipeline then carried all the way to the
-    /// output.
-    #[test]
-    fn cohorts_are_not_followed_by_a_blank_line() {
-        let input = concat!(
-            "\"<Mån>\"\n",
-            "\t\"mån\" Pron Sg1 Nom\n",
-            ": \n",
-            "\"<nuvviDspeller>\"\n",
-            "\t\"nuvviDspeller\" ?\n",
-            ":\\n\n",
-        );
-
-        assert_eq!(
-            render_stream(input, |wf| format!("\t\"{wf}\" N <spelled>\n")).unwrap(),
-            concat!(
-                "\"<Mån>\"\n",
-                "\t\"mån\" Pron Sg1 Nom\n",
-                ": \n",
-                "\"<nuvviDspeller>\"\n",
-                "\t\"nuvviDspeller\" N <spelled>\n",
-                ":\\n\n",
-            )
-        );
-    }
-
-    // [spec:drt:sem:divvun.cgspell/test]
-    /// An unknown word the speller has nothing for keeps its own readings (#43),
-    /// and still gets no blank line after it.
-    #[test]
-    fn unspellable_cohort_keeps_readings_without_a_blank_line() {
-        let input = "\"<xyzzy>\"\n\t\"xyzzy\" ?\n:\\n\n";
-
-        assert_eq!(
-            render_stream(input, |_| String::new()).unwrap(),
-            "\"<xyzzy>\"\n\t\"xyzzy\" ?\n:\\n\n"
-        );
-    }
-
-    // [spec:drt:sem:divvun.cgspell/test]
-    /// A `--trace` removed reading keeps its `;` through cgspell. The re-emit
-    /// path used to rebuild reading lines by hand, which would have silently
-    /// promoted it to a kept reading.
-    #[test]
-    fn traced_removed_readings_keep_their_marker() {
-        let input = concat!(
-            "\"<Mån>\"\n",
-            "\t\"mån\" Pron Sg1 Nom\n",
-            ";\t\"mån\" Pron Sg1 Gen\n",
-            ":\\n\n",
-        );
-
-        assert_eq!(render_stream(input, |_| String::new()).unwrap(), input);
-    }
+    /// A cohort whose `?` reading the grammar removed.
+    const REMOVED_UNKNOWN: &str = concat!(
+        "\"<Mån>\"\n",
+        ";\t\"mån\" ?\n",
+        "\t\"mån\" Pron Sg1 Nom\n",
+        ":\\n\n",
+    );
 
     // [spec:drt:sem:divvun.cgspell/test]
     /// `is_unknown` must not fire on a `?` the grammar already removed.
     #[test]
-    fn a_removed_unknown_reading_does_not_trigger_the_speller() {
-        let input = concat!(
-            "\"<Mån>\"\n",
-            ";\t\"mån\" ?\n",
-            "\t\"mån\" Pron Sg1 Nom\n",
-            ":\\n\n",
-        );
-
-        assert_eq!(
-            render_stream(input, |wf| format!("\t\"{wf}\" N <spelled>\n")).unwrap(),
-            input
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.is-correct+1/test]
-    #[test]
-    fn a_space_needs_one_in_the_alphabet() {
-        assert!(may_be_entry("okta", false));
-        assert!(!may_be_entry("okta okta", false));
-        assert!(may_be_entry("okta okta", true));
-    }
-
-    // [spec:drt:req:divvun.cgspell.is-correct+1/test]
-    #[test]
-    fn other_whitespace_is_never_an_entry() {
-        for word in [
-            "okta\tokta",
-            "okta\u{a0}okta",
-            "okta\nokta",
-            "okta\u{2009}okta",
-        ] {
-            assert!(!may_be_entry(word, true), "{word:?}");
+    fn a_removed_unknown_reading_does_not_trigger_the_speller() -> Result<(), String> {
+        fn step() -> Result<String, String> {
+            render_stream(REMOVED_UNKNOWN, |wf| format!("\t\"{wf}\" N <spelled>\n"))
+                .map_err(|e| e.to_string())
         }
+        fn assert(rendered: Result<String, String>) -> Result<(), String> {
+            match rendered {
+                Ok(output) if output == REMOVED_UNKNOWN => Ok(()),
+                other => Err(format!("rendered {other:?}, not {REMOVED_UNKNOWN:?}")),
+            }
+        }
+        assert(step())
     }
 
-    // [spec:drt:req:divvun.cgspell.readings/test]
+    // [spec:drt:req:divvun.cgspell.is-correct+1/test]
     #[test]
-    fn splits_lemma_from_tags() {
-        assert_eq!(
-            tags().split_lemma("boahtti N NomAg Sem/Hum Sg Acc"),
-            ("boahtti", vec![" N", " NomAg", " Sem/Hum", " Sg", " Acc"])
-        );
+    fn a_space_needs_one_in_the_alphabet() -> Result<(), String> {
+        fn step() -> [bool; 3] {
+            [
+                may_be_entry("okta", false),
+                may_be_entry("okta okta", false),
+                may_be_entry("okta okta", true),
+            ]
+        }
+        fn assert([word, spaced, spaced_in_alphabet]: [bool; 3]) -> Result<(), String> {
+            if word && !spaced && spaced_in_alphabet {
+                Ok(())
+            } else {
+                Err(format!(
+                    "a word may be an entry: {word}; with a space, without one in the \
+                     alphabet: {spaced}; with one: {spaced_in_alphabet}"
+                ))
+            }
+        }
+        assert(step())
     }
 
-    // [spec:drt:req:divvun.cgspell.readings/test]
+    // [spec:drt:req:divvun.cgspell.is-correct+1/test]
     #[test]
-    fn keeps_multiword_lemma_intact() {
-        // #50: " N" is a tag, but the space before "Northern" is literal, so the
-        // tail has to fail to parse as tags and stay part of the lemma.
-        assert_eq!(
-            tags().split_lemma("Divvun speller for Northern Sami"),
-            ("Divvun speller for Northern Sami", vec![])
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.readings/test]
-    #[test]
-    fn splits_multiword_lemma_from_its_tags() {
-        assert_eq!(
-            tags().split_lemma("Northern Sami N Sem/Lang Sg Nom"),
-            ("Northern Sami", vec![" N", " Sem/Lang", " Sg", " Nom"])
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.readings/test]
-    #[test]
-    fn handles_tags_without_a_leading_space() {
-        assert_eq!(
-            tags().split_lemma("viessu+N+Sg+Nom"),
-            ("viessu", vec!["+N", "+Sg", "+Nom"])
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.readings/test]
-    #[test]
-    fn treats_everything_as_lemma_without_a_symbol_table() {
-        let tags = TagSymbols::new(["a", "b"]);
-        assert_eq!(
-            tags.split_lemma("Built using HFST 3.17.1"),
-            ("Built using HFST 3.17.1", vec![])
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.readings/test]
-    #[test]
-    fn splits_on_multibyte_boundaries() {
-        assert_eq!(
-            tags().split_lemma("sámegiella N Sem/Lang Sg Nom"),
-            ("sámegiella", vec![" N", " Sem/Lang", " Sg", " Nom"])
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.readings/test]
-    #[test]
-    fn prints_reading_with_multiword_lemma() {
-        let form = sugg("Divvun speller for Northern Sami", 1.0);
-        let analyses = [form.clone()];
-
-        assert_eq!(
-            print_readings(&analyses, &form, &tags()),
-            "\t\"Divvun speller for Northern Sami\" <W:1> <WA:1> <spelled> \
-             \"Divvun speller for Northern Sami\"S\n"
-        );
-    }
-
-    // [spec:drt:req:divvun.cgspell.readings/test]
-    #[test]
-    fn prints_subreadings_deepest_first() {
-        let form = sugg("boazodoallu", 2.0);
-        let analyses = [sugg("boazu N Sg Nom#doallu N Sg Nom", 3.0)];
-
-        assert_eq!(
-            print_readings(&analyses, &form, &tags()),
-            "\t\"doallu\" N Sg Nom <W:2> <WA:3> <spelled> \"boazodoallu\"S\n\
-             \t\t\"boazu\" N Sg Nom\n"
-        );
+    fn other_whitespace_is_never_an_entry() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            [
+                "okta\tokta",
+                "okta\u{a0}okta",
+                "okta\nokta",
+                "okta\u{2009}okta",
+            ]
+            .into_iter()
+            .filter(|word| may_be_entry(word, true))
+            .map(String::from)
+            .collect()
+        }
+        fn assert(entries: Vec<String>) -> Result<(), String> {
+            if entries.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("{entries:?} may be entries"))
+            }
+        }
+        assert(step())
     }
 
     // [spec:drt:def:divvun.cgspell.config/test]
