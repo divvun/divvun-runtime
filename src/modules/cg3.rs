@@ -1107,6 +1107,7 @@ fn format_sentence(text: String, opts: &std::collections::BTreeMap<String, Strin
 // [spec:drt:req:cg3.sentences.drt+2]
 // [spec:drt:req:cg3.sentences.break-line]
 // [spec:drt:req:speech.tts.ssml.breaks-only]
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
 fn extract_sentences(
     input: &str,
     mode: SentenceMode,
@@ -1518,7 +1519,8 @@ mod break_before_tests;
 #[cfg(test)]
 mod break_line_tests;
 
-#[cfg(all(test, feature = "fs"))]
+#[cfg(test)]
+#[cfg(feature = "fs")]
 mod cache_tests;
 
 #[cfg(test)]
