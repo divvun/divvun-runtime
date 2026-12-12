@@ -48,58 +48,86 @@ fn model(path: &str) -> serde_json::Value {
     json!({ "model_path": { "type": "path", "value": path } })
 }
 
-// [spec:drt:sem:hfst.tokenize/test]
-#[tokio::test(flavor = "multi_thread")]
-async fn tokens_become_cohorts_of_weighted_analyses() {
-    let out = common::tokenize(CAT, "tok", &["cat dog\u{0}cat."]).await;
+/// What the tokenizer gave, as `Debug`: for `cat dog\0cat.` through
+/// the fixtures' pipeline; then, through a pipeline of its own, the kind of
+/// its command, what `cat` gave twice, and what the bytes `cat` gave.
+fn cohorts_of_weighted_analyses(gave: Vec<String>) -> Result<(), String> {
     let cohort = "\"<cat>\"\n\t\"cat\"+N <W:1.0>\n\t\"cat\"+V <W:2.0>\n";
     let stream = format!("{cohort}: dog\n<STREAMCMD:FLUSH>\n{cohort}:.\n");
-    assert_eq!(out, [[stream]]);
-
-    let (_dir, bundle) = load("string", model("tok.pmhfst")).await;
-    let bundle = bundle.unwrap();
-    assert_eq!(
-        bundle.definition().commands["tok"].kind.as_deref(),
-        Some("cg3")
-    );
-    let handle = bundle.create(json!({})).await.unwrap();
-    for _ in 0..2 {
-        let mut stream = handle.forward(PipelineValue::String("cat".into())).await;
-        let value = stream.next().await.unwrap().unwrap();
-        assert!(matches!(value, PipelineValue::String(s) if s == cohort));
+    let value = format!("{:?}", PipelineValue::String(cohort.into()));
+    let refused = "Could not convert input to string".to_string();
+    let want = [
+        format!("{:?}", [[stream]]),
+        format!("{:?}", Some("cg3")),
+        value.clone(),
+        value,
+        format!("{:?}", Err::<PipelineValue, _>(refused)),
+    ];
+    if gave == want {
+        Ok(())
+    } else {
+        Err(format!("gave {gave:?}, not {want:?}"))
     }
+}
 
-    let (_dir, bundle) = load("bytes", model("tok.pmhfst")).await;
-    let handle = bundle.unwrap().create(json!({})).await.unwrap();
-    let mut stream = handle.forward(PipelineValue::Bytes(b"cat".to_vec())).await;
-    let error = stream.next().await.unwrap().unwrap_err();
-    assert_eq!(error.to_string(), "Could not convert input to string");
+/// The message and help of each failure to build, with no `model_path`,
+/// a file that is not there, and a file that is no tokenizer.
+fn each_failure_names_the_model(failures: Vec<[String; 2]>) -> Result<(), String> {
+    let [[_, missing], [m1, h1], [not_tokenizer, _]] = &failures[..] else {
+        return Err(format!("failed with {failures:?}"));
+    };
+    if missing != "at pipeline.json:/commands/tok/args/model_path" {
+        return Err(format!("no model_path is located at {missing:?}"));
+    }
+    if !format!("{m1} {h1}").contains("nowhere.pmhfst") {
+        return Err(format!("{m1} {h1}"));
+    }
+    if !not_tokenizer.contains("not.pmhfst") {
+        return Err(not_tokenizer.clone());
+    }
+    Ok(())
+}
+
+// [spec:drt:sem:hfst.tokenize/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn tokens_become_cohorts_of_weighted_analyses() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let out = common::tokenize(CAT, "tok", &["cat dog\u{0}cat."]).await;
+        let mut gave = vec![format!("{out:?}")];
+
+        let (_dir, bundle) = load("string", model("tok.pmhfst")).await;
+        let bundle = bundle.unwrap();
+        let kind = bundle.definition().commands["tok"].kind.clone();
+        gave.push(format!("{kind:?}"));
+        let handle = bundle.create(json!({})).await.unwrap();
+        for _ in 0..2 {
+            let mut stream = handle.forward(PipelineValue::String("cat".into())).await;
+            let value = stream.next().await.unwrap().unwrap();
+            gave.push(format!("{value:?}"));
+        }
+
+        let (_dir, bundle) = load("bytes", model("tok.pmhfst")).await;
+        let handle = bundle.unwrap().create(json!({})).await.unwrap();
+        let mut stream = handle.forward(PipelineValue::Bytes(b"cat".to_vec())).await;
+        let value = stream.next().await.unwrap().map_err(|e| e.to_string());
+        gave.push(format!("{value:?}"));
+        gave
+    }
+    cohorts_of_weighted_analyses(step().await)
 }
 
 // [spec:drt:req:hfst.tokenize.model/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn building_fails_on_a_missing_or_bad_model() {
-    let help = |result: Result<Bundle, divvun_runtime::bundle::Error>| {
-        let error = result.err().expect("building fails");
-        (error.to_string(), error.help().map(|h| h.to_string()))
-    };
-
-    let (_dir, missing) = load("string", json!({})).await;
-    let (_, location) = help(missing);
-    assert_eq!(
-        location.as_deref(),
-        Some("at pipeline.json:/commands/tok/args/model_path")
-    );
-
-    let (_dir, unreadable) = load("string", model("nowhere.pmhfst")).await;
-    let (message, location) = help(unreadable);
-    let location = location.unwrap_or_default();
-    assert!(
-        format!("{message} {location}").contains("nowhere.pmhfst"),
-        "{message} {location}"
-    );
-
-    let (_dir, not_tokenizer) = load("string", model("not.pmhfst")).await;
-    let (message, _) = help(not_tokenizer);
-    assert!(message.contains("not.pmhfst"), "{message}");
+async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
+    async fn step() -> Vec<[String; 2]> {
+        let mut failures = Vec::new();
+        for args in [json!({}), model("nowhere.pmhfst"), model("not.pmhfst")] {
+            let (_dir, result) = load("string", args).await;
+            let error = result.err().expect("building fails");
+            let help = error.help().map(|h| h.to_string()).unwrap_or_default();
+            failures.push([error.to_string(), help]);
+        }
+        failures
+    }
+    each_failure_names_the_model(step().await)
 }

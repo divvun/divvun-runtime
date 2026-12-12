@@ -464,6 +464,7 @@ assertions (
     {id tests.rest.pipeline, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:20:34.504697Z}
     {id tests.shape.cli, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:37:47.940756Z}
     {id tests.shape.fixtures, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:47:18.435373Z}
+    {id tests.shape.integration-a, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:44:55.129749Z}
     {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
 )

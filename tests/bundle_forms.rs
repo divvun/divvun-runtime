@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
 use divvun_runtime::{
-    bundle::{Bundle, Error},
-    modules::{MemoryBundle, PipelineValue},
+    bundle::Bundle,
+    modules::{Context, MemoryBundle, PipelineValue},
 };
 use futures_util::StreamExt;
 use serde_json::json;
@@ -100,143 +100,256 @@ async fn run(bundle: &Bundle, input: &str) -> String {
     out
 }
 
-fn message<T>(result: Result<T, Error>) -> String {
-    match result {
-        Ok(_) => panic!("the bundle loaded"),
-        Err(e) => e.to_string(),
+/// Whether `text` is [`INPUT`] disambiguated: the noun reading kept, the
+/// verb one removed.
+fn disambiguated(text: &str) -> bool {
+    text.contains("\"viessu\" N") && !text.contains(" V")
+}
+
+/// Each form's commands, as `Debug`, and what it gave for [`INPUT`].
+fn each_form_disambiguates(forms: Vec<[String; 2]>) -> Result<(), String> {
+    let want = format!("{:?}", ["c"]);
+    for [commands, gave] in forms {
+        if commands != want || !disambiguated(&gave) {
+            return Err(format!("commands {commands}, gave {gave}"));
+        }
     }
+    Ok(())
+}
+
+/// The default pipeline's commands, as `Debug`; what `reverse` gave for
+/// `abc`; the error loading a pipeline it lacks; and the error, as `Debug`,
+/// opening a file that is no archive.
+fn default_named_or_refused(
+    [default_commands, reversed, missing, not_archive]: [String; 4],
+) -> Result<(), String> {
+    if !default_commands.contains("\"c\"") {
+        return Err(format!(
+            "the default pipeline's commands are {default_commands}"
+        ));
+    }
+    if reversed != "cba" {
+        return Err(format!("reverse gave {reversed}"));
+    }
+    if missing != "Pipeline 'nowhere' not found" {
+        return Err(format!("a missing pipeline failed with {missing}"));
+    }
+    if !not_archive.starts_with("Bundle(") {
+        return Err(format!(
+            "a file that is no archive failed with {not_archive}"
+        ));
+    }
+    Ok(())
+}
+
+/// For the directory, its `pipeline.json` and its `pipeline.ts`, what the
+/// default pipeline gave for [`INPUT`] and `reverse` for `abc`; then what
+/// the development pipeline `local` gave for [`INPUT`].
+fn each_path_loads(
+    [
+        dir,
+        dir_reversed,
+        json,
+        json_reversed,
+        ts,
+        ts_reversed,
+        local,
+    ]: [String; 7],
+) -> Result<(), String> {
+    for (path, default, reversed) in [
+        ("the directory", dir, dir_reversed),
+        ("pipeline.json", json, json_reversed),
+        ("pipeline.ts", ts, ts_reversed),
+    ] {
+        if !default.contains("\"viessu\" N") || reversed != "cba" {
+            return Err(format!("{path} gave {default} and {reversed}"));
+        }
+    }
+    if !local.contains("\"viessu\" N") {
+        return Err(format!("the @ path's grammar gave {local}"));
+    }
+    Ok(())
+}
+
+/// Whether loading `missing` failed, then each form's default pipeline and
+/// its pipelines, as `Debug`.
+fn metadata_without_models([missing_fails, metadata @ ..]: [String; 6]) -> Result<(), String> {
+    if missing_fails != "true" {
+        return Err("`missing` loaded without its grammar".into());
+    }
+    let all = ["disambiguate", "reverse", "missing", "local"];
+    let want = format!("disambiguate {all:?}");
+    match metadata.iter().find(|m| **m != want) {
+        Some(other) => Err(format!("read {other}, not {want}")),
+        None => Ok(()),
+    }
+}
+
+/// Each context, as [`described`] gives it.
+fn contexts_say_where(contexts: Vec<String>) -> Result<(), String> {
+    let grammar = format!("{GRAMMAR:?}");
+    let want = [
+        format!("dev true, base <dir>, grammar.cg3 {grammar}, @local.cg3 {grammar}"),
+        "dev false, base <dir>".to_string(),
+        format!("dev false, base None, grammar.cg3 {grammar}"),
+        format!("dev false, base None, grammar.cg3 {grammar}"),
+    ];
+    if contexts == want {
+        Ok(())
+    } else {
+        Err(format!("contexts {contexts:?}, not {want:?}"))
+    }
+}
+
+/// Whether a context's pipeline is a development one, its base path, with
+/// `dir` given as `<dir>`, and each of `files` as it reads it.
+async fn described(context: &Context, dir: &Path, files: &[&str]) -> String {
+    let base = (context.base_path.as_deref())
+        .map(|p| format!("<dir>{}", p.strip_prefix(dir).unwrap_or(p).display()));
+    let mut described = format!(
+        "dev {}, base {}",
+        context.dev,
+        base.as_deref().unwrap_or("None")
+    );
+    for file in files {
+        let bytes = context.load_file(file).await.unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        described.push_str(&format!(", {file} {text:?}"));
+    }
+    described
 }
 
 // [spec:drt:def:bundle/test]
 #[tokio::test]
-async fn each_form_of_one_bundle_runs_alike() {
-    let dir = tempfile::tempdir().unwrap();
-    unpacked(dir.path());
-    let drb = archived(dir.path()).await;
+async fn each_form_of_one_bundle_runs_alike() -> Result<(), String> {
+    async fn step() -> Vec<[String; 2]> {
+        let dir = tempfile::tempdir().unwrap();
+        unpacked(dir.path());
+        let drb = archived(dir.path()).await;
 
-    let bundles = [
-        Bundle::from_bundle(&drb).await.expect("an archive file"),
-        Bundle::from_path(dir.path()).await.expect("a directory"),
-        Bundle::from_bytes(std::fs::read(&drb).unwrap())
-            .await
-            .expect("an archive in memory"),
-    ];
-    for bundle in &bundles {
-        assert_eq!(bundle.definition().commands.len(), 1);
-        assert!(bundle.definition().commands.contains_key("c"));
-        let out = run(bundle, INPUT).await;
-        assert!(out.contains("\"viessu\" N") && !out.contains(" V"), "{out}");
+        let bundles = [
+            Bundle::from_bundle(&drb).await.expect("an archive file"),
+            Bundle::from_path(dir.path()).await.expect("a directory"),
+            Bundle::from_bytes(std::fs::read(&drb).unwrap())
+                .await
+                .expect("an archive in memory"),
+        ];
+        let mut forms = Vec::new();
+        for bundle in &bundles {
+            let commands: Vec<_> = bundle.definition().commands.keys().collect();
+            forms.push([format!("{commands:?}"), run(bundle, INPUT).await]);
+        }
+        forms
     }
+    each_form_disambiguates(step().await)
 }
 
 // [spec:drt:req:bundle.archive/test]
 #[tokio::test]
-async fn an_archive_loads_its_default_or_named_pipeline() {
-    let dir = tempfile::tempdir().unwrap();
-    let drb = archived(dir.path()).await;
+async fn an_archive_loads_its_default_or_named_pipeline() -> Result<(), String> {
+    async fn step() -> [String; 4] {
+        let dir = tempfile::tempdir().unwrap();
+        let drb = archived(dir.path()).await;
 
-    let default = Bundle::from_bundle(&drb).await.unwrap();
-    assert!(default.definition().commands.contains_key("c"));
-    let named = Bundle::from_bundle_named(&drb, "reverse").await.unwrap();
-    assert_eq!(run(&named, "abc").await, "cba");
+        let default = Bundle::from_bundle(&drb).await.unwrap();
+        let commands: Vec<_> = default.definition().commands.keys().collect();
+        let named = Bundle::from_bundle_named(&drb, "reverse").await.unwrap();
+        let missing = Bundle::from_bundle_named(&drb, "nowhere").await;
 
-    let missing = message(Bundle::from_bundle_named(&drb, "nowhere").await);
-    assert_eq!(missing, "Pipeline 'nowhere' not found");
-
-    let not_archive = dir.path().join("not.drb");
-    std::fs::write(&not_archive, "not a box archive").unwrap();
-    let error = Bundle::from_bundle(&not_archive).await.err().unwrap();
-    assert!(matches!(error, Error::Bundle(_)), "{error:?}");
+        let not_archive = dir.path().join("not.drb");
+        std::fs::write(&not_archive, "not a box archive").unwrap();
+        let not_archive = Bundle::from_bundle(&not_archive).await;
+        [
+            format!("{commands:?}"),
+            run(&named, "abc").await,
+            missing.err().expect("the bundle loaded").to_string(),
+            format!("{:?}", not_archive.err().expect("the bundle loaded")),
+        ]
+    }
+    default_named_or_refused(step().await)
 }
 
 // [spec:drt:req:bundle.directory/test]
 #[tokio::test]
-async fn a_directory_or_a_file_in_it_loads() {
-    let dir = tempfile::tempdir().unwrap();
-    unpacked(dir.path());
+async fn a_directory_or_a_file_in_it_loads() -> Result<(), String> {
+    async fn step() -> [String; 7] {
+        let dir = tempfile::tempdir().unwrap();
+        unpacked(dir.path());
 
-    for path in [
-        dir.path().to_path_buf(),
-        dir.path().join("pipeline.json"),
-        dir.path().join("pipeline.ts"),
-    ] {
-        let bundle = Bundle::from_path(&path).await.expect("the bundle loads");
-        assert!(run(&bundle, INPUT).await.contains("\"viessu\" N"));
-        let named = Bundle::from_path_named(&path, "reverse").await.unwrap();
-        assert_eq!(run(&named, "abc").await, "cba");
+        let mut gave = Vec::new();
+        for path in [
+            dir.path().to_path_buf(),
+            dir.path().join("pipeline.json"),
+            dir.path().join("pipeline.ts"),
+        ] {
+            let bundle = Bundle::from_path(&path).await.expect("the bundle loads");
+            gave.push(run(&bundle, INPUT).await);
+            let named = Bundle::from_path_named(&path, "reverse").await.unwrap();
+            gave.push(run(&named, "abc").await);
+        }
+
+        // `@local.cg3` lies beside pipeline.json, not among the assets.
+        let local = Bundle::from_path_named(dir.path().join("pipeline.json"), "local")
+            .await
+            .expect("the @ path is read from the bundle's directory");
+        gave.push(run(&local, INPUT).await);
+        gave.try_into().unwrap()
     }
-
-    // `@local.cg3` lies beside pipeline.json, not among the assets.
-    let local = Bundle::from_path_named(dir.path().join("pipeline.json"), "local")
-        .await
-        .expect("the @ path is read from the bundle's directory");
-    assert!(run(&local, INPUT).await.contains("\"viessu\" N"));
+    each_path_loads(step().await)
 }
 
 // [spec:drt:req:bundle.metadata/test]
 #[tokio::test]
-async fn metadata_reads_pipelines_without_loading_models() {
-    let dir = tempfile::tempdir().unwrap();
-    unpacked(dir.path());
-    let drb = archived(dir.path()).await;
-    let bytes = std::fs::read(&drb).unwrap();
+async fn metadata_reads_pipelines_without_loading_models() -> Result<(), String> {
+    async fn step() -> [String; 6] {
+        let dir = tempfile::tempdir().unwrap();
+        unpacked(dir.path());
+        let drb = archived(dir.path()).await;
+        let bytes = std::fs::read(&drb).unwrap();
 
-    // Loading `missing` fails on its grammar; reading metadata never loads it.
-    assert!(Bundle::from_bundle_named(&drb, "missing").await.is_err());
-    let all = ["disambiguate", "reverse", "missing", "local"];
-    let metadata = [
-        Bundle::metadata_from_bundle(&drb).await.unwrap(),
-        Bundle::metadata_from_path(dir.path()).await.unwrap(),
-        Bundle::metadata_from_path(dir.path().join("pipeline.json"))
-            .await
-            .unwrap(),
-        Bundle::metadata_from_bytes(bytes.clone()).await.unwrap(),
-        Bundle::metadata_from_memory(MemoryBundle::new(bytes).unwrap().into())
-            .await
-            .unwrap(),
-    ];
-    for bundle in metadata {
-        assert_eq!(bundle.default, "disambiguate");
-        assert_eq!(bundle.list_pipelines(), all);
+        // Loading `missing` fails on its grammar; reading metadata never loads it.
+        let missing = Bundle::from_bundle_named(&drb, "missing").await;
+        let metadata = [
+            Bundle::metadata_from_bundle(&drb).await.unwrap(),
+            Bundle::metadata_from_path(dir.path()).await.unwrap(),
+            Bundle::metadata_from_path(dir.path().join("pipeline.json"))
+                .await
+                .unwrap(),
+            Bundle::metadata_from_bytes(bytes.clone()).await.unwrap(),
+            Bundle::metadata_from_memory(MemoryBundle::new(bytes).unwrap().into())
+                .await
+                .unwrap(),
+        ];
+        let [a, b, c, d, e] =
+            metadata.map(|bundle| format!("{} {:?}", bundle.default, bundle.list_pipelines()));
+        [format!("{:?}", missing.is_err()), a, b, c, d, e]
     }
+    metadata_without_models(step().await)
 }
 
 // [spec:drt:def:bundle.context/test]
 #[tokio::test]
-async fn the_context_says_where_the_bundle_lies() {
-    let dir = tempfile::tempdir().unwrap();
-    unpacked(dir.path());
-    let drb = archived(dir.path()).await;
+async fn the_context_says_where_the_bundle_lies() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        unpacked(dir.path());
+        let drb = archived(dir.path()).await;
 
-    let local = Bundle::from_path_named(dir.path(), "local").await.unwrap();
-    let context = local.context();
-    assert!(context.dev);
-    assert_eq!(context.base_path.as_deref(), Some(dir.path()));
-    assert_eq!(
-        context.load_file("grammar.cg3").await.unwrap(),
-        GRAMMAR.as_bytes()
-    );
-    assert_eq!(
-        context.load_file("@local.cg3").await.unwrap(),
-        GRAMMAR.as_bytes()
-    );
-
-    let directory = Bundle::from_path(dir.path()).await.unwrap();
-    assert!(!directory.context().dev);
-    assert_eq!(directory.context().base_path.as_deref(), Some(dir.path()));
-
-    for archive in [
-        Bundle::from_bundle(&drb).await.unwrap(),
-        Bundle::from_bytes(std::fs::read(&drb).unwrap())
-            .await
-            .unwrap(),
-    ] {
-        let context = archive.context();
-        assert!(!context.dev);
-        assert_eq!(context.base_path, None);
-        assert_eq!(
-            context.load_file("grammar.cg3").await.unwrap(),
-            GRAMMAR.as_bytes()
-        );
+        let local = Bundle::from_path_named(dir.path(), "local").await.unwrap();
+        let directory = Bundle::from_path(dir.path()).await.unwrap();
+        let mut contexts = vec![
+            described(local.context(), dir.path(), &["grammar.cg3", "@local.cg3"]).await,
+            described(directory.context(), dir.path(), &[]).await,
+        ];
+        for archive in [
+            Bundle::from_bundle(&drb).await.unwrap(),
+            Bundle::from_bytes(std::fs::read(&drb).unwrap())
+                .await
+                .unwrap(),
+        ] {
+            contexts.push(described(archive.context(), dir.path(), &["grammar.cg3"]).await);
+        }
+        contexts
     }
+    contexts_say_where(step().await)
 }

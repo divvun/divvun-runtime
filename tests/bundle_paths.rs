@@ -45,41 +45,63 @@ fn upper_pipeline() -> Vec<u8> {
     .unwrap()
 }
 
-// [spec:drt:req:bundle.path-errors+1/test]
-#[tokio::test]
-async fn an_empty_path_is_an_error() {
-    assert!(Bundle::from_path("").await.is_err());
-    assert!(Bundle::metadata_from_path("").await.is_err());
+/// The message of each load's error, `None` for a load that did not fail.
+fn each_fails(errors: Vec<Option<String>>) -> Result<(), String> {
+    if errors.iter().all(Option::is_some) {
+        Ok(())
+    } else {
+        Err(format!("failed with {errors:?}"))
+    }
 }
 
-// [spec:drt:req:bundle.path-errors+1/test]
-#[tokio::test]
-async fn a_pipeline_json_directory_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("bundle.drb");
-    archive(&path, &[], &["pipeline.json"]).await;
-
-    for error in [
-        Bundle::from_bundle(&path).await.err(),
-        Bundle::metadata_from_bundle(&path).await.err(),
-    ] {
-        let error = error.expect("a directory is not a pipeline.json");
-        assert_eq!(error.to_string(), "Not a file");
+fn each_not_a_file(errors: Vec<Option<String>>) -> Result<(), String> {
+    if errors.iter().all(|e| e.as_deref() == Some("Not a file")) {
+        Ok(())
+    } else {
+        Err(format!("failed with {errors:?}"))
     }
 }
 
 // [spec:drt:req:bundle.path-errors+1/test]
 #[tokio::test]
-async fn an_asset_directory_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("bundle.drb");
-    archive(&path, &[("pipeline.json", upper_pipeline())], &["models"]).await;
+async fn an_empty_path_is_an_error() -> Result<(), String> {
+    async fn step() -> Vec<Option<String>> {
+        vec![
+            Bundle::from_path("").await.err().map(|e| e.to_string()),
+            (Bundle::metadata_from_path("").await.err()).map(|e| e.to_string()),
+        ]
+    }
+    each_fails(step().await)
+}
 
-    let bundle = Bundle::from_bundle(&path).await.expect("the bundle loads");
-    let error = bundle
-        .context()
-        .load_file("models")
-        .await
-        .expect_err("a directory is not a file");
-    assert_eq!(error.to_string(), "Not a file");
+// [spec:drt:req:bundle.path-errors+1/test]
+#[tokio::test]
+async fn a_pipeline_json_directory_is_an_error() -> Result<(), String> {
+    async fn step() -> Vec<Option<String>> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bundle.drb");
+        archive(&path, &[], &["pipeline.json"]).await;
+        vec![
+            Bundle::from_bundle(&path)
+                .await
+                .err()
+                .map(|e| e.to_string()),
+            (Bundle::metadata_from_bundle(&path).await.err()).map(|e| e.to_string()),
+        ]
+    }
+    each_not_a_file(step().await)
+}
+
+// [spec:drt:req:bundle.path-errors+1/test]
+#[tokio::test]
+async fn an_asset_directory_is_an_error() -> Result<(), String> {
+    async fn step() -> Vec<Option<String>> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bundle.drb");
+        archive(&path, &[("pipeline.json", upper_pipeline())], &["models"]).await;
+        let bundle = Bundle::from_bundle(&path).await.expect("the bundle loads");
+        let models = bundle.context().load_file("models").await;
+        vec![models.err().map(|e| e.to_string())]
+    }
+    each_not_a_file(step().await)
 }

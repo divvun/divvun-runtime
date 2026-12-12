@@ -16,53 +16,90 @@ async fn build(args: serde_json::Value) -> (String, String) {
     common::load_error(bundle)
 }
 
-// [spec:drt:req:divvun.cgspell.models-errors/test]
-#[tokio::test]
-async fn building_fails_on_missing_or_bad_models() {
-    let number = json!({ "type": "int", "value": 1 });
-    for (args, name) in [
-        (
-            json!({ "err_model_path": path("e.hfstol") }),
-            "acc_model_path",
-        ),
-        (
-            json!({ "acc_model_path": number, "err_model_path": path("e.hfstol") }),
-            "acc_model_path",
-        ),
-        (
-            json!({ "acc_model_path": path("a.hfstol") }),
-            "err_model_path",
-        ),
-    ] {
-        let (_, help) = build(args).await;
-        assert_eq!(help, format!("at pipeline.json:/commands/c/args/{name}"));
+/// The message and help of each failure to build: with no `acc_model_path`,
+/// a number for it, and no `err_model_path`; then with a file that is not
+/// there, and then one that is no transducer, as each model in turn.
+fn each_model_failure_located(failures: Vec<[String; 2]>) -> Result<(), String> {
+    let located = ["acc_model_path", "acc_model_path", "err_model_path"]
+        .map(|name| format!("at pipeline.json:/commands/c/args/{name}"));
+    let named = [
+        "nowhere.hfstol",
+        "nowhere.hfstol",
+        "not.hfstol",
+        "not.hfstol",
+    ];
+    let want = located.len() + named.len();
+    if failures.len() != want {
+        return Err(format!("{} failures, not {want}", failures.len()));
     }
-    for file in ["nowhere.hfstol", "not.hfstol"] {
-        for (acc, err) in [(file, "not.hfstol"), ("not.hfstol", file)] {
-            let args = json!({ "acc_model_path": path(acc), "err_model_path": path(err) });
-            let (message, help) = build(args).await;
-            assert!(
-                format!("{message} {help}").contains(file),
-                "{message} {help}"
-            );
+    let (args, files) = failures.split_at(located.len());
+    for ([message, help], at) in args.iter().zip(located) {
+        if *help != at {
+            return Err(format!("{message}, {help}, not {at}"));
         }
     }
+    for ([message, help], file) in files.iter().zip(named) {
+        let failure = format!("{message} {help}");
+        if !failure.contains(file) {
+            return Err(failure);
+        }
+    }
+    Ok(())
+}
+
+fn each_config_failure_located(helps: Vec<String>) -> Result<(), String> {
+    let located = "at pipeline.json:/commands/c/args/config";
+    if !helps.is_empty() && helps.iter().all(|help| help == located) {
+        Ok(())
+    } else {
+        Err(format!("located at {helps:?}"))
+    }
+}
+
+// [spec:drt:req:divvun.cgspell.models-errors/test]
+#[tokio::test]
+async fn building_fails_on_missing_or_bad_models() -> Result<(), String> {
+    async fn step() -> Vec<[String; 2]> {
+        let number = json!({ "type": "int", "value": 1 });
+        let mut cases = vec![
+            json!({ "err_model_path": path("e.hfstol") }),
+            json!({ "acc_model_path": number, "err_model_path": path("e.hfstol") }),
+            json!({ "acc_model_path": path("a.hfstol") }),
+        ];
+        for file in ["nowhere.hfstol", "not.hfstol"] {
+            for (acc, err) in [(file, "not.hfstol"), ("not.hfstol", file)] {
+                cases.push(json!({ "acc_model_path": path(acc), "err_model_path": path(err) }));
+            }
+        }
+        let mut failures = Vec::new();
+        for args in cases {
+            let (message, help) = build(args).await;
+            failures.push([message, help]);
+        }
+        failures
+    }
+    each_model_failure_located(step().await)
 }
 
 // [spec:drt:req:divvun.cgspell.config-errors/test]
 #[tokio::test]
-async fn a_bad_config_fails_before_models_load() {
-    for config in [
-        json!({ "n_best": "many" }),
-        json!({ "beam": [1] }),
-        json!("beam"),
-    ] {
-        let args = json!({
-            "acc_model_path": path("nowhere.hfstol"),
-            "err_model_path": path("nowhere.hfstol"),
-            "config": { "type": "SpellerConfig", "value": config }
-        });
-        let (_, help) = build(args).await;
-        assert_eq!(help, "at pipeline.json:/commands/c/args/config");
+async fn a_bad_config_fails_before_models_load() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let mut helps = Vec::new();
+        for config in [
+            json!({ "n_best": "many" }),
+            json!({ "beam": [1] }),
+            json!("beam"),
+        ] {
+            let args = json!({
+                "acc_model_path": path("nowhere.hfstol"),
+                "err_model_path": path("nowhere.hfstol"),
+                "config": { "type": "SpellerConfig", "value": config }
+            });
+            let (_, help) = build(args).await;
+            helps.push(help);
+        }
+        helps
     }
+    each_config_failure_located(step().await)
 }

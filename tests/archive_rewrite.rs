@@ -54,93 +54,142 @@ async fn read(bundle: &Bundle, path: &str) -> (String, String) {
     )
 }
 
+/// What a bundle that opened the archive read, after another was renamed
+/// over it: `a.txt` and `z.txt` as [`read`] gives them, `b.txt` as
+/// `load_file_optional` reads it, and the names `*.txt` globs; then what a
+/// bundle loaded after the rename reads of `a.txt`. Each is as `Debug`.
+fn reads_the_archive_it_opened(reads: Vec<String>) -> Result<(), String> {
+    let want = [
+        format!("{:?}", ("first a", "first a")),
+        format!("{:?}", ("first z, compressed", "first z, compressed")),
+        format!("{:?}", None::<Vec<u8>>),
+        format!("{:?}", ["a.txt", "z.txt"]),
+        format!("{:?}", ("second a", "second a")),
+    ];
+    if reads == want {
+        Ok(())
+    } else {
+        Err(format!("read {reads:?}, not {want:?}"))
+    }
+}
+
+/// What the bundle read of `a.txt` before the archive was rewritten, as
+/// `Debug`; then each read after it, as the asset, the error, with the
+/// archive's path given as `<archive>`, and its help, or `read` for a read
+/// that did not fail.
+fn every_read_fails(reads: Vec<String>) -> Result<(), String> {
+    let changed = "the bundle archive `<archive>` changed while it was open";
+    let mut want = vec![format!("{:?}", ("first a", "first a"))];
+    for asset in ["a.txt", "a.txt", "b.txt", "a.txt", "*.txt"] {
+        let help = Some(format!("at {asset}"));
+        want.push(format!("{asset}: {changed}, {help:?}"));
+    }
+    if reads == want {
+        Ok(())
+    } else {
+        Err(format!("read {reads:?}, not {want:?}"))
+    }
+}
+
 // [spec:drt:req:bundle.archive.held/test]
 #[tokio::test]
-async fn an_archive_renamed_over_leaves_bundles_reading_theirs() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("bundle.drb");
-    archive(
-        &path,
-        &[
-            ("a.txt", "first a", Compression::Stored),
-            ("z.txt", "first z, compressed", Compression::Zstd),
-        ],
-    )
-    .await;
-    let first = Bundle::from_bundle(&path).await.unwrap();
+async fn an_archive_renamed_over_leaves_bundles_reading_theirs() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bundle.drb");
+        archive(
+            &path,
+            &[
+                ("a.txt", "first a", Compression::Stored),
+                ("z.txt", "first z, compressed", Compression::Zstd),
+            ],
+        )
+        .await;
+        let first = Bundle::from_bundle(&path).await.unwrap();
 
-    let next = dir.path().join("next.drb");
-    archive(
-        &next,
-        &[
-            (
-                "b.txt",
-                "second b, which moves a along",
-                Compression::Stored,
-            ),
-            ("a.txt", "second a", Compression::Stored),
-            ("z.txt", "second z", Compression::Stored),
-        ],
-    )
-    .await;
-    std::fs::rename(&next, &path).unwrap();
+        let next = dir.path().join("next.drb");
+        archive(
+            &next,
+            &[
+                (
+                    "b.txt",
+                    "second b, which moves a along",
+                    Compression::Stored,
+                ),
+                ("a.txt", "second a", Compression::Stored),
+                ("z.txt", "second z", Compression::Stored),
+            ],
+        )
+        .await;
+        std::fs::rename(&next, &path).unwrap();
 
-    let a = "first a".to_string();
-    assert_eq!(read(&first, "a.txt").await, (a.clone(), a));
-    let z = "first z, compressed".to_string();
-    assert_eq!(read(&first, "z.txt").await, (z.clone(), z));
-    let context = first.context();
-    assert_eq!(context.load_file_optional("b.txt").await.unwrap(), None);
-    let globbed = context.load_files_glob("*.txt").await.unwrap();
-    let names: Vec<_> = globbed.iter().map(|(p, _)| p.to_str().unwrap()).collect();
-    assert_eq!(names, ["a.txt", "z.txt"]);
+        let a = read(&first, "a.txt").await;
+        let z = read(&first, "z.txt").await;
+        let context = first.context();
+        let b = context.load_file_optional("b.txt").await.unwrap();
+        let globbed = context.load_files_glob("*.txt").await.unwrap();
+        let names: Vec<_> = globbed.iter().map(|(p, _)| p.to_str().unwrap()).collect();
 
-    let second = Bundle::from_bundle(&path).await.unwrap();
-    let a = "second a".to_string();
-    assert_eq!(read(&second, "a.txt").await, (a.clone(), a));
+        let second = Bundle::from_bundle(&path).await.unwrap();
+        let second_a = read(&second, "a.txt").await;
+        vec![
+            format!("{a:?}"),
+            format!("{z:?}"),
+            format!("{b:?}"),
+            format!("{names:?}"),
+            format!("{second_a:?}"),
+        ]
+    }
+    reads_the_archive_it_opened(step().await)
 }
 
 // [spec:drt:req:bundle.archive.changed/test]
 #[tokio::test]
-async fn an_archive_rewritten_in_place_fails_every_read() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("bundle.drb");
-    archive(&path, &[("a.txt", "first a", Compression::Stored)]).await;
-    let bundle = Bundle::from_bundle(&path).await.unwrap();
-    let a = "first a".to_string();
-    assert_eq!(read(&bundle, "a.txt").await, (a.clone(), a));
+async fn an_archive_rewritten_in_place_fails_every_read() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bundle.drb");
+        archive(&path, &[("a.txt", "first a", Compression::Stored)]).await;
+        let bundle = Bundle::from_bundle(&path).await.unwrap();
+        let before = read(&bundle, "a.txt").await;
 
-    let next = dir.path().join("next.drb");
-    archive(
-        &next,
-        &[
-            (
-                "b.txt",
-                "second b, which moves a along",
-                Compression::Stored,
-            ),
-            ("a.txt", "second a", Compression::Stored),
-        ],
-    )
-    .await;
-    std::fs::write(&path, std::fs::read(&next).unwrap()).unwrap();
+        let next = dir.path().join("next.drb");
+        archive(
+            &next,
+            &[
+                (
+                    "b.txt",
+                    "second b, which moves a along",
+                    Compression::Stored,
+                ),
+                ("a.txt", "second a", Compression::Stored),
+            ],
+        )
+        .await;
+        std::fs::write(&path, std::fs::read(&next).unwrap()).unwrap();
 
-    let changed = format!(
-        "the bundle archive `{}` changed while it was open",
-        std::fs::canonicalize(&path).unwrap().display()
-    );
-    let context = bundle.context();
-    let errors = [
-        ("a.txt", context.load_file("a.txt").await.err()),
-        ("a.txt", context.load_file_optional("a.txt").await.err()),
-        ("b.txt", context.load_file_optional("b.txt").await.err()),
-        ("a.txt", context.memory_map_file("a.txt").await.err()),
-        ("*.txt", context.load_files_glob("*.txt").await.err()),
-    ];
-    for (asset, error) in errors {
-        let error = error.unwrap_or_else(|| panic!("reading {asset} succeeds"));
-        assert_eq!(error.to_string(), changed);
-        let at = miette::Diagnostic::help(&error).map(|help| help.to_string());
-        assert_eq!(at.as_deref(), Some(format!("at {asset}").as_str()));
+        let archive = std::fs::canonicalize(&path).unwrap();
+        let archive = archive.display().to_string();
+        let context = bundle.context();
+        let errors = [
+            ("a.txt", context.load_file("a.txt").await.err()),
+            ("a.txt", context.load_file_optional("a.txt").await.err()),
+            ("b.txt", context.load_file_optional("b.txt").await.err()),
+            ("a.txt", context.memory_map_file("a.txt").await.err()),
+            ("*.txt", context.load_files_glob("*.txt").await.err()),
+        ];
+        let mut reads = vec![format!("{before:?}")];
+        for (asset, error) in errors {
+            reads.push(match error {
+                Some(error) => {
+                    let message = error.to_string().replace(&archive, "<archive>");
+                    let help = miette::Diagnostic::help(&error).map(|help| help.to_string());
+                    format!("{asset}: {message}, {help:?}")
+                }
+                None => format!("{asset}: read"),
+            });
+        }
+        reads
     }
+    every_read_fails(step().await)
 }

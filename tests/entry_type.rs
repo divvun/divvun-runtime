@@ -23,70 +23,104 @@ async fn load(value_type: &str) -> Result<Bundle, divvun_runtime::bundle::Error>
     Bundle::from_path(dir.path()).await
 }
 
-async fn run(bundle: &Bundle, input: PipelineValue) -> Vec<Result<PipelineValue, String>> {
-    let handle = bundle.create(json!({})).await.expect("a pipeline");
-    handle
-        .forward(input)
-        .await
-        .map(|value| value.map_err(|e| e.to_string()))
-        .collect()
-        .await
-}
-
-fn refusal(results: Vec<Result<PipelineValue, String>>) -> String {
-    match results.as_slice() {
-        [Err(message)] => message.clone(),
-        other => panic!("the input should fail, alone, but gave {other:?}"),
+/// What a string, bytes and JSON each gave through an entry of their own
+/// type: each value as its `Debug`, or each error's message.
+fn each_value_comes_back(gave: Vec<Vec<Result<String, String>>>) -> Result<(), String> {
+    let want = [
+        PipelineValue::String("viessu".into()),
+        PipelineValue::Bytes(vec![1, 2, 3]),
+        PipelineValue::Json(json!({ "n": 1 })),
+    ]
+    .map(|value| vec![Ok(format!("{value:?}"))]);
+    if gave == want {
+        Ok(())
+    } else {
+        Err(format!("gave {gave:?}, not {want:?}"))
     }
 }
 
-// [spec:drt:req:pipeline.entry-type/test]
-#[tokio::test(flavor = "multi_thread")]
-async fn each_entry_takes_its_own_type() {
-    let cases = [
-        ("string", PipelineValue::String("viessu".into())),
-        ("bytes", PipelineValue::Bytes(vec![1, 2, 3])),
-        ("json", PipelineValue::Json(json!({ "n": 1 }))),
-    ];
-    for (value_type, input) in cases {
-        let bundle = load(value_type).await.expect("the bundle loads");
-        let results = run(&bundle, input.clone()).await;
-        match results.as_slice() {
-            [Ok(value)] => assert_eq!(format!("{value:?}"), format!("{input:?}")),
-            other => panic!("a {value_type} entry gave {other:?}"),
+/// What JSON and bytes each gave through a string entry, then a string
+/// through a JSON entry.
+fn each_refusal_names_both(gave: Vec<Vec<Result<String, String>>>) -> Result<(), String> {
+    let names = [("string", "json"), ("string", "bytes"), ("json", "string")];
+    if gave.len() != names.len() {
+        return Err(format!("gave {gave:?}"));
+    }
+    for (gave, (entry, given)) in gave.into_iter().zip(names) {
+        match &gave[..] {
+            [Err(message)] if message.contains(entry) && message.contains(given) => {}
+            other => return Err(format!("a {entry} entry given {given} gave {other:?}")),
         }
     }
+    Ok(())
+}
+
+/// Loading a pipeline whose entry takes `path`: its error's message, or
+/// `Ok` when it loaded.
+fn fails_naming_path(loaded: Result<(), String>) -> Result<(), String> {
+    match loaded {
+        Err(message) if message.contains("path") => Ok(()),
+        Err(message) => Err(format!("failed with {message:?}")),
+        Ok(()) => Err("an entry of path loaded".into()),
+    }
 }
 
 // [spec:drt:req:pipeline.entry-type/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn another_type_fails_naming_both() {
-    let bundle = load("string").await.expect("the bundle loads");
-    let message = refusal(run(&bundle, PipelineValue::Json(json!({ "n": 1 }))).await);
-    assert!(
-        message.contains("string") && message.contains("json"),
-        "{message}"
-    );
-    let message = refusal(run(&bundle, PipelineValue::Bytes(vec![1])).await);
-    assert!(
-        message.contains("string") && message.contains("bytes"),
-        "{message}"
-    );
+async fn each_entry_takes_its_own_type() -> Result<(), String> {
+    async fn step() -> Vec<Vec<Result<String, String>>> {
+        let cases = [
+            ("string", PipelineValue::String("viessu".into())),
+            ("bytes", PipelineValue::Bytes(vec![1, 2, 3])),
+            ("json", PipelineValue::Json(json!({ "n": 1 }))),
+        ];
+        let mut gave = Vec::new();
+        for (value_type, input) in cases {
+            let bundle = load(value_type).await.expect("the bundle loads");
+            let handle = bundle.create(json!({})).await.expect("a pipeline");
+            let values = (handle.forward(input).await)
+                .map(|value| value.map(|v| format!("{v:?}")).map_err(|e| e.to_string()))
+                .collect()
+                .await;
+            gave.push(values);
+        }
+        gave
+    }
+    each_value_comes_back(step().await)
+}
 
-    let bundle = load("json").await.expect("the bundle loads");
-    let message = refusal(run(&bundle, PipelineValue::String("viessu".into())).await);
-    assert!(
-        message.contains("json") && message.contains("string"),
-        "{message}"
-    );
+// [spec:drt:req:pipeline.entry-type/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn another_type_fails_naming_both() -> Result<(), String> {
+    async fn step() -> Vec<Vec<Result<String, String>>> {
+        let cases = [
+            ("string", PipelineValue::Json(json!({ "n": 1 }))),
+            ("string", PipelineValue::Bytes(vec![1])),
+            ("json", PipelineValue::String("viessu".into())),
+        ];
+        let mut gave = Vec::new();
+        for (value_type, input) in cases {
+            let bundle = load(value_type).await.expect("the bundle loads");
+            let handle = bundle.create(json!({})).await.expect("a pipeline");
+            let values = (handle.forward(input).await)
+                .map(|value| value.map(|v| format!("{v:?}")).map_err(|e| e.to_string()))
+                .collect()
+                .await;
+            gave.push(values);
+        }
+        gave
+    }
+    each_refusal_names_both(step().await)
 }
 
 // [spec:drt:req:pipeline.entry-type/test]
 #[tokio::test]
-async fn path_is_not_a_value_type() {
-    let message = match load("path").await {
-        Ok(_) => panic!("an entry of path loaded"),
-        Err(error) => error.to_string(),
-    };
-    assert!(message.contains("path"), "{message}");
+async fn path_is_not_a_value_type() -> Result<(), String> {
+    async fn step() -> Result<(), String> {
+        load("path")
+            .await
+            .map(drop)
+            .map_err(|error| error.to_string())
+    }
+    fails_naming_path(step().await)
 }

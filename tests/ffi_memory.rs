@@ -44,18 +44,35 @@ unsafe impl GlobalAlloc for Watching {
 #[global_allocator]
 static ALLOCATOR: Watching = Watching;
 
+/// The length the slice was given, the address [`WATCHED`] still holds, the
+/// size the bytes were freed as, and the size they held.
+fn freed_as_held([len, watched, freed_as, held]: [usize; 4]) -> Result<(), String> {
+    if len != 3 {
+        return Err(format!("the slice is {len} long"));
+    }
+    if watched != 0 {
+        return Err("the bytes were not freed".into());
+    }
+    if freed_as != held {
+        return Err(format!("{held} bytes freed as {freed_as}"));
+    }
+    Ok(())
+}
+
 // [spec:drt:req:ffi.memory.exact/test]
 #[test]
-fn bytes_with_spare_capacity_are_freed_as_allocated() {
-    let mut bytes = Vec::with_capacity(64);
-    bytes.extend_from_slice(b"abc");
-    HELD.store(bytes.capacity(), SeqCst);
-    WATCHED.store(bytes.as_mut_ptr(), SeqCst);
+fn bytes_with_spare_capacity_are_freed_as_allocated() -> Result<(), String> {
+    fn step() -> [usize; 4] {
+        let mut bytes = Vec::with_capacity(64);
+        bytes.extend_from_slice(b"abc");
+        HELD.store(bytes.capacity(), SeqCst);
+        WATCHED.store(bytes.as_mut_ptr(), SeqCst);
 
-    let slice = cffi::VecMarshaler::<u8>::to_foreign(bytes).unwrap();
-    assert_eq!(slice.len, 3);
-    unsafe { DRT_Vec_drop(slice) };
-
-    assert!(WATCHED.load(SeqCst).is_null(), "the bytes were not freed");
-    assert_eq!(FREED_AS.load(SeqCst), HELD.load(SeqCst));
+        let slice = cffi::VecMarshaler::<u8>::to_foreign(bytes).unwrap();
+        let len = slice.len;
+        unsafe { DRT_Vec_drop(slice) };
+        let watched = WATCHED.load(SeqCst).addr();
+        [len, watched, FREED_AS.load(SeqCst), HELD.load(SeqCst)]
+    }
+    freed_as_held(step())
 }
