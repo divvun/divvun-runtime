@@ -5,11 +5,8 @@ edition = "2024"
 repository = "https://github.com/divvun/divvun-runtime"
 license = "MIT OR Apache-2.0"
 
-# The workspace's lints, repeated: nplan looks for [workspace.lints.rust]
-# only above a package's own directory, so it misses the root package's.
-[lints.rust]
-dead_code = "deny"
-unused_variables = "deny"
+[lints]
+workspace = true
 
 [lib]
 name = "divvun_runtime"
