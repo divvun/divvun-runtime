@@ -1,0 +1,30 @@
+[package]
+name = "divvun-runtime-test-fixtures"
+version = "0.0.0"
+edition = "2024"
+repository = "https://github.com/divvun/divvun-runtime"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# The helpers a test binary does not use are a crate's pub items here, so
+# they are not dead code, which they would be in a module each test includes.
+[package.metadata.nplan]
+fixture = true
+
+[lints]
+workspace = true
+
+[features]
+# The helpers that load a bundle from a directory, which only divvun-runtime
+# with `fs` can. divvun-runtime's own `fs` turns this on, so a test build of
+# it never gets a feature from here that it was not built with.
+fs = ["divvun-runtime/fs"]
+
+[dependencies]
+divvun-runtime = { path = "../..", default-features = false }
+box-format = { workspace = true, features = ["writer"] }
+futures-util = { workspace = true }
+hfst = { workspace = true }
+miette = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }

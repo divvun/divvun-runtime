@@ -2,7 +2,7 @@
 
 #![cfg(feature = "fs")]
 
-mod common;
+use divvun_runtime_test_fixtures as common;
 
 use std::path::Path;
 

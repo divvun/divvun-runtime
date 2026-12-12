@@ -1,7 +1,6 @@
-//! Helpers the integration tests share: a test binary takes them with
-//! `mod common;`, and uses what it needs.
-
-#![allow(dead_code)]
+//! Helpers divvun-runtime's integration tests share: a test binary takes
+//! them with `use divvun_runtime_test_fixtures as common;`, and uses what it
+//! needs.
 
 use std::path::Path;
 
@@ -30,6 +29,7 @@ pub fn tokenizer(path: &Path, script: &str) {
 /// Runs each of `inputs` through a directory bundle whose pipeline tokenizes
 /// it with the tokenizer `script` compiles to, and gives the strings of
 /// `output`, `tok` or `sentences`.
+#[cfg(feature = "fs")]
 pub async fn tokenize(script: &str, output: &str, inputs: &[&str]) -> Vec<Vec<String>> {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("assets")).unwrap();
@@ -125,6 +125,7 @@ pub fn att(paths: &[AttPath]) -> String {
 /// Loads, from a bundle directory, a pipeline of the one command
 /// `module.command` with `args`, whose entry takes `value_type`. `assets`
 /// writes the bundle's assets into the directory it is given.
+#[cfg(feature = "fs")]
 pub async fn load_with_assets(
     value_type: &str,
     command: &str,

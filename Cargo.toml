@@ -117,6 +117,7 @@ box-format = { workspace = true, features = ["writer"] }
 # A test reads back the WAV an audio buffer writes.
 hound = { workspace = true }
 tempfile = { workspace = true }
+divvun-runtime-test-fixtures = { path = "crates/test-fixtures" }
 tokio = { workspace = true, features = ["full"] }
 tracing-subscriber = { workspace = true }
 
@@ -177,7 +178,9 @@ all-mods = ["mod-hfst", "mod-cg3", "mod-divvun", "mod-speech", "mod-ssml", "mod-
 # Bundles on the host's file system: box archives and directories opened by
 # path, and models memory-mapped from them. Without it a bundle loads only
 # from its bytes in memory (`Bundle::from_bytes`), which is how a
-# wasm32-unknown-unknown build reads one.
+# wasm32-unknown-unknown build reads one. The test fixtures' helpers that load
+# a bundle from a directory are built only with it, so the fixtures, which
+# depend on this crate, never turn it on in a test build.
 fs = [
     "dep:box-format",
     "dep:mmap-io",
@@ -186,6 +189,7 @@ fs = [
     "divvun-fst/fs",
     "tokio/fs",
     "tokio/io-util",
+    "divvun-runtime-test-fixtures/fs",
 ]
 mod-hfst = ["hfst"]
 mod-cg3 = ["cg3", "dep:regex"]
@@ -204,7 +208,7 @@ ffi = ["dep:cffi", "mod-divvun", "fs", "tokio/rt-multi-thread"]
 deno = ["dep:tempfile"]
 
 [workspace]
-members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "playground/src-tauri"]
+members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "crates/test-fixtures", "playground/src-tauri"]
 
 # Unused code fails every build, not only clippy's, so a test that leaves a
 # value it was given unused does not compile.

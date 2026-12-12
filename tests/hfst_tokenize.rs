@@ -2,7 +2,7 @@
 
 #![cfg(all(feature = "fs", feature = "mod-hfst", feature = "mod-cg3"))]
 
-mod common;
+use divvun_runtime_test_fixtures as common;
 
 use divvun_runtime::{ast::PipelineBundle, bundle::Bundle, modules::PipelineValue};
 use futures_util::StreamExt;

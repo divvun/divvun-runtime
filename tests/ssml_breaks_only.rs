@@ -5,7 +5,7 @@
     feature = "mod-ssml"
 ))]
 
-mod common;
+use divvun_runtime_test_fixtures as common;
 
 /// Runs each of `inputs` through a pipeline that tokenizes it, and gives
 /// the strings of `output`, `tok` or `sentences`.

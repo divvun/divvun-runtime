@@ -2,7 +2,7 @@
 
 #![cfg(all(feature = "fs", feature = "mod-divvun"))]
 
-mod common;
+use divvun_runtime_test_fixtures as common;
 
 use serde_json::json;
 

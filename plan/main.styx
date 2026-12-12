@@ -2971,6 +2971,22 @@ children (
                     {
                         id tests.shape.fixtures
                         title "Move the integration tests' shared helpers (tests/common) into a fixture crate"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:34:37.69117Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T13:47:18.435373Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
 
                     {
