@@ -1787,39 +1787,7 @@ mod order_by_weight_tests {
 }
 
 #[cfg(test)]
-mod dedup_tests {
-    use super::dedup_keep_first;
-
-    fn v(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| s.to_string()).collect()
-    }
-
-    // [spec:drt:req:divvun.suggest.suggestions+1/test]
-    #[test]
-    fn drops_non_adjacent_repeats() {
-        // The real shape: two analysis groups of one lemma generate the same
-        // form with a third form between them. Vec::dedup keeps both.
-        let mut items = v(&["háliidat", "háliidit", "háliidedjet", "háliidit"]);
-        dedup_keep_first(&mut items);
-        assert_eq!(items, v(&["háliidat", "háliidit", "háliidedjet"]));
-    }
-
-    // [spec:drt:req:divvun.suggest.suggestions+1/test]
-    #[test]
-    fn keeps_first_occurrence_position() {
-        let mut items = v(&["b", "a", "b", "c"]);
-        dedup_keep_first(&mut items);
-        assert_eq!(items, v(&["b", "a", "c"]));
-    }
-
-    // [spec:drt:req:divvun.suggest.suggestions+1/test]
-    #[test]
-    fn leaves_a_list_without_repeats_alone() {
-        let mut items = v(&["a", "b", "c"]);
-        dedup_keep_first(&mut items);
-        assert_eq!(items, v(&["a", "b", "c"]));
-    }
-}
+mod dedup_tests;
 
 #[cfg(test)]
 mod blank_tests;
@@ -1827,7 +1795,8 @@ mod blank_tests;
 #[cfg(test)]
 mod encoding_tests;
 
-#[cfg(all(test, feature = "fs"))]
+#[cfg(test)]
+#[cfg(feature = "fs")]
 pub(crate) mod fixture_tests;
 
 #[cfg(test)]

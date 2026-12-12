@@ -5,6 +5,7 @@
 //! as the `generator.strings` it is compiled from. Its one `--generate-all`
 //! fixture is not here: `divvun.suggest` has no such mode.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use futures_util::StreamExt;
@@ -162,6 +163,31 @@ fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
     expected
 }
 
+/// Passes if `given` has a report for each of libdivvun's 41 fixtures, and
+/// each is the one `expected` gives.
+fn gives_libdivvun_results(given: BTreeMap<String, Value>) -> Result<(), String> {
+    let errors: Value = serde_json::from_str(&fixture("errors.json")).unwrap();
+    let errors = errors.as_object().unwrap();
+    if given.len() != 41 {
+        return Err(format!(
+            "libdivvun has 41 suggest fixtures, not {}",
+            given.len()
+        ));
+    }
+    let differing: Vec<String> = (given.iter())
+        .filter_map(|(name, given)| {
+            let expected = expected(name, errors);
+            (*given != expected)
+                .then(|| format!("{name}:\n  gives    {given}\n  expected {expected}"))
+        })
+        .collect();
+    if differing.is_empty() {
+        Ok(())
+    } else {
+        Err(differing.join("\n"))
+    }
+}
+
 // [spec:drt:req:divvun.suggest.libdivvun-parity+1/test]
 // [spec:drt:sem:divvun.suggest+3/test]
 // [spec:drt:req:divvun.suggest.per-reading/test]
@@ -175,34 +201,30 @@ fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
 // [spec:drt:req:divvun.suggest.suggestwf-span+2/test]
 // [spec:drt:req:divvun.suggest.suggestions+1/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn libdivvun_fixtures_give_libdivvun_results() {
-    let dir = tempfile::tempdir().unwrap();
-    write_suggest_bundle(dir.path());
-    let bundle = Bundle::from_path(dir.path()).await.unwrap();
-    let config = json!({ "suggest": { "encoding": "utf-16", "locales": ["se"] } });
-    let handle = bundle.create(config).await.unwrap();
-    let errors: Value = serde_json::from_str(&fixture("errors.json")).unwrap();
-    let errors = errors.as_object().unwrap();
-
-    let mut differing = Vec::new();
-    let names = fixture_names();
-    assert_eq!(names.len(), 41, "libdivvun has 41 suggest fixtures");
-    for name in names {
-        let input = fixture(&format!("input.{name}.cg"));
-        let outputs: Vec<_> = handle
-            .forward(PipelineValue::String(input))
-            .await
-            .collect()
-            .await;
-        let [Ok(PipelineValue::Json(report))] = outputs.as_slice() else {
-            panic!("{name}: suggest gives one report, not {outputs:?}");
-        };
-        let (given, expected) = (as_libdivvun(report), expected(&name, errors));
-        if given != expected {
-            differing.push(format!(
-                "{name}:\n  gives    {given}\n  expected {expected}"
-            ));
+async fn libdivvun_fixtures_give_libdivvun_results() -> Result<(), String> {
+    /// Each fixture's report, as `as_libdivvun` writes it, by the fixture's
+    /// name.
+    async fn step() -> BTreeMap<String, Value> {
+        let dir = tempfile::tempdir().unwrap();
+        write_suggest_bundle(dir.path());
+        let bundle = Bundle::from_path(dir.path()).await.unwrap();
+        let config = json!({ "suggest": { "encoding": "utf-16", "locales": ["se"] } });
+        let handle = bundle.create(config).await.unwrap();
+        let mut given = BTreeMap::new();
+        for name in fixture_names() {
+            let input = fixture(&format!("input.{name}.cg"));
+            let outputs: Vec<_> = handle
+                .forward(PipelineValue::String(input))
+                .await
+                .collect()
+                .await;
+            let report = match outputs.as_slice() {
+                [Ok(PipelineValue::Json(report))] => as_libdivvun(report),
+                _ => json!(format!("suggest gives one report, not {outputs:?}")),
+            };
+            given.insert(name, report);
         }
+        given
     }
-    assert!(differing.is_empty(), "{}", differing.join("\n"));
+    gives_libdivvun_results(step().await)
 }
