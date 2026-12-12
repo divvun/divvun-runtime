@@ -10,6 +10,7 @@ use divvun_fst::transducer::{
     TransducerLoader, convert::ConvertFile, hfst::HfstTransducer, thfst::MmapThfstTransducer,
 };
 use divvun_runtime::modules::PipelineValue;
+use futures_util::StreamExt;
 use serde_json::json;
 
 const LETTERS: &str = "vieus";
@@ -54,11 +55,35 @@ fn models() -> serde_json::Value {
 
 // [spec:drt:sem:spell.suggest/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn every_piece_gets_its_suggestions() {
-    let (_dir, bundle) =
-        common::load_with_assets("string", "spell.suggest", models(), speller).await;
-    let bundle = bundle.unwrap();
-    let out = common::run(&bundle, PipelineValue::String("viesu viessu, x".into())).await;
+async fn every_piece_gets_its_suggestions() -> Result<(), String> {
+    /// What a text gives, then what bytes give: each JSON value, any other
+    /// as its debug form, and an error as `error: <message>`.
+    async fn step() -> Vec<Vec<serde_json::Value>> {
+        let mut seen = Vec::new();
+        for (value_type, input) in [
+            ("string", PipelineValue::String("viesu viessu, x".into())),
+            ("bytes", PipelineValue::Bytes(b"viesu".to_vec())),
+        ] {
+            let (_dir, bundle) =
+                common::load_with_assets(value_type, "spell.suggest", models(), speller).await;
+            let handle = bundle.unwrap().create(json!({})).await.unwrap();
+            let stream = handle.forward(input).await;
+            seen.push(
+                (stream.map(|value| match value {
+                    Ok(PipelineValue::Json(json)) => json,
+                    Ok(other) => json!(format!("{other:?}")),
+                    Err(e) => json!(format!("error: {e}")),
+                }))
+                .collect()
+                .await,
+            );
+        }
+        seen
+    }
+    suggests_for_each_piece(step().await)
+}
+
+fn suggests_for_each_piece(seen: Vec<Vec<serde_json::Value>>) -> Result<(), String> {
     let suggestion = |weight: f64| json!([{ "value": "viessu", "weight": weight }]);
     let expected = json!([
         { "index": 0, "word": "viesu", "suggestions": suggestion(1.0) },
@@ -68,15 +93,15 @@ async fn every_piece_gets_its_suggestions() {
         { "index": 13, "word": " ", "suggestions": [] },
         { "index": 14, "word": "x", "suggestions": [] }
     ]);
-    assert!(matches!(&out.unwrap()[..], [PipelineValue::Json(json)] if *json == expected));
-
-    let (_dir, bundle) =
-        common::load_with_assets("bytes", "spell.suggest", models(), speller).await;
-    let error = common::run(&bundle.unwrap(), PipelineValue::Bytes(b"viesu".to_vec())).await;
-    assert_eq!(
-        error.unwrap_err().to_string(),
-        "Could not convert input to string"
-    );
+    let want = [
+        vec![expected],
+        vec![json!("error: Could not convert input to string")],
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
 }
 
 // [spec:drt:req:spell.suggest.models/test]
