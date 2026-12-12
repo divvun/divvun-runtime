@@ -424,6 +424,8 @@ derived_priorities (
     {id tests.shape.lints, priority 0, derived_at 2026-12-12T13:31:42.946406Z}
     {id tests.shape.modules, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
     {id tests.shape.private-api, priority 0, derived_at 2026-12-12T15:29:35.883064Z}
+    {id tests.shape.round2-crate, priority 0, derived_at 2026-12-12T16:18:43.054671Z}
+    {id tests.shape.round2-tests, priority 0, derived_at 2026-12-12T16:18:43.054671Z}
     {id tests.ts-api, priority 1, derived_at 2026-12-03T09:50:21.617169Z}
     {id ts-api, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id wasm, priority 2, derived_at 2026-11-21T02:27:17.206996Z}

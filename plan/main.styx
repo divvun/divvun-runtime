@@ -3151,6 +3151,16 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id tests.shape.round2-crate
+                        title "Shape the last src/ test sites and the integration tests that reach commands only through the registry"
+                    }
+
+                    {
+                        id tests.shape.round2-tests
+                        title "Shape the last integration test sites that the fixed check 8 lets stay in tests/"
+                    }
                 )
             }
         )
