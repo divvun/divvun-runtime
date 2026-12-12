@@ -52,56 +52,109 @@ fn model(path: &str) -> serde_json::Value {
     json!({ "model_path": { "type": "path", "value": path } })
 }
 
+/// What blanktag gave for a cohort whose blanks the analyser gives two
+/// weighted results, then for a stream whose two cohorts' blanks it gives one
+/// each.
+fn tagged_as_analysed(outputs: Vec<String>) -> Result<(), String> {
+    let want = [
+        "\"<a>\"\n\t\"a\" N <A> <B>\n\t\t\"b\" V <A> <B>\n;\t\"c\" X\n",
+        "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N <first>\n: x\n;text\n\"<c>\"\n\t\"c\" N <second>\n:\\n\n",
+    ];
+    if outputs == want {
+        Ok(())
+    } else {
+        Err(format!("tagged {outputs:?}"))
+    }
+}
+
+/// What blanktag gave, with an analyser that knows nothing, for a stream of
+/// each kind of line, then for an escaped line alone.
+fn kept_in_place(outputs: Vec<String>) -> Result<(), String> {
+    let want = [
+        "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n: x\n;text\n",
+        ": only\n",
+    ];
+    if outputs == want {
+        Ok(())
+    } else {
+        Err(format!("gave {outputs:?}"))
+    }
+}
+
+/// The message and help of each failure to build, with no `model_path`, a
+/// number for it, a file that is not there, and a file that is no
+/// transducer.
+fn each_failure_located(failures: Vec<[String; 2]>) -> Result<(), String> {
+    let located = "at pipeline.json:/commands/c/args/model_path";
+    let [[_, missing], [_, number], [m1, h1], [m2, h2]] = &failures[..] else {
+        return Err(format!("failed with {failures:?}"));
+    };
+    if [missing, number] != [located, located] {
+        return Err(format!("located at {missing:?} and {number:?}"));
+    }
+    for (file, failure) in [("nowhere.hfstol", [m1, h1]), ("not.hfstol", [m2, h2])] {
+        let [message, help] = failure;
+        if !format!("{message} {help}").contains(file) {
+            return Err(format!("{file}: {message} {help}"));
+        }
+    }
+    Ok(())
+}
+
 // [spec:drt:sem:divvun.blanktag/test]
 // [spec:drt:def:divvun.blanktag.model/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn each_kept_reading_gets_the_blanks_results() {
-    let lookup = format!("{BOS}\"<a>\"{EOS}");
-    let results = vec![("<B>", 2.0), ("<A>", 1.0)];
-    let stream = "\"<a>\"\n\t\"a\" N\n\t\t\"b\" V\n;\t\"c\" X\n";
-    let tagged = "\"<a>\"\n\t\"a\" N <A> <B>\n\t\t\"b\" V <A> <B>\n;\t\"c\" X\n";
-    assert_eq!(blanktag(&[(&lookup, results)], stream).await, tagged);
+async fn each_kept_reading_gets_the_blanks_results() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let lookup = format!("{BOS}\"<a>\"{EOS}");
+        let results = vec![("<B>", 2.0), ("<A>", 1.0)];
+        let stream = "\"<a>\"\n\t\"a\" N\n\t\t\"b\" V\n;\t\"c\" X\n";
+        let weighted = blanktag(&[(&lookup, results)], stream).await;
 
-    let first = format!("{BOS}\"<b>\" xtext");
-    let second = format!(" xtext\"<c>\"\\n{EOS}");
-    let lookups = [
-        (&first[..], vec![("<first>", 0.0)]),
-        (&second[..], vec![("<second>", 0.0)]),
-    ];
-    let stream = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n: x\ntext\n\"<c>\"\n\t\"c\" N\n:\\n\n";
-    let tagged = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N <first>\n: x\n;text\n\"<c>\"\n\t\"c\" N <second>\n:\\n\n";
-    assert_eq!(blanktag(&lookups, stream).await, tagged);
+        let first = format!("{BOS}\"<b>\" xtext");
+        let second = format!(" xtext\"<c>\"\\n{EOS}");
+        let lookups = [
+            (&first[..], vec![("<first>", 0.0)]),
+            (&second[..], vec![("<second>", 0.0)]),
+        ];
+        let stream = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n: x\ntext\n\"<c>\"\n\t\"c\" N\n:\\n\n";
+        let around = blanktag(&lookups, stream).await;
+        vec![weighted, around]
+    }
+    tagged_as_analysed(step().await)
 }
 
 // [spec:drt:req:divvun.blanktag.stream/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn other_lines_stay_where_they_were() {
-    let stream = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n\tnot a reading\n: x\ntext\n";
-    let kept = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n: x\n;text\n";
-    assert_eq!(blanktag(&[], stream).await, kept);
-    assert_eq!(blanktag(&[], ": only\n").await, ": only\n");
+async fn other_lines_stay_where_they_were() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let stream = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n\tnot a reading\n: x\ntext\n";
+        let kinds = blanktag(&[], stream).await;
+        let escaped = blanktag(&[], ": only\n").await;
+        vec![kinds, escaped]
+    }
+    kept_in_place(step().await)
 }
 
 // [spec:drt:req:divvun.blanktag.model-errors/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn building_fails_on_a_missing_or_bad_model() {
-    let write = |assets: &std::path::Path| std::fs::write(assets.join("not.hfstol"), "no").unwrap();
-    for args in [
-        json!({}),
-        json!({ "model_path": { "type": "int", "value": 1 } }),
-    ] {
-        let (_dir, bundle) =
-            common::load_with_assets("string", "divvun.blanktag", args, write).await;
-        let (_, help) = common::load_error(bundle);
-        assert_eq!(help, "at pipeline.json:/commands/c/args/model_path");
+async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
+    async fn step() -> Vec<[String; 2]> {
+        let write =
+            |assets: &std::path::Path| std::fs::write(assets.join("not.hfstol"), "no").unwrap();
+        let mut failures = Vec::new();
+        for args in [
+            json!({}),
+            json!({ "model_path": { "type": "int", "value": 1 } }),
+            model("nowhere.hfstol"),
+            model("not.hfstol"),
+        ] {
+            let (_dir, bundle) =
+                common::load_with_assets("string", "divvun.blanktag", args, write).await;
+            let (message, help) = common::load_error(bundle);
+            failures.push([message, help]);
+        }
+        failures
     }
-    for file in ["nowhere.hfstol", "not.hfstol"] {
-        let (_dir, bundle) =
-            common::load_with_assets("string", "divvun.blanktag", model(file), write).await;
-        let (message, help) = common::load_error(bundle);
-        assert!(
-            format!("{message} {help}").contains(file),
-            "{message} {help}"
-        );
-    }
+    each_failure_located(step().await)
 }
