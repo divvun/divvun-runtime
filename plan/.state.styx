@@ -462,6 +462,7 @@ assertions (
     {id tests.rest.bindings, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:33:40.382702Z}
     {id tests.rest.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:14:39.426728Z}
     {id tests.rest.pipeline, kind @complete, author "brendan@necessary.nu", at 2026-12-06T21:20:34.504697Z}
+    {id tests.shape.cg3-util, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:50:00.999853Z}
     {id tests.shape.cli, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:37:47.940756Z}
     {id tests.shape.ffi-ts-wasm, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:45:08.700121Z}
     {id tests.shape.fixtures, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:47:18.435373Z}

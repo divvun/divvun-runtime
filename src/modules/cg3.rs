@@ -203,105 +203,6 @@ impl Applicator {
     }
 }
 
-#[cfg(test)]
-mod grammar_load_tests {
-    use super::*;
-
-    /// Load a grammar written to a temporary file, and give back what the
-    /// failure would say to a pipeline author.
-    fn load_error(name: &str, grammar: &str) -> String {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(name);
-        std::fs::write(&path, grammar).unwrap();
-
-        match Applicator::new(&path) {
-            Ok(_) => panic!("{name} loaded, but was supposed to fail"),
-            Err(e) => e.to_string(),
-        }
-    }
-
-    // [spec:drt:req:cg3.vislcg3.model+1/test]
-    #[test]
-    fn a_syntax_error_quotes_the_line_it_is_on() {
-        let msg = load_error(
-            "broken.cg3",
-            "DELIMITERS = \"<.>\" ;\nLIST N = N ;\nSELECT N IF (-1 \n",
-        );
-
-        assert!(msg.contains("broken.cg3"), "got: {msg}");
-        assert!(msg.contains("1 parse error(s)"), "got: {msg}");
-        // The engine's rendered report, not just a count.
-        assert!(msg.contains("SELECT N IF (-1"), "got: {msg}");
-    }
-
-    // [spec:drt:req:cg3.vislcg3.model+1/test]
-    #[test]
-    fn a_tag_pattern_that_will_not_compile_names_the_tag() {
-        let msg = load_error(
-            "bad-tag.cg3",
-            "DELIMITERS = \"<.>\" ;\nLIST Bad = \"([a\"r ;\nSELECT Bad ;\n",
-        );
-
-        assert!(msg.contains("([a"), "got: {msg}");
-    }
-
-    // [spec:drt:req:cg3.vislcg3.model+1/test]
-    #[test]
-    fn an_empty_grammar_is_an_error_rather_than_a_panic() {
-        let msg = load_error("nothing.cg3", "");
-
-        assert!(msg.contains("input is empty"), "got: {msg}");
-    }
-}
-
-#[cfg(test)]
-mod grammar_share_tests {
-    use super::*;
-
-    const GRAMMAR: &str = "DELIMITERS = \"<.>\" ;\nLIST N = N ;\nSELECT N ;\n";
-    const INPUT: &str = "\"<viessu>\"\n\t\"viessu\" N\n\t\"viessu\" V\n";
-
-    // [spec:drt:sem:cg3.vislcg3/test]
-    /// Two engines over one shared core disambiguate identically and
-    /// independently — the property the grammar cache relies on.
-    #[test]
-    fn engines_over_one_shared_core_run_independently() {
-        let first = Applicator::from_bytes(
-            GRAMMAR.as_bytes(),
-            "shared.cg3",
-            ::cg3::embed::MemoryResolver::default(),
-        )
-        .expect("grammar");
-        let second = Applicator::from_core(std::sync::Arc::clone(first.grammar.core()));
-
-        let a = first.run(INPUT).expect("first engine runs");
-        let b = second.run(INPUT).expect("second engine runs");
-
-        assert_eq!(a, b);
-        assert!(a.contains("\"viessu\" N"), "got: {a}");
-        assert!(!a.contains("\"viessu\" V"), "got: {a}");
-    }
-
-    // [spec:drt:sem:cg3.vislcg3/test]
-    /// A second run on the same engine still has its grammar — the shared
-    /// core replaced the old move-in/move-out dance, which this would have
-    /// caught misplacing.
-    #[test]
-    fn an_engine_runs_more_than_once() {
-        let engine = Applicator::from_bytes(
-            GRAMMAR.as_bytes(),
-            "again.cg3",
-            ::cg3::embed::MemoryResolver::default(),
-        )
-        .expect("grammar");
-
-        let a = engine.run(INPUT).expect("first run");
-        let b = engine.run(INPUT).expect("second run");
-
-        assert_eq!(a, b);
-    }
-}
-
 // [spec:drt:sem:cg3.mwesplit]
 /// Multi-word-expression splitter (native VISL CG-3 port). Builds its own
 /// minimal dummy grammar, so a fresh applicator per run is cheap.
@@ -540,6 +441,7 @@ impl<'a> Output<'a> {
         })
     }
 
+    // [spec:drt:def:cg3.stream]
     // [spec:drt:req:cg3.stream.iter+1]
     // [spec:drt:syn:cg3.stream.reading]
     // [spec:drt:req:cg3.parse-advances]
@@ -1107,6 +1009,7 @@ fn format_sentence(text: String, opts: &std::collections::BTreeMap<String, Strin
 // [spec:drt:req:cg3.sentences.drt+2]
 // [spec:drt:req:cg3.sentences.break-line]
 // [spec:drt:req:speech.tts.ssml.breaks-only]
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
 fn extract_sentences(
     input: &str,
     mode: SentenceMode,
@@ -1518,364 +1421,234 @@ mod break_before_tests;
 #[cfg(test)]
 mod break_line_tests;
 
-#[cfg(all(test, feature = "fs"))]
+#[cfg(test)]
+#[cfg(feature = "fs")]
 mod cache_tests;
 
 #[cfg(test)]
 mod rate_tests;
 
 #[cfg(test)]
-mod sentences_tests {
+mod grammar_load_tests {
     use super::*;
 
-    const SOUTH_SAMI: &str = "\"<Gïelejarngi>\"\n\t\"gïelejarnge\" N Sem/Plc Pl Gen <W:0.0> @>N #1->2 \"gïelejarngi\"phon\n: \n\"<darjomh>\"\n\t\"darjome\" N Sem/Feat Pl Nom <W:0.0> @SUBJ> #2->3 \"darjomh\"phon\n: \n\"<viehkiehtieh>\"\n\t\"viehkiehtidh\" <mv> V TV Ind Prs Pl3 <W:0.0> @FMV #3->0 \"viehkiehtieh\"phon\n: \n\"<saemien>\"\n\t\"saemien\" A Attr <W:0.0> @>N #4->5 \"saemien\"phon\n: \n\"<gïelem>\"\n\t\"gïele\" N Sem/Lang_Tool Sg Acc <W:0.0> @<OBJ #5->3 \"gïelem\"phon\n: \n\"<våajnoes>\"\n\t\"våajnoes\" Adv <W:0.0> @<ADVL #6->3 \"våajnoes\"phon\n: \n\"<darjodh>\"\n\t\"darjodh\" <mv> V TV Inf <W:0.0> @IMV #7->3 \"darjodh\"phon\n: \n\"<voengesne>\"\n\t\"voenge\" N Sem/Plc-abstr Sg Ine <W:0.0> @<ADVL #8->7 \"voengesne\"phon\n\"<.>\"\n\t\".\" CLB <W:0.0> #9->3 \".\"phon\n: \n\"<Gïelejarngh>\"\n\t\"gïelejarnge\" N Sem/Plc Pl Nom <W:0.0> @SUBJ> #1->5 \"gïelejarngh\"phon\n: \n\"<sijjen>\"\n\t\"sijjieh\" Pron Logo Pl3 Gen <W:0.0> @>N #2->3 \"sijjen\"phon\n: \n\"<gïeledajvh>\"\n\t\"gïeledajve\" N Sem/Plc Pl Nom <W:0.0> @SUBJ> #3->5 \"gïeledajvh\"phon\n: \n\"<våaroeminie>\"\n\t\"våarome\" N Sem/Semcon Ess <W:0.0> @ADVL> #4->5 \"våaroeminie\"phon\n: \n\"<utnieh>\"\n\t\"utnedh\" <mv> V <TH-Acc-Any><RO-Ess-Any> TV Ind Prs Pl3 <W:0.0> @FMV #5->0 \"utnieh\"phon\n\"<,>\"\n\t\",\" CLB <W:0.0> #6->7 \",\"phon\n: \n\"<jïh>\"\n\t\"jïh\" CC <W:0.0> @CNP #7->5 \"jïh\"phon\n: \n\"<råajvarimmiejgujmie>\"\n\t\"råajvarimmie\" N Sem/Act Pl Com NoUml <W:0.0> @<ADVL #8->5 \"råajvarimmiejgujmie\"phon\n: \n\"<nierhkieh>\"\n\t\"nïerhkedh\" <mv> V TV Ind Prs Pl3 Uml <W:0.0> @FMV #9->5 \"nierhkieh\"phon\n: \n\"<mah>\"\n\t\"mij\" Pron Interr Pl Nom <W:0.0> @SUBJ> #10->11 \"mah\"phon\n: \n\"<leah>\"\n\t\"lea\" <aux> V IV Ind Prs Pl3 <W:0.0> @FAUX #11->5 \"leah\"phon\n: \n\"<daerpiesvoetide>\"\n\t\"daerpiesvoete\" N Sem/Perc-phys Pl Acc <W:0.0> @OBJ> #12->13 \"daerpiesvoetide\"phon\n: \n\"<sjïehtedamme>\"\n\t\"sjïehtedidh\" v1 <mv> V TV PrfPrc <W:0.0> @IMV #13->11 \"sjïehtedamme\"phon\n: \n\"<dejnie>\"\n\t\"dïhte\" Pron Dem Pl Ine <W:0.0> @>N #14->16 \"dejnie\"phon\n: \n\"<ovmessie>\"\n\t\"ovmessie\" A Attr <W:0.0> @>N #15->16 \"ovmessie\"phon\n: \n\"<dajvine>\"\n\t\"dajve\" N Sem/Plc Pl Ine <W:0.0> @<ADVL #16->13 \"dajvine\"phon\n\"<?>\"\n\t\"?\" CLB <W:0.0> #17->5 \"?\"phon\n";
-
-    // [spec:drt:sem:cg3.sentences+1/test]
+    // [spec:drt:req:cg3.vislcg3.model+1/test]
     #[test]
-    fn south_sami_splits_into_two_sentences_surface() {
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(SOUTH_SAMI, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(
-            sentences.len(),
-            2,
-            "expected 2 sentences (split on . and ?), got: {sentences:#?}"
-        );
-        assert!(
-            sentences[0].ends_with('.'),
-            "sentence 1 should retain its boundary '.', got: {:?}",
-            sentences[0]
-        );
-        assert!(
-            sentences[1].ends_with('?'),
-            "sentence 2 should retain its boundary '?', got: {:?}",
-            sentences[1]
-        );
-        assert!(
-            sentences[1].contains(','),
-            "comma should be retained mid-sentence, not split on, got: {:?}",
-            sentences[1]
-        );
+    fn a_syntax_error_quotes_the_line_it_is_on() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("broken.cg3");
+            std::fs::write(
+                &path,
+                "DELIMITERS = \"<.>\" ;\nLIST N = N ;\nSELECT N IF (-1 \n",
+            )
+            .unwrap();
+            Applicator::new(&path).err().map(|e| e.to_string())
+        }
+        the_broken_line_is_quoted(step())
     }
 
-    // [spec:drt:req:cg3.sentences.mode+1/test]
-    #[test]
-    fn south_sami_splits_into_two_sentences_phonological() {
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(SOUTH_SAMI, SentenceMode::PhonologicalForm, &breakers);
-        assert_eq!(
-            sentences.len(),
-            2,
-            "expected 2 sentences in phonological mode, got: {sentences:#?}"
-        );
-        assert!(sentences[0].ends_with('.'));
-        assert!(sentences[1].ends_with('?'));
+    fn the_broken_line_is_quoted(failure: Option<String>) -> Result<(), String> {
+        let msg = failure.ok_or("broken.cg3 loaded, but was supposed to fail")?;
+        // The engine's rendered report, not just a count.
+        let said = ["broken.cg3", "1 parse error(s)", "SELECT N IF (-1"];
+        if said.iter().all(|part| msg.contains(part)) {
+            Ok(())
+        } else {
+            Err(format!("got: {msg}"))
+        }
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
+    // [spec:drt:req:cg3.vislcg3.model+1/test]
     #[test]
-    fn break_tag_emits_sentinel() {
-        let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-BREAK-AFTER:500>\n\"<world>\"\n\t\"world\" N <W:0.0>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(
-            sentences,
-            vec![
-                "Hello".to_string(),
-                "\x1FBREAK:500\x1F".to_string(),
-                "world .".to_string(),
-            ],
-            "got: {sentences:#?}"
-        );
+    fn a_tag_pattern_that_will_not_compile_names_the_tag() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("bad-tag.cg3");
+            std::fs::write(
+                &path,
+                "DELIMITERS = \"<.>\" ;\nLIST Bad = \"([a\"r ;\nSELECT Bad ;\n",
+            )
+            .unwrap();
+            Applicator::new(&path).err().map(|e| e.to_string())
+        }
+        the_tag_is_named(step())
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
-    #[test]
-    fn break_tag_without_sentence_punct_still_flushes() {
-        let cg3 = "\"<foo>\"\n\t\"foo\" N <W:0.0> <DRT-BREAK-AFTER:250>\n\"<bar>\"\n\t\"bar\" N <W:0.0>\n";
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(
-            sentences,
-            vec![
-                "foo".to_string(),
-                "\x1FBREAK:250\x1F".to_string(),
-                "bar".to_string(),
-            ]
-        );
+    fn the_tag_is_named(failure: Option<String>) -> Result<(), String> {
+        let msg = failure.ok_or("bad-tag.cg3 loaded, but was supposed to fail")?;
+        if msg.contains("([a") {
+            Ok(())
+        } else {
+            Err(format!("got: {msg}"))
+        }
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
+    // [spec:drt:req:cg3.vislcg3.model+1/test]
     #[test]
-    fn break_ms_reads_only_its_tag() {
-        // Round-trip a cohort with the break tag and verify extraction.
-        let cg3 = "\"<x>\"\n\t\"x\" N <W:0.0> <DRT-BREAK-AFTER:1234>\n";
-        let output = Output::new(cg3);
-        let cohort = output
-            .iter()
-            .filter_map(Result::ok)
-            .find_map(|b| {
-                if let Block::Cohort(c) = b {
-                    Some(c)
-                } else {
-                    None
-                }
-            })
-            .expect("cohort");
-        assert_eq!(break_ms(&cohort, "<DRT-BREAK-AFTER:"), Some(1234));
-        assert_eq!(break_ms(&cohort, "<DRT-BREAK-BEFORE:"), None);
+    fn an_empty_grammar_is_an_error_rather_than_a_panic() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("nothing.cg3");
+            std::fs::write(&path, "").unwrap();
+            Applicator::new(&path).err().map(|e| e.to_string())
+        }
+        the_input_is_empty(step())
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
+    fn the_input_is_empty(failure: Option<String>) -> Result<(), String> {
+        let msg = failure.ok_or("nothing.cg3 loaded, but was supposed to fail")?;
+        if msg.contains("input is empty") {
+            Ok(())
+        } else {
+            Err(format!("got: {msg}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod grammar_share_tests {
+    use super::*;
+
+    const GRAMMAR: &str = "DELIMITERS = \"<.>\" ;\nLIST N = N ;\nSELECT N ;\n";
+    const INPUT: &str = "\"<viessu>\"\n\t\"viessu\" N\n\t\"viessu\" V\n";
+
+    // [spec:drt:sem:cg3.vislcg3/test]
+    /// Two engines over one shared core disambiguate identically and
+    /// independently — the property the grammar cache relies on.
     #[test]
-    fn prosody_rate_synthesises_pace_in_opts() {
-        let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n\"<world>\"\n\t\"world\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n\"<.>\"\n\t\".\" CLB <W:0.0> <DRT-PROSODY-RATE:fast>\n";
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(sentences.len(), 1);
-        let s = &sentences[0];
-        // Both pace=1.25 (computed) and prosody-rate=fast (raw) appear.
-        assert!(
-            s.starts_with("\x1FOPTS:pace=1.25;prosody-rate=fast\x1F"),
-            "got: {s:?}"
-        );
-        assert!(s.ends_with("Hello world ."), "got: {s:?}");
+    fn engines_over_one_shared_core_run_independently() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let first = Applicator::from_bytes(
+                GRAMMAR.as_bytes(),
+                "shared.cg3",
+                ::cg3::embed::MemoryResolver::default(),
+            )
+            .expect("grammar");
+            let second = Applicator::from_core(std::sync::Arc::clone(first.grammar.core()));
+
+            let a = first.run(INPUT).expect("first engine runs");
+            let b = second.run(INPUT).expect("second engine runs");
+            vec![a, b]
+        }
+        both_select_the_noun(step())
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
-    #[test]
-    fn no_drt_tag_means_no_opts_prefix() {
-        let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(sentences, vec!["Hello .".to_string()]);
+    fn both_select_the_noun(outputs: Vec<String>) -> Result<(), String> {
+        match outputs.as_slice() {
+            [a, b] if a == b && a.contains("\"viessu\" N") && !a.contains("\"viessu\" V") => Ok(()),
+            other => Err(format!("got: {other:?}")),
+        }
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
+    // [spec:drt:sem:cg3.vislcg3/test]
+    /// A second run on the same engine still has its grammar — the shared
+    /// core replaced the old move-in/move-out dance, which this would have
+    /// caught misplacing.
     #[test]
-    fn prosody_rate_and_break_combine() {
-        let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-PROSODY-RATE:slow> <DRT-BREAK-AFTER:500>\n\"<world>\"\n\t\"world\" N <W:0.0>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(
-            sentences,
-            vec![
-                "\x1FOPTS:pace=0.75;prosody-rate=slow\x1FHello".to_string(),
-                "\x1FBREAK:500\x1F".to_string(),
-                "world .".to_string(),
-            ]
-        );
+    fn an_engine_runs_more_than_once() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let engine = Applicator::from_bytes(
+                GRAMMAR.as_bytes(),
+                "again.cg3",
+                ::cg3::embed::MemoryResolver::default(),
+            )
+            .expect("grammar");
+
+            let a = engine.run(INPUT).expect("first run");
+            let b = engine.run(INPUT).expect("second run");
+            vec![a, b]
+        }
+        both_runs_agree(step())
     }
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
-    #[test]
-    fn cohort_opts_collects_many_drt_tags() {
-        let cg3 = "\"<a>\"\n\t\"a\" N <W:0.0> <DRT-PROSODY-RATE:fast> <DRT-VOICE-GENDER:female> <DRT-EMPHASIS:strong> <DRT-BREAK-AFTER:500>\n";
-        let output = Output::new(cg3);
-        let cohort = output
-            .iter()
-            .filter_map(Result::ok)
-            .find_map(|b| {
-                if let Block::Cohort(c) = b {
-                    Some(c)
-                } else {
-                    None
-                }
-            })
-            .expect("cohort");
-        let opts = cohort_opts(&cohort);
-        assert_eq!(opts.get("prosody-rate").map(String::as_str), Some("fast"));
-        assert_eq!(opts.get("voice-gender").map(String::as_str), Some("female"));
-        assert_eq!(opts.get("emphasis").map(String::as_str), Some("strong"));
-        // DRT-BREAK-AFTER is consumed separately, not surfaced through cohort_opts.
-        assert!(!opts.contains_key("break-after"));
+    fn both_runs_agree(outputs: Vec<String>) -> Result<(), String> {
+        match outputs.as_slice() {
+            [a, b] if a == b => Ok(()),
+            other => Err(format!("got: {other:?}")),
+        }
     }
+}
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
-    #[test]
-    fn cohort_opts_percent_decodes() {
-        let cg3 = "\"<a>\"\n\t\"a\" N <W:0.0> <DRT-PROSODY-CONTOUR:(0%25,+20Hz)%20(50%25,+30Hz)>\n";
-        let output = Output::new(cg3);
-        let cohort = output
-            .iter()
-            .filter_map(Result::ok)
-            .find_map(|b| {
-                if let Block::Cohort(c) = b {
-                    Some(c)
-                } else {
-                    None
-                }
-            })
-            .expect("cohort");
-        let opts = cohort_opts(&cohort);
-        assert_eq!(
-            opts.get("prosody-contour").map(String::as_str),
-            Some("(0%,+20Hz) (50%,+30Hz)")
-        );
-    }
+#[cfg(test)]
+mod sentences_tests;
 
-    // [spec:drt:req:cg3.sentences.drt+2/test]
-    #[test]
-    fn multi_attr_opts_emits_sorted_keys() {
-        let cg3 = "\"<Hello>\"\n\t\"Hello\" N <W:0.0> <DRT-VOICE-GENDER:female> <DRT-PROSODY-RATE:fast> <DRT-EMPHASIS:strong>\n\"<.>\"\n\t\".\" CLB <W:0.0>\n";
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-        assert_eq!(sentences.len(), 1);
-        // BTreeMap → alphabetical key order, with synthesised `pace` inserted first.
-        assert!(
-            sentences[0].starts_with(
-                "\x1FOPTS:pace=1.25;emphasis=strong;prosody-rate=fast;voice-gender=female\x1F"
-            ),
-            "got: {:?}",
-            sentences[0]
-        );
-    }
+#[cfg(test)]
+mod stream_tests;
 
-    // [spec:drt:def:cg3.stream/test]
-    /// A blank line used to parse as `Block::Text("")` — a null wearing the name
-    /// of a pass-through line. Downstream that surfaced as a stray `;` on the end
-    /// of blanktag's output, since blanktag marks `Text` as not-part-of-the-stream.
-    #[test]
-    fn a_blank_line_is_not_a_text_block() {
-        let cg3 = "\"<nuvviDspeller>\"\n\t\"x\" ?\n:\\n\n\n";
-
-        let blocks = Output::new(cg3)
-            .iter()
-            .map(|b| format!("{:?}", b.expect("parse")))
-            .collect::<Vec<_>>();
-
-        assert_eq!(blocks.len(), 2, "got: {blocks:#?}");
-        assert!(blocks[0].starts_with("Cohort("), "got: {:?}", blocks[0]);
-        assert_eq!(blocks[1], r#"Escaped("\\n")"#);
-    }
+#[cfg(test)]
+mod trace_tests {
+    use super::*;
 
     // [spec:drt:def:cg3.stream.blocks/test]
     // [spec:drt:req:cg3.stream.iter+1/test]
     /// `;\t…` is CG_LINE group 8 — a reading a rule removed under `--trace`,
     /// not a foreign line. It belongs to its cohort, in stream position.
     #[test]
-    fn a_traced_removed_reading_belongs_to_its_cohort() {
-        let cg3 = concat!(
-            "\"<Mun>\"\n",
-            "\t\"mun\" Pron Sg1 Nom\n",
-            ";\t\"mun\" Pron Sg1 Gen\n",
-            "\t\"mun\" Pron Sg1 Acc\n",
-        );
+    fn a_traced_removed_reading_belongs_to_its_cohort() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let output = Output::new(concat!(
+                "\"<Mun>\"\n",
+                "\t\"mun\" Pron Sg1 Nom\n",
+                ";\t\"mun\" Pron Sg1 Gen\n",
+                "\t\"mun\" Pron Sg1 Acc\n",
+            ));
+            let blocks = output.iter().collect::<Result<Vec<_>, _>>().expect("parse");
+            (blocks.into_iter())
+                .map(|block| match block {
+                    Block::Cohort(cohort) => {
+                        let readings: Vec<String> = (cohort.readings.iter())
+                            .map(|r| {
+                                let tag = r.tags.last().copied().unwrap_or_default();
+                                format!("{tag} {} {}", r.removed, r.depth)
+                            })
+                            .collect();
+                        let kept = cohort.kept().count();
+                        format!("{}, {kept} kept", readings.join(", "))
+                    }
+                    other => format!("{other:?}"),
+                })
+                .collect()
+        }
+        the_removed_reading_stays_in_place(step())
+    }
 
-        let output = Output::new(cg3);
-        let blocks = output.iter().collect::<Result<Vec<_>, _>>().expect("parse");
-        assert_eq!(blocks.len(), 1, "got: {blocks:#?}");
-
-        let Block::Cohort(cohort) = &blocks[0] else {
-            panic!("got: {blocks:#?}")
-        };
-
+    fn the_removed_reading_stays_in_place(blocks: Vec<String>) -> Result<(), String> {
         // In position — not deferred past the cohort the way a text block is.
-        assert_eq!(
-            cohort
-                .readings
-                .iter()
-                .map(|r| (*r.tags.last().unwrap(), r.removed, r.depth))
-                .collect::<Vec<_>>(),
-            vec![("Nom", false, 1), ("Gen", true, 1), ("Acc", false, 1)]
-        );
-        assert_eq!(cohort.kept().count(), 2);
+        if blocks == ["Nom false 1, Gen true 1, Acc false 1, 2 kept"] {
+            Ok(())
+        } else {
+            Err(format!("got: {blocks:#?}"))
+        }
     }
 
-    // [spec:drt:def:cg3.stream/test]
-    #[test]
-    fn a_stream_command_is_not_foreign_text() {
-        let output = Output::new("<STREAMCMD:FLUSH>\n");
-        let blocks = output.iter().collect::<Result<Vec<_>, _>>().expect("parse");
-
-        assert!(
-            matches!(blocks.as_slice(), [Block::StreamCmd("<STREAMCMD:FLUSH>")]),
-            "got: {blocks:#?}"
-        );
-    }
+    const TRACE: &str = concat!(
+        "\"<Mun>\"\n",
+        "\t\"mun\" Pron Sg1 Nom\n",
+        ";\t\"mun\" Pron Sg1 Gen\n",
+        ";\t\t\"mun\" Pron Sg1 Ess\n",
+        ":\\n\n",
+        "<STREAMCMD:FLUSH>\n",
+    );
 
     // [spec:drt:req:cg3.stream.display+1/test]
     /// The point of giving these their own variants: a trace stream survives a
     /// parse/re-emit round trip unchanged, `;` prefixes and flush included.
     #[test]
-    fn a_trace_stream_round_trips() {
-        let cg3 = concat!(
-            "\"<Mun>\"\n",
-            "\t\"mun\" Pron Sg1 Nom\n",
-            ";\t\"mun\" Pron Sg1 Gen\n",
-            ";\t\t\"mun\" Pron Sg1 Ess\n",
-            ":\\n\n",
-            "<STREAMCMD:FLUSH>\n",
-        );
-
-        assert_eq!(Output::new(cg3).to_string(), cg3);
+    fn a_trace_stream_round_trips() -> Result<(), String> {
+        fn step() -> String {
+            let output = Output::new(TRACE);
+            std::fmt::from_fn(|f| std::fmt::Display::fmt(&output, f)).to_string()
+        }
+        written_unchanged(step())
     }
 
-    // [spec:drt:sem:cg3.sentences+1/test]
-    /// A CLB the grammar removed must not still break the sentence — that is
-    /// exactly the disambiguation the rule just rejected.
-    #[test]
-    fn a_removed_clb_does_not_split_the_sentence() {
-        let cg3 = concat!(
-            "\"<foo>\"\n",
-            "\t\"foo\" N Sg Nom\n",
-            ": \n",
-            "\"<.>\"\n",
-            ";\t\".\" CLB\n",
-            "\t\".\" N Sg Nom\n",
-            ": \n",
-            "\"<bar>\"\n",
-            "\t\"bar\" N Sg Nom\n",
-        );
-
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-
-        // Treating the removed CLB as live would split this into two.
-        assert_eq!(sentences, vec!["foo . bar"]);
-    }
-
-    // [spec:drt:req:cg3.sentences.drt+2/test]
-    /// `cohort_opts` is first-wins, so a removed reading's `<DRT-*>` tag could
-    /// otherwise shadow the kept reading's value.
-    #[test]
-    fn a_removed_reading_does_not_shadow_drt_opts() {
-        let cg3 = concat!(
-            "\"<Hello>\"\n",
-            ";\t\"Hello\" N <DRT-PROSODY-RATE:slow>\n",
-            "\t\"Hello\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n",
-            "\"<.>\"\n",
-            "\t\".\" CLB <W:0.0>\n",
-        );
-
-        let breakers = crate::modules::cg3_util::default_sentence_breakers();
-        let sentences = extract_sentences(cg3, SentenceMode::SurfaceForm, &breakers);
-
-        assert_eq!(sentences.len(), 1);
-        assert!(
-            sentences[0].starts_with("\x1FOPTS:pace=1.25;prosody-rate=fast\x1F"),
-            "got: {:?}",
-            sentences[0]
-        );
-    }
-
-    // [spec:drt:def:cg3.stream/test]
-    /// Blank lines are dropped wherever they appear, not just at end of stream.
-    #[test]
-    fn blank_lines_between_cohorts_are_dropped() {
-        let cg3 = "\n\"<a>\"\n\t\"a\" N\n\n\n\"<b>\"\n\t\"b\" N\n\n";
-
-        let cohorts = Output::new(cg3)
-            .iter()
-            .filter_map(Result::ok)
-            .map(|b| match b {
-                Block::Cohort(c) => format!("cohort:{}", c.word_form),
-                Block::Escaped(t) => format!("escaped:{t}"),
-                Block::StreamCmd(t) => format!("streamcmd:{t}"),
-                Block::Text(t) => format!("text:{t}"),
-            })
-            .collect::<Vec<_>>();
-
-        assert_eq!(cohorts, vec!["cohort:a", "cohort:b"]);
+    fn written_unchanged(written: String) -> Result<(), String> {
+        if written == TRACE {
+            Ok(())
+        } else {
+            Err(format!("wrote {written:?}"))
+        }
     }
 }
 
@@ -1884,18 +1657,11 @@ mod sentences_tests {
 /// `forward()` calls must never be handed each other's output. `mwesplit` is
 /// the only such command that needs no model file, so it stands in for all of
 /// them here; the mechanism itself is tested in `crate::util::worker`.
-#[cfg(all(test, feature = "fs"))]
+#[cfg(test)]
+#[cfg(feature = "fs")]
 mod worker_attribution_tests {
     use super::*;
     use crate::modules::DataRef;
-
-    fn test_context() -> Arc<Context> {
-        Arc::new(Context {
-            data: DataRef::Path(std::path::PathBuf::from(".")),
-            dev: false,
-            base_path: None,
-        })
-    }
 
     fn cg3_input(word: &str) -> String {
         format!("\"<{word}>\"\n\t\"{word}\" N <W:0.0>\n")
@@ -1903,44 +1669,61 @@ mod worker_attribution_tests {
 
     // [spec:drt:sem:cg3.mwesplit/test]
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn concurrent_callers_each_receive_their_own_output() {
-        let cmd = Mwesplit::new(test_context(), HashMap::new())
-            .await
-            .expect("mwesplit command");
+    async fn concurrent_callers_each_receive_their_own_output() -> Result<(), String> {
+        async fn step() -> Vec<(String, String)> {
+            let context = Arc::new(Context {
+                data: DataRef::Path(std::path::PathBuf::from(".")),
+                dev: false,
+                base_path: None,
+            });
+            let cmd = Mwesplit::new(context, HashMap::new())
+                .await
+                .expect("mwesplit command");
 
-        let words: Vec<String> = (0..8).map(|i| format!("cohortnumber{i}")).collect();
+            let words: Vec<String> = (0..8).map(|i| format!("cohortnumber{i}")).collect();
 
-        let mut tasks = Vec::new();
-        for word in words.clone() {
-            let cmd = cmd.clone();
-            tasks.push(tokio::spawn(async move {
-                let out = cmd
-                    .forward(
-                        PipelineValue::String(cg3_input(&word)),
-                        Arc::new(serde_json::Value::Null),
-                    )
-                    .await
-                    .expect("forward");
-                let out = out.into_iter().next().expect("one value");
-                (word, out.try_into_string().expect("string output"))
-            }));
+            let mut tasks = Vec::new();
+            for word in words.clone() {
+                let cmd = cmd.clone();
+                tasks.push(tokio::spawn(async move {
+                    let out = cmd
+                        .forward(
+                            PipelineValue::String(cg3_input(&word)),
+                            Arc::new(serde_json::Value::Null),
+                        )
+                        .await
+                        .expect("forward");
+                    let out = out.into_iter().next().expect("one value");
+                    (word, out.try_into_string().expect("string output"))
+                }));
+            }
+
+            let mut outputs = Vec::new();
+            for task in tasks {
+                outputs.push(task.await.expect("join"));
+            }
+            outputs
         }
+        each_got_its_own_word(step().await)
+    }
 
-        for task in tasks {
-            let (word, output) = task.await.expect("join");
-            assert!(
-                output.contains(&format!("\"<{word}>\"")),
-                "caller for {word:?} got: {output:?}"
-            );
-            for other in &words {
-                if other != &word {
-                    assert!(
-                        !output.contains(&format!("\"<{other}>\"")),
+    fn each_got_its_own_word(outputs: Vec<(String, String)>) -> Result<(), String> {
+        if outputs.len() != 8 {
+            return Err(format!("{} of 8 callers answered", outputs.len()));
+        }
+        for (word, output) in &outputs {
+            if !output.contains(&format!("\"<{word}>\"")) {
+                return Err(format!("caller for {word:?} got: {output:?}"));
+            }
+            for (other, _) in &outputs {
+                if other != word && output.contains(&format!("\"<{other}>\"")) {
+                    return Err(format!(
                         "caller for {word:?} received {other:?}'s output: {output:?}"
-                    );
+                    ));
                 }
             }
         }
+        Ok(())
     }
 
     // [spec:drt:sem:cg3.mwesplit/test]
@@ -1948,52 +1731,69 @@ mod worker_attribution_tests {
     /// input reached the worker must not leave its output behind for whoever
     /// asks next.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn abandoned_forward_does_not_poison_the_next_caller() {
-        let cmd = Mwesplit::new(test_context(), HashMap::new())
-            .await
-            .expect("mwesplit command");
+    async fn abandoned_forward_does_not_poison_the_next_caller() -> Result<(), String> {
+        async fn step() -> Vec<String> {
+            let context = Arc::new(Context {
+                data: DataRef::Path(std::path::PathBuf::from(".")),
+                dev: false,
+                base_path: None,
+            });
+            let cmd = Mwesplit::new(context, HashMap::new())
+                .await
+                .expect("mwesplit command");
 
-        // Big enough that the worker is still busy when the caller walks away.
-        let abandoned_input = (0..4000)
-            .map(|i| cg3_input(&format!("abandonedword{i}")))
-            .collect::<String>();
+            // Big enough that the worker is still busy when the caller walks away.
+            let abandoned_input = (0..4000)
+                .map(|i| cg3_input(&format!("abandonedword{i}")))
+                .collect::<String>();
 
-        let abandoned = tokio::time::timeout(
-            std::time::Duration::from_millis(5),
-            cmd.clone().forward(
-                PipelineValue::String(abandoned_input),
-                Arc::new(serde_json::Value::Null),
-            ),
-        )
-        .await;
-        assert!(
-            abandoned.is_err(),
-            "the first forward should have timed out"
-        );
-
-        // Give the worker time to finish the abandoned request.
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-        let output = cmd
-            .clone()
-            .forward(
-                PipelineValue::String(cg3_input("secondcaller")),
-                Arc::new(serde_json::Value::Null),
+            let abandoned = tokio::time::timeout(
+                std::time::Duration::from_millis(5),
+                cmd.clone().forward(
+                    PipelineValue::String(abandoned_input),
+                    Arc::new(serde_json::Value::Null),
+                ),
             )
-            .await
-            .expect("forward")
-            .into_iter()
-            .next()
-            .expect("one value")
-            .try_into_string()
-            .expect("string output");
+            .await;
+            let timed_out = format!("the first forward timed out: {}", abandoned.is_err());
 
+            // Give the worker time to finish the abandoned request.
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+
+            let output = cmd
+                .clone()
+                .forward(
+                    PipelineValue::String(cg3_input("secondcaller")),
+                    Arc::new(serde_json::Value::Null),
+                )
+                .await
+                .expect("forward")
+                .into_iter()
+                .next()
+                .expect("one value")
+                .try_into_string()
+                .expect("string output");
+            vec![timed_out, output]
+        }
+        the_next_caller_gets_its_own(step().await)
+    }
+
+    fn the_next_caller_gets_its_own(seen: Vec<String>) -> Result<(), String> {
+        let [timed_out, output] = seen.as_slice() else {
+            return Err(format!("got {} values, not 2", seen.len()));
+        };
+        if timed_out != "the first forward timed out: true" {
+            return Err(timed_out.clone());
+        }
         // Keep the failure message readable: the wrong output here is the
         // 4000-cohort stream.
         let preview = output.chars().take(120).collect::<String>();
-        assert!(
-            output.contains("\"<secondcaller>\"") && !output.contains("abandonedword"),
-            "second caller received the abandoned caller's output, starting: {preview:?}"
-        );
+        if output.contains("\"<secondcaller>\"") && !output.contains("abandonedword") {
+            Ok(())
+        } else {
+            Err(format!(
+                "second caller received the abandoned caller's output, starting: {preview:?}"
+            ))
+        }
     }
 }

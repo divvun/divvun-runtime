@@ -73,6 +73,7 @@ impl<'a> AssetGlob<'a> {
     }
 
     // [spec:drt:req:bundle.assets.glob.links]
+    // [spec:drt:req:bundle.assets.links]
     /// The asset paths, `@` paths for a development pattern, of the files
     /// under `dir`, the host directory [`dir`](Self::dir) names, that match,
     /// links followed, so that a file is found under each path that reaches
@@ -141,6 +142,7 @@ fn match_components<P: AsRef<str>>(pattern: &[&str], path: &[P]) -> bool {
     }
 }
 
+// [spec:drt:req:bundle.assets.glob+3]
 /// Whether `name` matches `pattern`, a component in which `*` matches any
 /// run of characters and `?` any one.
 fn match_component(pattern: &str, name: &str) -> bool {
@@ -265,58 +267,162 @@ fn walk_dir(
 mod tests {
     use super::*;
 
-    // [spec:drt:req:bundle.assets.glob+3/test]
-    #[test]
-    fn a_star_stays_within_its_component() {
-        let glob = AssetGlob::new("errors-*.ftl");
-        assert!(glob.matches("errors-en.ftl"));
-        assert!(glob.matches("errors-.ftl"));
-        assert!(!glob.matches("errors-x/y.ftl"));
-        assert!(!glob.matches("sub/errors-en.ftl"));
-        assert!(!glob.matches("errors-en.ftl.bak"));
+    fn same<T: PartialEq<U> + std::fmt::Debug, U: std::fmt::Debug>(
+        seen: &[T],
+        want: &[U],
+    ) -> Result<(), String> {
+        if seen == want {
+            Ok(())
+        } else {
+            Err(format!("got {seen:#?}\nwant {want:#?}"))
+        }
     }
 
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[test]
-    fn stars_and_question_marks_backtrack() {
-        assert!(match_component("a*b*c", "aXbYbZc"));
-        assert!(match_component("*.?", "x.y"));
-        assert!(match_component("**", "anything"));
-        assert!(!match_component("a*b", "aXc"));
-        assert!(!match_component("?", ""));
-        assert!(match_component("é?", "éü"));
+    fn a_star_stays_within_its_component() -> Result<(), String> {
+        fn step() -> Vec<&'static str> {
+            let glob = AssetGlob::new("errors-*.ftl");
+            let paths = [
+                "errors-en.ftl",
+                "errors-.ftl",
+                "errors-x/y.ftl",
+                "sub/errors-en.ftl",
+                "errors-en.ftl.bak",
+            ];
+            paths
+                .into_iter()
+                .filter(|path| glob.matches(path))
+                .collect()
+        }
+        only_the_locale_files_match(step())
+    }
+
+    fn only_the_locale_files_match(matched: Vec<&'static str>) -> Result<(), String> {
+        same(&matched, &["errors-en.ftl", "errors-.ftl"])?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[test]
-    fn double_star_takes_any_number_of_components() {
-        let glob = AssetGlob::new("models/**/*.hfst");
-        assert!(glob.matches("models/a.hfst"));
-        assert!(glob.matches("models/x/y/a.hfst"));
-        assert!(!glob.matches("other/a.hfst"));
-        assert!(AssetGlob::new("**").matches("a/b/c"));
+    fn stars_and_question_marks_backtrack() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let names = [
+                ("a*b*c", "aXbYbZc"),
+                ("*.?", "x.y"),
+                ("**", "anything"),
+                ("a*b", "aXc"),
+                ("?", ""),
+                ("é?", "éü"),
+            ];
+            (names.into_iter())
+                .filter(|(pattern, name)| match_component(pattern, name))
+                .map(|(pattern, name)| format!("{pattern} ~ {name}"))
+                .collect()
+        }
+        components_backtrack(step())
+    }
+
+    fn components_backtrack(matched: Vec<String>) -> Result<(), String> {
+        same(
+            &matched,
+            &["a*b*c ~ aXbYbZc", "*.? ~ x.y", "** ~ anything", "é? ~ éü"],
+        )?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[test]
-    fn a_trailing_double_star_takes_one_or_more() {
-        let glob = AssetGlob::new("models/**");
-        assert!(glob.matches("models/a.hfst"));
-        assert!(glob.matches("models/sub/b.hfst"));
-        assert!(!glob.matches("models"));
-        assert!(AssetGlob::new("a/**/b").matches("a/b"));
-        assert!(!AssetGlob::new("**").matches(""));
+    fn double_star_takes_any_number_of_components() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let paths = [
+                ("models/**/*.hfst", "models/a.hfst"),
+                ("models/**/*.hfst", "models/x/y/a.hfst"),
+                ("models/**/*.hfst", "other/a.hfst"),
+                ("**", "a/b/c"),
+            ];
+            (paths.into_iter())
+                .filter(|(pattern, path)| AssetGlob::new(pattern).matches(path))
+                .map(|(pattern, path)| format!("{pattern} ~ {path}"))
+                .collect()
+        }
+        any_depth_matches(step())
+    }
+
+    fn any_depth_matches(matched: Vec<String>) -> Result<(), String> {
+        let want = [
+            "models/**/*.hfst ~ models/a.hfst",
+            "models/**/*.hfst ~ models/x/y/a.hfst",
+            "** ~ a/b/c",
+        ];
+        same(&matched, &want)?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[test]
-    fn the_literal_directory_is_where_walks_start() {
-        assert_eq!(AssetGlob::new("./models//sub/*.hfst").dir(), "models/sub");
-        assert_eq!(AssetGlob::new("@../data/*/x.ftl").dir(), "@../data");
-        assert_eq!(AssetGlob::new("a/b").dir(), "a");
-        assert_eq!(AssetGlob::new("*.ftl").dir(), "");
-        assert_eq!(AssetGlob::new("").dir(), "");
-        assert!(!AssetGlob::new("").matches("x"));
+    fn a_trailing_double_star_takes_one_or_more() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let paths = [
+                ("models/**", "models/a.hfst"),
+                ("models/**", "models/sub/b.hfst"),
+                ("models/**", "models"),
+                ("a/**/b", "a/b"),
+                ("**", ""),
+            ];
+            (paths.into_iter())
+                .filter(|(pattern, path)| AssetGlob::new(pattern).matches(path))
+                .map(|(pattern, path)| format!("{pattern} ~ {path}"))
+                .collect()
+        }
+        something_under_matches(step())
+    }
+
+    fn something_under_matches(matched: Vec<String>) -> Result<(), String> {
+        let want = [
+            "models/** ~ models/a.hfst",
+            "models/** ~ models/sub/b.hfst",
+            "a/**/b ~ a/b",
+        ];
+        same(&matched, &want)?;
+        Ok(())
+    }
+
+    // [spec:drt:req:bundle.assets.glob+3/test]
+    #[test]
+    fn the_literal_directory_is_where_walks_start() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let patterns = [
+                "./models//sub/*.hfst",
+                "@../data/*/x.ftl",
+                "a/b",
+                "*.ftl",
+                "",
+            ];
+            let mut seen: Vec<String> = (patterns.into_iter())
+                .map(|pattern| {
+                    let dir = AssetGlob::new(pattern).dir();
+                    format!("{pattern} -> {dir}")
+                })
+                .collect();
+            let matched = AssetGlob::new("").matches("x");
+            seen.push(format!("matches x: {matched}"));
+            seen
+        }
+        walks_start_at_the_literal_directory(step())
+    }
+
+    fn walks_start_at_the_literal_directory(seen: Vec<String>) -> Result<(), String> {
+        let want = [
+            "./models//sub/*.hfst -> models/sub",
+            "@../data/*/x.ftl -> @../data",
+            "a/b -> a",
+            "*.ftl -> ",
+            " -> ",
+            "matches x: false",
+        ];
+        same(&seen, &want)?;
+        Ok(())
     }
 
     /// A new directory holding an empty file at each of `paths`.
@@ -331,95 +437,164 @@ mod tests {
         dir
     }
 
-    /// What `pattern` matches under `root`, walked from the directory its
-    /// literal components name there, as `load_files_glob` walks it.
-    #[cfg(feature = "fs")]
-    fn walked(pattern: &str, root: &Path) -> Vec<String> {
-        let glob = AssetGlob::new(pattern);
-        let dir = root.join(glob.dir().trim_start_matches('@'));
-        let mut found = glob.walk(&dir, &mut |_| Ok(())).unwrap();
-        found.sort();
-        found
-    }
-
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[cfg(feature = "fs")]
     #[test]
-    fn a_walk_gives_asset_paths_from_its_root() {
-        let dir = tree(&["x.ftl", "m/a.hfst", "m/s/b.hfst", "m/s/t/c.hfst"]);
-        let root = dir.path();
+    fn a_walk_gives_asset_paths_from_its_root() -> Result<(), String> {
+        /// What each pattern matches under a tree, walked from the directory
+        /// its literal components name there, as `load_files_glob` walks it.
+        fn step() -> Vec<Vec<String>> {
+            let root = tree(&["x.ftl", "m/a.hfst", "m/s/b.hfst", "m/s/t/c.hfst"]);
+            let patterns = [
+                "m/*.hfst",
+                "m/*/*.hfst",
+                "*/s/?.hfst",
+                "m/**/*.hfst",
+                "m/s/**",
+                "**/x.ftl",
+                "@./m/s/*.hfst",
+                "x.ftl",
+                "nowhere/*",
+                "nowhere/**",
+                "x.ftl/*",
+                "m",
+            ];
+            (patterns.into_iter())
+                .map(|pattern| {
+                    let glob = AssetGlob::new(pattern);
+                    let dir = root.path().join(glob.dir().trim_start_matches('@'));
+                    let mut found = glob.walk(&dir, &mut |_| Ok(())).unwrap();
+                    found.sort();
+                    found
+                })
+                .collect()
+        }
+        walks_give_asset_paths(step())
+    }
 
-        assert_eq!(walked("m/*.hfst", root), ["m/a.hfst"]);
-        assert_eq!(walked("m/*/*.hfst", root), ["m/s/b.hfst"]);
-        assert_eq!(walked("*/s/?.hfst", root), ["m/s/b.hfst"]);
-        assert_eq!(
-            walked("m/**/*.hfst", root),
-            ["m/a.hfst", "m/s/b.hfst", "m/s/t/c.hfst"]
-        );
-        assert_eq!(walked("m/s/**", root), ["m/s/b.hfst", "m/s/t/c.hfst"]);
-        assert_eq!(walked("**/x.ftl", root), ["x.ftl"]);
-        assert_eq!(walked("@./m/s/*.hfst", root), ["@m/s/b.hfst"]);
-        assert_eq!(walked("x.ftl", root), ["x.ftl"]);
-        assert!(walked("nowhere/*", root).is_empty());
-        assert!(walked("nowhere/**", root).is_empty());
-        assert!(walked("x.ftl/*", root).is_empty());
-        assert!(walked("m", root).is_empty());
+    fn walks_give_asset_paths(found: Vec<Vec<String>>) -> Result<(), String> {
+        let want: [&[&str]; 12] = [
+            &["m/a.hfst"],
+            &["m/s/b.hfst"],
+            &["m/s/b.hfst"],
+            &["m/a.hfst", "m/s/b.hfst", "m/s/t/c.hfst"],
+            &["m/s/b.hfst", "m/s/t/c.hfst"],
+            &["x.ftl"],
+            &["@m/s/b.hfst"],
+            &["x.ftl"],
+            &[],
+            &[],
+            &[],
+            &[],
+        ];
+        same(&found, &want)?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn walks_go_only_as_deep_as_the_pattern() {
-        use std::os::unix::fs::PermissionsExt;
+    fn walks_go_only_as_deep_as_the_pattern() -> Result<(), String> {
+        // As root the lock does not hold and the deep walk reads the
+        // directory, so then only the shallow walk is judged.
+        fn step() -> Vec<Result<Vec<String>, String>> {
+            use std::os::unix::fs::PermissionsExt;
 
-        let dir = tree(&["m/a.hfst", "m/locked/b.hfst"]);
-        let locked = dir.path().join("m/locked");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let readable = std::fs::read_dir(&locked).is_ok();
-        let shallow = AssetGlob::new("m/*.hfst").walk(&dir.path().join("m"), &mut |_| Ok(()));
-        let deep = AssetGlob::new("m/**/*.hfst").walk(&dir.path().join("m"), &mut |_| Ok(()));
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let dir = tree(&["m/a.hfst", "m/locked/b.hfst"]);
+            let locked = dir.path().join("m/locked");
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let readable = std::fs::read_dir(&locked).is_ok();
+            let shallow = AssetGlob::new("m/*.hfst").walk(&dir.path().join("m"), &mut |_| Ok(()));
+            let deep = AssetGlob::new("m/**/*.hfst").walk(&dir.path().join("m"), &mut |_| Ok(()));
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        assert_eq!(shallow.unwrap(), ["m/a.hfst"]);
-        if !readable {
-            let error = deep.unwrap_err();
-            assert!(format!("{error:?}").contains("locked"), "{error:?}");
+            let walks = if readable {
+                vec![shallow]
+            } else {
+                vec![shallow, deep]
+            };
+            (walks.into_iter())
+                .map(|walk| walk.map_err(|e| format!("{e:?}")))
+                .collect()
+        }
+        only_the_deep_walk_meets_the_lock(step())
+    }
+
+    fn only_the_deep_walk_meets_the_lock(
+        walks: Vec<Result<Vec<String>, String>>,
+    ) -> Result<(), String> {
+        match walks.as_slice() {
+            [Ok(shallow)] | [Ok(shallow), Err(..)] if shallow != &["m/a.hfst"] => {
+                Err(format!("the shallow walk found {shallow:?}"))
+            }
+            [Ok(..)] => Ok(()),
+            [Ok(..), Err(deep)] if deep.contains("locked") => Ok(()),
+            other => Err(format!("walked {other:#?}")),
         }
     }
 
     // [spec:drt:req:bundle.assets.glob+3/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn links_are_followed_but_not_round_loops() {
-        let dir = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("sub")).unwrap();
-        std::fs::write(dir.path().join("x.ftl"), "").unwrap();
-        std::fs::write(outside.path().join("y.ftl"), "").unwrap();
-        std::os::unix::fs::symlink(dir.path(), dir.path().join("sub/back")).unwrap();
-        std::os::unix::fs::symlink(outside.path(), dir.path().join("sub/out")).unwrap();
+    fn links_are_followed_but_not_round_loops() -> Result<(), String> {
+        fn step() -> Vec<Vec<String>> {
+            let dir = tempfile::tempdir().unwrap();
+            let outside = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join("sub")).unwrap();
+            std::fs::write(dir.path().join("x.ftl"), "").unwrap();
+            std::fs::write(outside.path().join("y.ftl"), "").unwrap();
+            std::os::unix::fs::symlink(dir.path(), dir.path().join("sub/back")).unwrap();
+            std::os::unix::fs::symlink(outside.path(), dir.path().join("sub/out")).unwrap();
 
-        let mut found = AssetGlob::new("**/*.ftl")
-            .walk(dir.path(), &mut |_| Ok(()))
-            .unwrap();
-        found.sort();
-        assert_eq!(found, ["sub/out/y.ftl", "x.ftl"]);
-        let mut found = AssetGlob::new("sub/*/*.ftl")
-            .walk(&dir.path().join("sub"), &mut |_| Ok(()))
-            .unwrap();
-        found.sort();
-        assert_eq!(found, ["sub/back/x.ftl", "sub/out/y.ftl"]);
+            let mut everywhere = AssetGlob::new("**/*.ftl")
+                .walk(dir.path(), &mut |_| Ok(()))
+                .unwrap();
+            everywhere.sort();
+            let mut under_sub = AssetGlob::new("sub/*/*.ftl")
+                .walk(&dir.path().join("sub"), &mut |_| Ok(()))
+                .unwrap();
+            under_sub.sort();
+            vec![everywhere, under_sub]
+        }
+        each_link_followed_once(step())
+    }
+
+    fn each_link_followed_once(found: Vec<Vec<String>>) -> Result<(), String> {
+        let want: [&[&str]; 2] = [
+            &["sub/out/y.ftl", "x.ftl"],
+            &["sub/back/x.ftl", "sub/out/y.ftl"],
+        ];
+        same(&found, &want)?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.glob.links/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn a_linked_sibling_gives_both_paths_in_order() {
-        let dir = tree(&["a/s/y.ftl", "a/x.ftl", "c/x.ftl", "d/x.ftl", "e/x.ftl"]);
-        std::os::unix::fs::symlink("a", dir.path().join("b")).unwrap();
-        std::os::unix::fs::symlink("../c", dir.path().join("e/f")).unwrap();
+    fn a_linked_sibling_gives_both_paths_in_order() -> Result<(), String> {
+        fn step() -> Vec<Vec<String>> {
+            let dir = tree(&["a/s/y.ftl", "a/x.ftl", "c/x.ftl", "d/x.ftl", "e/x.ftl"]);
+            std::os::unix::fs::symlink("a", dir.path().join("b")).unwrap();
+            std::os::unix::fs::symlink("../c", dir.path().join("e/f")).unwrap();
 
-        let expected = [
+            let mut found: Vec<Vec<String>> = (0..3)
+                .map(|_| {
+                    AssetGlob::new("**/*.ftl")
+                        .walk(dir.path(), &mut |_| Ok(()))
+                        .unwrap()
+                })
+                .collect();
+            let siblings = AssetGlob::new("*/x.ftl")
+                .walk(dir.path(), &mut |_| Ok(()))
+                .unwrap();
+            found.push(siblings);
+            found
+        }
+        both_paths_in_order(step())
+    }
+
+    fn both_paths_in_order(found: Vec<Vec<String>>) -> Result<(), String> {
+        let every: &[&str] = &[
             "a/s/y.ftl",
             "a/x.ftl",
             "b/s/y.ftl",
@@ -429,84 +604,93 @@ mod tests {
             "e/f/x.ftl",
             "e/x.ftl",
         ];
-        for _ in 0..3 {
-            let found = AssetGlob::new("**/*.ftl")
-                .walk(dir.path(), &mut |_| Ok(()))
-                .unwrap();
-            assert_eq!(found, expected);
-        }
-        let found = AssetGlob::new("*/x.ftl")
-            .walk(dir.path(), &mut |_| Ok(()))
-            .unwrap();
-        assert_eq!(
-            found,
-            ["a/x.ftl", "b/x.ftl", "c/x.ftl", "d/x.ftl", "e/x.ftl"]
-        );
+        let siblings: &[&str] = &["a/x.ftl", "b/x.ftl", "c/x.ftl", "d/x.ftl", "e/x.ftl"];
+        same(&found, &[every, every, every, siblings])?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.glob.links/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn a_walk_round_a_link_loop_ends() {
-        let dir = tree(&["a/x.ftl", "b/y.ftl", "c/z.ftl"]);
-        std::os::unix::fs::symlink(".", dir.path().join("a/self")).unwrap();
-        std::os::unix::fs::symlink("../b", dir.path().join("a/to-b")).unwrap();
-        std::os::unix::fs::symlink("..", dir.path().join("a/up")).unwrap();
-        std::os::unix::fs::symlink("../a", dir.path().join("b/to-a")).unwrap();
+    fn a_walk_round_a_link_loop_ends() -> Result<(), String> {
+        fn step() -> Vec<Vec<String>> {
+            let dir = tree(&["a/x.ftl", "b/y.ftl", "c/z.ftl"]);
+            std::os::unix::fs::symlink(".", dir.path().join("a/self")).unwrap();
+            std::os::unix::fs::symlink("../b", dir.path().join("a/to-b")).unwrap();
+            std::os::unix::fs::symlink("..", dir.path().join("a/up")).unwrap();
+            std::os::unix::fs::symlink("../a", dir.path().join("b/to-a")).unwrap();
 
-        let found = AssetGlob::new("**/*.ftl")
-            .walk(dir.path(), &mut |_| Ok(()))
-            .unwrap();
-        assert_eq!(
-            found,
-            [
+            let from_root = AssetGlob::new("**/*.ftl")
+                .walk(dir.path(), &mut |_| Ok(()))
+                .unwrap();
+            let from_b = AssetGlob::new("**/*.ftl")
+                .walk(&dir.path().join("b"), &mut |_| Ok(()))
+                .unwrap();
+            vec![from_root, from_b]
+        }
+        loops_walked_once(step())
+    }
+
+    fn loops_walked_once(found: Vec<Vec<String>>) -> Result<(), String> {
+        let want: [&[&str]; 2] = [
+            &[
                 "a/to-b/y.ftl",
                 "a/x.ftl",
                 "b/to-a/x.ftl",
                 "b/y.ftl",
-                "c/z.ftl"
-            ]
-        );
-        let found = AssetGlob::new("**/*.ftl")
-            .walk(&dir.path().join("b"), &mut |_| Ok(()))
-            .unwrap();
-        assert_eq!(found, ["to-a/up/c/z.ftl", "to-a/x.ftl", "y.ftl"]);
+                "c/z.ftl",
+            ],
+            &["to-a/up/c/z.ftl", "to-a/x.ftl", "y.ftl"],
+        ];
+        same(&found, &want)?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.links/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn a_walk_asks_before_entering_a_linked_directory() {
-        let dir = tree(&["m/a.ftl", "x.ftl"]);
-        std::os::unix::fs::symlink("m", dir.path().join("n")).unwrap();
-        std::os::unix::fs::symlink("x.ftl", dir.path().join("y.ftl")).unwrap();
+    fn a_walk_asks_before_entering_a_linked_directory() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let dir = tree(&["m/a.ftl", "x.ftl"]);
+            std::os::unix::fs::symlink("m", dir.path().join("n")).unwrap();
+            std::os::unix::fs::symlink("x.ftl", dir.path().join("y.ftl")).unwrap();
 
-        let mut asked = Vec::new();
-        let mut found = AssetGlob::new("*/*.ftl")
-            .walk(dir.path(), &mut |link| {
-                asked.push(link.to_string());
-                Ok(())
-            })
-            .unwrap();
-        found.sort();
-        assert_eq!(found, ["m/a.ftl", "n/a.ftl"]);
-        assert_eq!(asked, ["n"]);
+            let mut asked = Vec::new();
+            let mut found = AssetGlob::new("*/*.ftl")
+                .walk(dir.path(), &mut |link| {
+                    asked.push(link.to_string());
+                    Ok(())
+                })
+                .unwrap();
+            found.sort();
+            let nested = format!("`*/*.ftl` found {found:?}, asked about {asked:?}");
 
-        let mut asked = Vec::new();
-        let found = AssetGlob::new("*.ftl")
-            .walk(dir.path(), &mut |link| {
-                asked.push(link.to_string());
-                Ok(())
-            })
-            .unwrap();
-        assert_eq!(found.len(), 2, "x.ftl and y.ftl");
-        assert!(asked.is_empty(), "{asked:?}");
+            let mut asked = Vec::new();
+            let found = AssetGlob::new("*.ftl")
+                .walk(dir.path(), &mut |link| {
+                    asked.push(link.to_string());
+                    Ok(())
+                })
+                .unwrap();
+            let flat = format!("`*.ftl` found {}, asked about {asked:?}", found.len());
 
-        let refused = AssetGlob::new("**/*.ftl")
-            .walk(dir.path(), &mut |link| {
-                Err(Error::msg(format!("no {link}")))
-            })
-            .unwrap_err();
-        assert_eq!(refused.to_string(), "no n");
+            let refused = AssetGlob::new("**/*.ftl")
+                .walk(dir.path(), &mut |link| {
+                    Err(Error::msg(format!("no {link}")))
+                })
+                .map_err(|e| e.to_string());
+            vec![nested, flat, format!("`**/*.ftl` gave {refused:?}")]
+        }
+        asked_before_each_link(step())
+    }
+
+    fn asked_before_each_link(seen: Vec<String>) -> Result<(), String> {
+        let want = [
+            r#"`*/*.ftl` found ["m/a.ftl", "n/a.ftl"], asked about ["n"]"#,
+            "`*.ftl` found 2, asked about []",
+            r#"`**/*.ftl` gave Err("no n")"#,
+        ];
+        same(&seen, &want)?;
+        Ok(())
     }
 }

@@ -52,37 +52,71 @@ fn edit_rules(dir: &Path) {
 
 // [spec:drt:req:cg3.vislcg3.cache/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_share_a_grammar_while_one_holds_it() {
-    let (_dir, context) = bundle();
-    let key = context.file_identity("main.cg3").unwrap();
+async fn commands_share_a_grammar_while_one_holds_it() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let (_dir, context) = bundle();
+        let key = context.file_identity("main.cg3").unwrap();
 
-    let first = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
-    let held = cache_peek(&GRAMMAR_CACHE, &key).expect("the command holds its grammar");
-    let second = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
-    let shared = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
-    assert!(
-        Arc::ptr_eq(&held, &shared),
-        "the second command loaded again"
-    );
+        let first = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+        let held = cache_peek(&GRAMMAR_CACHE, &key).expect("the command holds its grammar");
+        let second = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+        let shared = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
+        let one = Arc::ptr_eq(&held, &shared);
 
-    drop((first, second, held, shared));
-    assert!(cache_peek(&GRAMMAR_CACHE, &key).is_none());
+        drop((first, second, held, shared));
+        let left = cache_peek(&GRAMMAR_CACHE, &key).is_some();
+        vec![
+            format!("one grammar for both: {one}"),
+            format!("held once both drop: {left}"),
+        ]
+    }
+    shared_until_dropped(step().await)
+}
+
+fn shared_until_dropped(seen: Vec<String>) -> Result<(), String> {
+    let want = ["one grammar for both: true", "held once both drop: false"];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("got {seen:?}, want {want:?}"))
+    }
 }
 
 // [spec:drt:req:cg3.vislcg3.cache/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn an_edited_include_gives_a_new_grammar() {
-    let (dir, context) = bundle();
-    let key = context.file_identity("main.cg3").unwrap();
+async fn an_edited_include_gives_a_new_grammar() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let (dir, context) = bundle();
+        let key = context.file_identity("main.cg3").unwrap();
 
-    let _first = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
-    let old = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
-    assert!(old.current(&context));
+        let _first = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+        let old = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
+        let before = old.current(&context);
 
-    edit_rules(dir.path());
-    assert!(!old.current(&context));
-    let _second = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
-    let new = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
-    assert!(!Arc::ptr_eq(&old, &new), "the edited include was not read");
-    assert!(new.current(&context));
+        edit_rules(dir.path());
+        let after = old.current(&context);
+        let _second = Vislcg3::new(Arc::clone(&context), args()).await.unwrap();
+        let new = cache_peek(&GRAMMAR_CACHE, &key).unwrap();
+        vec![
+            format!("current before the edit: {before}"),
+            format!("current after it: {after}"),
+            format!("loaded again: {}", !Arc::ptr_eq(&old, &new)),
+            format!("the new one current: {}", new.current(&context)),
+        ]
+    }
+    the_edit_loads_it_again(step().await)
+}
+
+fn the_edit_loads_it_again(seen: Vec<String>) -> Result<(), String> {
+    let want = [
+        "current before the edit: true",
+        "current after it: false",
+        "loaded again: true",
+        "the new one current: true",
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("got {seen:?}, want {want:?}"))
+    }
 }

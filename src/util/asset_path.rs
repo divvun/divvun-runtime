@@ -92,6 +92,7 @@ pub(crate) struct Lexical<'a> {
 }
 
 impl<'a> Lexical<'a> {
+    // [spec:drt:req:bundle.assets.confined+1]
     pub(crate) fn of(path: &'a str) -> Lexical<'a> {
         let mut lexical = Lexical {
             absolute: path.starts_with('/'),
@@ -129,38 +130,87 @@ impl std::fmt::Display for Lexical<'_> {
 mod tests {
     use super::*;
 
-    // [spec:drt:req:bundle.assets.confined+1/test]
-    #[test]
-    fn paths_within_the_assets_are_read_lexically() {
-        for (path, read) in [
-            ("a/b.hfst", "a/b.hfst"),
-            ("./a//b.hfst", "a/b.hfst"),
-            ("a/../b.hfst", "b.hfst"),
-            ("a/b/../../c", "c"),
-            ("a/~b@:c", "a/~b@:c"),
-            ("", ""),
-        ] {
-            assert_eq!(normalise(path).as_deref(), Ok(read), "{path}");
+    fn same<T: PartialEq<U> + std::fmt::Debug, U: std::fmt::Debug>(
+        seen: &[T],
+        want: &[U],
+    ) -> Result<(), String> {
+        if seen == want {
+            Ok(())
+        } else {
+            Err(format!("got {seen:#?}\nwant {want:#?}"))
         }
     }
 
     // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
-    fn paths_that_could_leave_the_assets_are_refused() {
-        for (path, why) in [
-            ("/etc/passwd", "an absolute path"),
-            ("C:/x", "a Windows drive"),
-            ("c:x", "a Windows drive"),
-            ("~/x", "a home directory"),
-            ("~user/x", "a home directory"),
-            ("a\\b", "a backslash"),
-            ("..\\x", "a backslash"),
-            ("../x", "outside the bundle's assets"),
-            ("a/../../x", "outside the bundle's assets"),
-            ("a/./../..", "outside the bundle's assets"),
-        ] {
-            let refused = normalise(path).unwrap_err();
-            assert!(refused.starts_with(why), "{path}: {refused}");
+    fn paths_within_the_assets_are_read_lexically() -> Result<(), String> {
+        fn step() -> Vec<Result<String, &'static str>> {
+            [
+                "a/b.hfst",
+                "./a//b.hfst",
+                "a/../b.hfst",
+                "a/b/../../c",
+                "a/~b@:c",
+                "",
+            ]
+            .into_iter()
+            .map(|path| normalise(path))
+            .collect()
+        }
+        read_within(step())
+    }
+
+    fn read_within(seen: Vec<Result<String, &'static str>>) -> Result<(), String> {
+        let want = ["a/b.hfst", "a/b.hfst", "b.hfst", "c", "a/~b@:c", ""];
+        let seen: Vec<_> = seen.iter().map(Result::as_deref).collect();
+        same(&seen, &want.map(Ok))?;
+        Ok(())
+    }
+
+    // [spec:drt:req:bundle.assets.confined+1/test]
+    #[test]
+    fn paths_that_could_leave_the_assets_are_refused() -> Result<(), String> {
+        fn step() -> Vec<Result<String, &'static str>> {
+            [
+                "/etc/passwd",
+                "C:/x",
+                "c:x",
+                "~/x",
+                "~user/x",
+                "a\\b",
+                "..\\x",
+                "../x",
+                "a/../../x",
+                "a/./../..",
+            ]
+            .into_iter()
+            .map(|path| normalise(path))
+            .collect()
+        }
+        refused_as_outside(step())
+    }
+
+    fn refused_as_outside(seen: Vec<Result<String, &'static str>>) -> Result<(), String> {
+        let why = [
+            "an absolute path",
+            "a Windows drive",
+            "a Windows drive",
+            "a home directory",
+            "a home directory",
+            "a backslash",
+            "a backslash",
+            "outside the bundle's assets",
+            "outside the bundle's assets",
+            "outside the bundle's assets",
+        ];
+        let refused = seen
+            .iter()
+            .zip(why)
+            .all(|(seen, why)| seen.as_ref().is_err_and(|refused| refused.starts_with(why)));
+        if refused && seen.len() == why.len() {
+            Ok(())
+        } else {
+            Err(format!("got {seen:#?}\nwant refusals starting {why:#?}"))
         }
     }
 
@@ -169,69 +219,156 @@ mod tests {
     /// starts and what it holds, and leaves its `..`s to whoever knows where
     /// the path is read from.
     #[test]
-    fn unrooted_leaves_climbing_to_the_caller() {
-        for path in ["../x", "a/../../x", "..", "a/C:/x", "a/~", "a@b"] {
-            assert_eq!(unrooted(path), Ok(()), "{path}");
+    fn unrooted_leaves_climbing_to_the_caller() -> Result<(), String> {
+        fn step() -> Vec<&'static str> {
+            let paths = [
+                "../x",
+                "a/../../x",
+                "..",
+                "a/C:/x",
+                "a/~",
+                "a@b",
+                "/x",
+                "//server/share",
+                "Z:",
+                "~",
+                "a/b\\c",
+            ];
+            paths
+                .into_iter()
+                .filter(|path| unrooted(path).is_ok())
+                .collect()
         }
-        for path in ["/x", "//server/share", "Z:", "~", "a/b\\c"] {
-            assert!(unrooted(path).is_err(), "{path}");
-        }
+        only_the_rooted_pass(step())
+    }
+
+    fn only_the_rooted_pass(passed: Vec<&'static str>) -> Result<(), String> {
+        same(
+            &passed,
+            &["../x", "a/../../x", "..", "a/C:/x", "a/~", "a@b"],
+        )?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
-    fn a_lexical_path_counts_how_far_it_climbs() {
-        for (path, ups, read) in [
-            ("a/b", 0, "a/b"),
-            ("../a", 1, "../a"),
-            ("a/../../b", 1, "../b"),
-            ("../../a/./b/..", 2, "../../a"),
-            ("/a/../../b", 0, "/b"),
-            ("/", 0, "/"),
-            ("./", 0, ""),
-        ] {
-            let lexical = Lexical::of(path);
-            assert_eq!(lexical.ups, ups, "{path}");
-            assert_eq!(lexical.to_string(), read, "{path}");
+    fn a_lexical_path_counts_how_far_it_climbs() -> Result<(), String> {
+        fn step() -> Vec<(usize, String)> {
+            let paths = [
+                "a/b",
+                "../a",
+                "a/../../b",
+                "../../a/./b/..",
+                "/a/../../b",
+                "/",
+                "./",
+            ];
+            (paths.into_iter())
+                .map(|path| {
+                    let lexical = Lexical::of(path);
+                    (lexical.ups, lexical.to_string())
+                })
+                .collect()
         }
+        climbs_counted(step())
+    }
+
+    fn climbs_counted(seen: Vec<(usize, String)>) -> Result<(), String> {
+        let want = [
+            (0, "a/b"),
+            (1, "../a"),
+            (1, "../b"),
+            (2, "../../a"),
+            (0, "/b"),
+            (0, "/"),
+            (0, ""),
+        ];
+        let seen: Vec<_> = (seen.iter())
+            .map(|(ups, read)| (*ups, read.as_str()))
+            .collect();
+        same(&seen, &want)?;
+        Ok(())
     }
 
     // [spec:drt:req:bundle.assets.links/test]
     #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn the_first_link_that_leaves_is_named() {
-        use std::os::unix::fs::symlink;
+    fn the_first_link_that_leaves_is_named() -> Result<(), String> {
+        fn step() -> Vec<Result<(), String>> {
+            use std::os::unix::fs::symlink;
 
-        let root = tempfile::tempdir().unwrap();
-        let assets = root.path().join("assets");
-        std::fs::create_dir_all(assets.join("a")).unwrap();
-        std::fs::create_dir_all(root.path().join("out")).unwrap();
-        symlink("../../out", assets.join("a/out")).unwrap();
-        symlink("a", assets.join("in")).unwrap();
-        symlink("a/nowhere", assets.join("dangling")).unwrap();
-        let out = std::fs::canonicalize(root.path().join("out")).unwrap();
-        let out = out.display();
+            let root = tempfile::tempdir().unwrap();
+            let assets = root.path().join("assets");
+            std::fs::create_dir_all(assets.join("a")).unwrap();
+            std::fs::create_dir_all(root.path().join("out")).unwrap();
+            symlink("../../out", assets.join("a/out")).unwrap();
+            symlink("a", assets.join("in")).unwrap();
+            symlink("a/nowhere", assets.join("dangling")).unwrap();
+            let out = std::fs::canonicalize(root.path().join("out")).unwrap();
+            let out = out.display().to_string();
 
-        for (path, why) in [
-            ("a/out/x", format!("`a/out` links to `{out}`, outside")),
-            ("in/out/x", format!("`in/out` links to `{out}`, outside")),
-            ("in/out", format!("`in/out` links to `{out}`, outside")),
-        ] {
-            let refused = linked_within(&assets, path).unwrap_err();
-            assert!(refused.starts_with(&why), "{path}: {refused}");
+            let paths = [
+                "a/out/x",
+                "in/out/x",
+                "in/out",
+                "",
+                "a",
+                "in",
+                "in/x",
+                "missing/out/x",
+                "dangling/x",
+            ];
+            let mut seen: Vec<_> = (paths.into_iter())
+                .map(|path| linked_within(&assets, path))
+                .collect();
+            seen.push(linked_within(&root.path().join("none"), "a/out/x"));
+            (seen.into_iter())
+                .map(|gave| gave.map_err(|e| e.replace(&out, "OUT")))
+                .collect()
         }
-        for path in ["", "a", "in", "in/x", "missing/out/x", "dangling/x"] {
-            assert_eq!(linked_within(&assets, path), Ok(()), "{path}");
+        refused_at_the_link_out(step())
+    }
+
+    fn refused_at_the_link_out(seen: Vec<Result<(), String>>) -> Result<(), String> {
+        let refused = [
+            "`a/out` links to `OUT`, outside",
+            "`in/out` links to `OUT`, outside",
+            "`in/out` links to `OUT`, outside",
+        ];
+        let named = (seen.iter().zip(refused))
+            .all(|(seen, why)| seen.as_ref().is_err_and(|e| e.starts_with(why)));
+        let passed = seen.len() == 10 && seen[refused.len()..].iter().all(Result::is_ok);
+        if named && passed {
+            Ok(())
+        } else {
+            Err(format!(
+                "got {seen:#?}\nwant refusals starting {refused:#?}, then 7 passes"
+            ))
         }
-        assert_eq!(linked_within(&root.path().join("none"), "a/out/x"), Ok(()));
     }
 
     // [spec:drt:req:bundle.assets.confined+1/test]
     #[test]
-    fn a_normalised_path_reads_the_same_again() {
-        for path in ["a/./b/../c", "x//y/", "a/b/c/../../d", "./."] {
-            let once = normalise(path).unwrap();
-            assert_eq!(normalise(&once).as_deref(), Ok(once.as_str()), "{path}");
+    fn a_normalised_path_reads_the_same_again() -> Result<(), String> {
+        fn step() -> Vec<(String, Result<String, &'static str>)> {
+            (["a/./b/../c", "x//y/", "a/b/c/../../d", "./."].into_iter())
+                .map(|path| {
+                    let once = normalise(path).expect(path);
+                    let again = normalise(&once);
+                    (once, again)
+                })
+                .collect()
+        }
+        read_the_same_again(step())
+    }
+
+    fn read_the_same_again(
+        seen: Vec<(String, Result<String, &'static str>)>,
+    ) -> Result<(), String> {
+        match (seen.iter()).find(|(once, again)| again.as_deref() != Ok(once.as_str())) {
+            Some((once, again)) => Err(format!("{once:?} read again as {again:?}")),
+            None if seen.len() == 4 => Ok(()),
+            None => Err(format!("{} paths read", seen.len())),
         }
     }
 }
