@@ -122,6 +122,8 @@ impl Archive {
         &self.path
     }
 
+    // [spec:drt:req:bundle.archive.held]
+    // [spec:drt:req:bundle.archive.changed]
     /// `<path>:<length>:<mtime>` of the archive as it was opened, which
     /// [`Context::file_identity`](super::Context::file_identity) gives its
     /// members' identities from. Fails, as the asset at `asset`'s, if the
@@ -216,6 +218,8 @@ pub(crate) struct Members<'a>(pub(crate) &'a Archive);
 impl divvun_fst::vfs::Filesystem for Members<'_> {
     type File = Member;
 
+    // [spec:drt:req:bundle.archive.held]
+    // [spec:drt:req:bundle.archive.changed]
     fn open_file<P: AsRef<Path>>(&self, path: P) -> std::io::Result<Member> {
         let path = path.as_ref();
         let record = self

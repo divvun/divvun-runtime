@@ -1517,76 +1517,9 @@ where
     fn name(&self) -> &'static str;
 }
 
-#[cfg(all(test, feature = "fs", any(feature = "mod-hfst", feature = "mod-cg3")))]
+#[cfg(test)]
+#[cfg(all(feature = "fs", any(feature = "mod-hfst", feature = "mod-cg3")))]
 mod identity_tests;
 
 #[cfg(test)]
-mod context_tests {
-    use super::*;
-
-    #[test]
-    fn audio_buffer_serializes_as_float_wav() {
-        let audio = AudioBuffer {
-            samples: vec![-0.5, 0.25],
-            sample_rate: 22_050,
-            channels: 1,
-            word_timings: vec![AudioWordTiming {
-                word: "test".into(),
-                start_sample: 0,
-                end_sample: 2,
-            }],
-        };
-        let wav = audio.to_wav_bytes().unwrap();
-        let mut reader = hound::WavReader::new(std::io::Cursor::new(wav)).unwrap();
-
-        assert_eq!(reader.spec().sample_rate, 22_050);
-        assert_eq!(reader.spec().channels, 1);
-        assert_eq!(reader.spec().bits_per_sample, 32);
-        assert_eq!(reader.spec().sample_format, hound::SampleFormat::Float);
-        assert_eq!(
-            reader
-                .samples::<f32>()
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap(),
-            audio.samples
-        );
-    }
-
-    // [spec:drt:def:bundle.assets+1/test]
-    // [spec:drt:req:bundle.assets.dev-paths/test]
-    // [spec:drt:req:bundle.assets.read/test]
-    #[cfg(feature = "fs")]
-    #[tokio::test]
-    async fn memory_map_file_resolves_asset_and_dev_paths() {
-        let temp = tempfile::tempdir().unwrap();
-        let assets = temp.path().join("assets");
-        std::fs::create_dir(&assets).unwrap();
-        std::fs::write(assets.join("model.bin"), b"asset model").unwrap();
-        std::fs::write(temp.path().join("dev-model.bin"), b"dev model").unwrap();
-
-        let context = Context {
-            data: DataRef::Path(temp.path().to_path_buf()),
-            dev: true,
-            base_path: Some(temp.path().to_path_buf()),
-        };
-
-        let asset = context.memory_map_file("model.bin").await.unwrap();
-        assert_eq!(&*asset.as_slice().unwrap(), b"asset model");
-
-        let dev = context.memory_map_file("@dev-model.bin").await.unwrap();
-        assert_eq!(&*dev.as_slice().unwrap(), b"dev model");
-
-        assert_eq!(
-            context.load_file_optional("model.bin").await.unwrap(),
-            Some(b"asset model".to_vec())
-        );
-        assert_eq!(
-            context.load_file_optional("@dev-model.bin").await.unwrap(),
-            Some(b"dev model".to_vec())
-        );
-        assert_eq!(
-            context.load_file_optional("missing.bin").await.unwrap(),
-            None
-        );
-    }
-}
+mod context_tests;
