@@ -7,7 +7,7 @@ use divvun_fst::vfs::{File as _, Filesystem as _};
 use super::{Archive, Members};
 
 /// Writes at `path` a box archive of `members`, stored uncompressed.
-async fn archive(path: &Path, members: &[(&str, &str)]) {
+pub(crate) async fn archive(path: &Path, members: &[(&str, &str)]) {
     let mut writer = BoxFileWriter::create_with_alignment(path, 16)
         .await
         .unwrap();

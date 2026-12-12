@@ -28,7 +28,7 @@ type Thfst = divvun_fst::transducer::thfst::BytesThfstTransducer;
 /// lower being better. `lexicon_path` and `mutator_path` name the speller's
 /// lexicon and error model, THFST transducers in the bundle's assets.
 #[derive(facet::Facet)]
-pub struct Suggest {
+struct Suggest {
     #[facet(opaque)]
     _context: Arc<Context>,
     #[facet(opaque)]
@@ -44,8 +44,6 @@ pub struct Suggest {
     args = [lexicon_path = "Path", mutator_path = "Path"]
 )]
 impl Suggest {
-    /// Builds the command from its `lexicon_path` and `mutator_path`
-    /// arguments, loading the speller they name.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -124,6 +122,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+    use crate::bundle::Bundle;
 
     const ALPHABET: [&str; 5] = ["@_EPSILON_SYMBOL_@", "c", "a", "t", "k"];
 
@@ -285,5 +284,63 @@ mod tests {
             helps
         }
         names_the_absent_model(step().await)
+    }
+
+    fn needs_both_models(seen: Vec<String>) -> Result<(), String> {
+        let [lexicon, lexicon_built, mutator, mutator_built] = seen.as_slice() else {
+            return Err(format!("{seen:?}"));
+        };
+        for (loaded, built, name) in [
+            (lexicon, lexicon_built, "lexicon_path"),
+            (mutator, mutator_built, "mutator_path"),
+        ] {
+            if *loaded != format!("at pipeline.json:/commands/c/args/{name}") {
+                return Err(format!("loading without {name} fails {loaded}"));
+            }
+            if !built.ends_with(&format!(" at pipeline.json:/args/{name}")) {
+                return Err(format!("building without {name} fails {built}"));
+            }
+        }
+        Ok(())
+    }
+
+    // [spec:drt:req:spell.suggest.models/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn building_needs_both_models() -> Result<(), String> {
+        /// For each model left out, the help of loading the command, and then
+        /// the message and help of building it with `Suggest::new`.
+        async fn step() -> Vec<String> {
+            let (dir, _) = speller_bundle();
+            let path = |value: &str| serde_json::json!({ "type": "path", "value": value });
+            let models = serde_json::json!({
+                "lexicon_path": path("lexicon.thfst"),
+                "mutator_path": path("mutator.thfst")
+            });
+            let load = |args: &serde_json::Value| {
+                let input = serde_json::json!({ "ref": "#/entry" });
+                let c = serde_json::json!({ "module": "spell", "command": "suggest", "args": args, "input": input, "returns": "string" });
+                let pipeline = serde_json::json!({ "entry": { "value_type": "string" }, "output": { "ref": "c" }, "commands": { "c": c } });
+                std::fs::write(dir.path().join("pipeline.json"), pipeline.to_string()).unwrap();
+                Bundle::from_path(dir.path())
+            };
+            let context = Arc::clone(load(&models).await.expect("it loads").context());
+            let mut seen = Vec::new();
+            for name in ["lexicon_path", "mutator_path"] {
+                let mut args = models.clone();
+                args.as_object_mut().unwrap().remove(name);
+                let loaded = load(&args).await.err().expect("loading fails");
+                let help = miette::Diagnostic::help(&loaded).map(|h| h.to_string());
+                seen.push(help.unwrap_or_default());
+                let args: HashMap<String, ast::Arg> = serde_json::from_value(args).unwrap();
+                let built = Suggest::new(Arc::clone(&context), args).await;
+                let refused = built.err().map(|e| {
+                    let help = miette::Diagnostic::help(&e).map(|h| h.to_string());
+                    format!("{e} {}", help.unwrap_or_default())
+                });
+                seen.push(refused.unwrap_or_default());
+            }
+            seen
+        }
+        needs_both_models(step().await)
     }
 }

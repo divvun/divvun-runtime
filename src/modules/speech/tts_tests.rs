@@ -1,4 +1,10 @@
+use std::path::Path;
+
+use serde_json::json;
+
+use super::test_support::{described, load_error, load_with_assets, path, pipeline};
 use super::*;
+use crate::{ast::PipelineBundle, bundle::Bundle, modules::archive::tests::archive};
 
 struct Opts {
     pace: f32,
@@ -144,4 +150,121 @@ fn opts_prefix_malformed_passes_through() -> Result<(), String> {
         }
     }
     assert(step())
+}
+
+fn tts_args() -> serde_json::Value {
+    let int = |n: i64| json!({ "type": "int", "value": n });
+    json!({
+        "voice_model": path("voice.pte"),
+        "vocoder_model": path("vocoder.pte"),
+        "speaker": int(0),
+        "language": int(0)
+    })
+}
+
+fn garbage_models(assets: &Path) {
+    std::fs::write(assets.join("voice.pte"), "not a voice").unwrap();
+    std::fs::write(assets.join("vocoder.pte"), "not a vocoder").unwrap();
+}
+
+/// The context of a bundle whose pipeline runs no command, with the
+/// assets `assets` writes.
+async fn context_with(assets: impl FnOnce(&Path)) -> (tempfile::TempDir, Arc<Context>) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("assets")).unwrap();
+    assets(&dir.path().join("assets"));
+    let definition = PipelineBundle::from_json(json!({
+        "entry": { "value_type": "string" },
+        "output": { "ref": "#/entry" },
+        "commands": {}
+    }))
+    .unwrap();
+    let bundle = Bundle::from_definition(definition, dir.path(), None).await;
+    let context = Arc::clone(bundle.expect("it loads").context());
+    (dir, context)
+}
+
+// [spec:drt:req:speech.tts.args-errors/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn building_tts_fails_on_bad_arguments_or_models() -> Result<(), String> {
+    /// For each argument left out and then given as the wrong type, the
+    /// message and help of loading the command and then of building it with
+    /// `Tts::new`; then the message and help of loading it with no models,
+    /// whether it loads with garbage for models, and the message and help of
+    /// loading it from a bundle in memory.
+    async fn step() -> Vec<String> {
+        let (_dir, context) = context_with(garbage_models).await;
+        let mut seen = Vec::new();
+        for name in ["voice_model", "vocoder_model", "speaker", "language"] {
+            for value in [None, Some(json!({ "type": "string", "value": "x" }))] {
+                let mut args = tts_args();
+                match value {
+                    Some(value) if !name.ends_with("model") => args[name] = value,
+                    Some(_) => args[name] = json!({ "type": "int", "value": 1 }),
+                    None => drop(args.as_object_mut().unwrap().remove(name)),
+                }
+                let (_dir, bundle) =
+                    load_with_assets("speech.tts", args.clone(), garbage_models).await;
+                let (message, help) = load_error(bundle);
+                seen.push(format!("{message} {help}"));
+                let built =
+                    Tts::new(Arc::clone(&context), serde_json::from_value(args).unwrap()).await;
+                seen.push(built.err().map(described).unwrap_or_default());
+            }
+        }
+
+        let (_dir, bundle) = load_with_assets("speech.tts", tts_args(), |_| {}).await;
+        let (message, help) = load_error(bundle);
+        seen.push(format!("{message} {help}"));
+        let (_dir, bundle) = load_with_assets("speech.tts", tts_args(), garbage_models).await;
+        seen.push(format!("garbage loads: {}", bundle.is_ok()));
+
+        let drb = tempfile::tempdir().unwrap();
+        let path = drb.path().join("bundle.drb");
+        let pipeline = pipeline("speech.tts", tts_args()).to_string();
+        archive(
+            &path,
+            &[
+                ("pipeline.json", &pipeline),
+                ("voice.pte", "not a voice"),
+                ("vocoder.pte", "not a vocoder"),
+            ],
+        )
+        .await;
+        let in_memory = Bundle::from_bytes(std::fs::read(&path).unwrap()).await;
+        let (message, help) = load_error(in_memory);
+        seen.push(format!("{message} {help}"));
+        seen
+    }
+    refuses_each_bad_argument(step().await)
+}
+
+fn refuses_each_bad_argument(seen: Vec<String>) -> Result<(), String> {
+    let names = ["voice_model", "vocoder_model", "speaker", "language"];
+    let (located, rest) = seen.split_at(seen.len().min(16));
+    if located.len() != 16 {
+        return Err(format!("{seen:#?}"));
+    }
+    for (refusals, name) in located.chunks(4).zip(names) {
+        let loaded = format!("Missing {name} at pipeline.json:/commands/c/args/{name}");
+        let built = format!("Missing {name} at pipeline.json:/args/{name}");
+        if refusals != [loaded.clone(), built.clone(), loaded, built] {
+            return Err(format!("{refusals:?} for {name}"));
+        }
+    }
+    let [no_models, garbage, in_memory] = rest else {
+        return Err(format!("{seen:#?}"));
+    };
+    if !no_models.contains("voice.pte") {
+        return Err(format!("loading with no models fails {no_models}"));
+    }
+    if garbage != "garbage loads: false" {
+        return Err("garbage loads as a voice".into());
+    }
+    let expected =
+        "speech models load only from a bundle on the file system, not one held in memory";
+    if *in_memory != format!("{expected} at voice.pte") {
+        return Err(format!("a bundle in memory fails {in_memory}"));
+    }
+    Ok(())
 }

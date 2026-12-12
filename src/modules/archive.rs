@@ -337,4 +337,4 @@ impl divvun_fst::vfs::File for Member {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

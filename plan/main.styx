@@ -3130,6 +3130,27 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id tests.shape.private-api
+                        title "Make speech's Phon, Normalize, Tts and spell's Suggest private again, testing them inside the crate"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T15:08:09.398252Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T15:27:57.678127Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
                 )
             }
         )

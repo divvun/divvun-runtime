@@ -423,6 +423,7 @@ derived_priorities (
     {id tests.shape.integration-b, priority 1, derived_at 2026-12-12T13:32:43.954131Z}
     {id tests.shape.lints, priority 0, derived_at 2026-12-12T13:31:42.946406Z}
     {id tests.shape.modules, priority 0, derived_at 2026-12-12T13:32:43.954131Z}
+    {id tests.shape.private-api, priority 0, derived_at 2026-12-12T15:29:35.883064Z}
     {id tests.ts-api, priority 1, derived_at 2026-12-03T09:50:21.617169Z}
     {id ts-api, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id wasm, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
@@ -471,6 +472,7 @@ assertions (
     {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
     {id tests.shape.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:50:41.525788Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
+    {id tests.shape.private-api, kind @complete, author "brendan@necessary.nu", at 2026-12-12T15:27:57.678127Z}
 )
 
 impl_evidence (

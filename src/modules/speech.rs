@@ -39,7 +39,7 @@ fn mapped(model: AssetBytes, path: &str) -> Result<mmap_io::segment::Segment, Er
 /// otherwise the cohort passes through unchanged. `model` and the values of
 /// `tag_models` name optimized-lookup HFST transducers in the bundle's assets.
 #[derive(facet::Facet)]
-pub struct Phon {
+struct Phon {
     /// Transducer from a reading's text to its phonetic form.
     #[facet(opaque)]
     model: Arc<AnyTransducer>,
@@ -58,8 +58,6 @@ pub struct Phon {
 impl Phon {
     // [spec:drt:req:speech.phon.models-errors]
     // [spec:drt:def:speech.phon.models]
-    /// Builds the command from its `model` and `tag_models` arguments,
-    /// loading each transducer they name.
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -147,8 +145,6 @@ impl Phon {
 
     // [spec:drt:sem:speech.phon]
     // [spec:drt:req:speech.stream-blanks]
-    /// Gives each cohort of the CG-3 stream `text` its phonetic form, as
-    /// the command's `forward` does.
     pub fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -217,7 +213,7 @@ impl CommandRunner for Phon {
 /// `normalizers` name optimized-lookup HFST transducers in the bundle's
 /// assets.
 #[derive(facet::Facet)]
-pub struct Normalize {
+struct Normalize {
     /// Transducers that expand a reading's text, keyed by the tag that calls
     /// for each.
     #[facet(opaque)]
@@ -284,8 +280,6 @@ impl NormalizedCohort {
 )]
 impl Normalize {
     // [spec:drt:sem:speech.normalize+1]
-    /// Builds the command from its `normalizers`, `generator` and
-    /// `analyzer` arguments, loading each transducer they name.
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -980,7 +974,7 @@ impl CommandRunner for Normalize {
 /// `voice_model` and `vocoder_model` name the two models in the bundle's
 /// assets; the bundle must be on the file system, not held in memory.
 #[derive(facet::Facet)]
-pub struct Tts {
+struct Tts {
     /// Id of the speaker to speak as, unless the run's configuration names
     /// another.
     speaker: i64,
@@ -1006,8 +1000,6 @@ pub struct Tts {
 impl Tts {
     // [spec:drt:req:speech.tts.args-errors]
     // [spec:drt:def:speech.tts.args+1]
-    /// Builds the command from its arguments, memory-mapping and loading
-    /// its two models.
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -1262,3 +1254,12 @@ mod recover_tests;
 
 #[cfg(test)]
 mod drt_tag_tests;
+
+#[cfg(test)]
+mod phon_tests;
+
+#[cfg(test)]
+mod normalize_tests;
+
+#[cfg(test)]
+mod test_support;

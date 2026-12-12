@@ -4,15 +4,12 @@
 
 use divvun_runtime_test_fixtures as common;
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::path::Path;
 
 use divvun_fst::transducer::{
     TransducerLoader, convert::ConvertFile, hfst::HfstTransducer, thfst::MmapThfstTransducer,
 };
-use divvun_runtime::{
-    ast::Arg,
-    modules::{PipelineValue, spell::Suggest},
-};
+use divvun_runtime::modules::PipelineValue;
 use futures_util::StreamExt;
 use serde_json::json;
 
@@ -105,51 +102,4 @@ fn suggests_for_each_piece(seen: Vec<Vec<serde_json::Value>>) -> Result<(), Stri
     } else {
         Err(format!("{seen:#?}"))
     }
-}
-
-// [spec:drt:req:spell.suggest.models/test]
-#[tokio::test(flavor = "multi_thread")]
-async fn building_needs_both_models() -> Result<(), String> {
-    /// For each model left out, the help of loading the command, and then
-    /// the message and help of building it with `Suggest::new`.
-    async fn step() -> Vec<String> {
-        let (_dir, bundle) =
-            common::load_with_assets("string", "spell.suggest", models(), speller).await;
-        let context = Arc::clone(bundle.expect("it loads").context());
-        let mut seen = Vec::new();
-        for name in ["lexicon_path", "mutator_path"] {
-            let mut args = models();
-            args.as_object_mut().unwrap().remove(name);
-            let (_dir, bundle) =
-                common::load_with_assets("string", "spell.suggest", args.clone(), speller).await;
-            seen.push(common::load_error(bundle).1);
-            let args: HashMap<String, Arg> = serde_json::from_value(args).unwrap();
-            let built = Suggest::new(Arc::clone(&context), args).await;
-            let refused = built.err().map(|e| {
-                let help = miette::Diagnostic::help(&e).map(|h| h.to_string());
-                format!("{e} {}", help.unwrap_or_default())
-            });
-            seen.push(refused.unwrap_or_default());
-        }
-        seen
-    }
-    needs_both_models(step().await)
-}
-
-fn needs_both_models(seen: Vec<String>) -> Result<(), String> {
-    let [lexicon, lexicon_built, mutator, mutator_built] = seen.as_slice() else {
-        return Err(format!("{seen:?}"));
-    };
-    for (loaded, built, name) in [
-        (lexicon, lexicon_built, "lexicon_path"),
-        (mutator, mutator_built, "mutator_path"),
-    ] {
-        if *loaded != format!("at pipeline.json:/commands/c/args/{name}") {
-            return Err(format!("loading without {name} fails {loaded}"));
-        }
-        if !built.ends_with(&format!(" at pipeline.json:/args/{name}")) {
-            return Err(format!("building without {name} fails {built}"));
-        }
-    }
-    Ok(())
 }
