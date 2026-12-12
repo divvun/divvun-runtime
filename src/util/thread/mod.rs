@@ -146,30 +146,31 @@ where
 }
 
 #[cfg(any(feature = "mod-ssml", feature = "mod-divvun", feature = "mod-speech"))]
-#[cfg(all(test, not(target_family = "wasm")))]
+#[cfg(test)]
+#[cfg(not(target_family = "wasm"))]
 mod tests {
+    use std::future::Future;
     use std::sync::Arc;
 
     use crate::modules::{
         CommandRunner, Envelope, Error, PipelineEvent, PipelineValue, PipelineValues,
     };
 
-    /// Upper-cases its input on a blocking task, which panics on `panic`.
-    struct Fragile;
+    struct Fragile<F>(F);
 
     #[async_trait::async_trait]
-    impl CommandRunner for Fragile {
+    impl<F, Fut> CommandRunner for Fragile<F>
+    where
+        F: Fn(String) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<String, Error>> + Send,
+    {
         async fn forward(
             self: Arc<Self>,
             input: PipelineValue,
             _config: Arc<serde_json::Value>,
         ) -> Result<PipelineValues, Error> {
             let input = input.try_into_string()?;
-            let output = super::spawn_blocking_for("test::fragile", move || {
-                assert_ne!(input, "panic", "the blocking work panics");
-                input.to_uppercase()
-            })
-            .await?;
+            let output = (self.0)(input).await?;
             Ok(output.into())
         }
 
@@ -187,42 +188,57 @@ mod tests {
 
     // [spec:drt:req:module.blocking-errors/test]
     #[tokio::test]
-    async fn a_blocking_panic_fails_only_its_input() {
-        let (input_tx, input_rx) = tokio::sync::mpsc::channel(16);
-        let (output_tx, mut output_rx) = tokio::sync::mpsc::channel(16);
-        let output = crate::modules::PipelineValueTx {
-            consumers: vec![output_tx],
-        };
-        let stage = Arc::new(Fragile).forward_stream(
-            input_rx,
-            output,
-            None,
-            Arc::new(serde_json::Value::Null),
-        );
+    async fn a_blocking_panic_fails_only_its_input() -> Result<(), String> {
+        async fn step() -> Vec<String> {
+            let fragile = Fragile(|input: String| {
+                super::spawn_blocking_for("test::fragile", move || {
+                    assert_ne!(input, "panic", "the blocking work panics");
+                    input.to_uppercase()
+                })
+            });
+            let (input_tx, input_rx) = tokio::sync::mpsc::channel(16);
+            let (output_tx, mut output_rx) = tokio::sync::mpsc::channel(16);
+            let output = crate::modules::PipelineValueTx {
+                consumers: vec![output_tx],
+            };
+            let stage = Arc::new(fragile).forward_stream(
+                input_rx,
+                output,
+                None,
+                Arc::new(serde_json::Value::Null),
+            );
 
-        input_tx.send(value(1, "panic")).await.unwrap();
-        let failed = output_rx.recv().await.unwrap();
-        assert_eq!(failed.input, 1);
-        match failed.event {
-            PipelineEvent::Error(e) => {
-                assert!(e.to_string().starts_with("test::fragile: "), "{e}")
+            let mut seen = Vec::new();
+            for envelope in [value(1, "panic"), value(2, "fine"), Envelope::close()] {
+                input_tx.send(envelope).await.unwrap();
+                let given = output_rx.recv().await.unwrap();
+                seen.push(match given.event {
+                    PipelineEvent::Error(e) => format!("{} failed: {e}", given.input),
+                    PipelineEvent::Value(PipelineValue::String(s)) => {
+                        format!("{} gave {s}", given.input)
+                    }
+                    PipelineEvent::Close => "closed".to_string(),
+                    other => format!("{} gave {other}", given.input),
+                });
             }
-            other => panic!("the panicking input fails, not {other}"),
+            stage.await.unwrap().unwrap();
+            seen
         }
+        only_the_panicking_input_fails(step().await)
+    }
 
-        input_tx.send(value(2, "fine")).await.unwrap();
-        let fine = output_rx.recv().await.unwrap();
-        assert_eq!(fine.input, 2);
-        match fine.event {
-            PipelineEvent::Value(PipelineValue::String(s)) => assert_eq!(s, "FINE"),
-            other => panic!("the next input gets its value, not {other}"),
+    fn only_the_panicking_input_fails(seen: Vec<String>) -> Result<(), String> {
+        match seen.as_slice() {
+            [failed, fine, closed]
+                if failed.starts_with("1 failed: test::fragile: ")
+                    && fine == "2 gave FINE"
+                    && closed == "closed" =>
+            {
+                Ok(())
+            }
+            other => Err(format!(
+                "got {other:#?}, not input 1 failing for test::fragile, then FINE and a close"
+            )),
         }
-
-        input_tx.send(Envelope::close()).await.unwrap();
-        assert!(matches!(
-            output_rx.recv().await.unwrap().event,
-            PipelineEvent::Close
-        ));
-        stage.await.unwrap().unwrap();
     }
 }
