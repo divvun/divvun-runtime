@@ -2998,6 +2998,14 @@ children (
                         id tests.shape.integration-a
                         title "Shape the library's integration tests, tests/archive_rewrite.rs to tests/memory_bundle.rs"
                         deps (tests.shape.fixtures)
+                        log (
+                            {
+                                at 2026-12-12T13:49:56.677183Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {

@@ -465,6 +465,7 @@ assertions (
     {id hardening.modules.cg3-tag-hash, kind @complete, author "brendan@necessary.nu", at 2026-12-09T14:24:21.758552Z}
     {id tests.shape.lints, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:31:32.460612Z}
     {id tests.shape.fixtures, kind @complete, author "brendan@necessary.nu", at 2026-12-12T13:47:18.435373Z}
+    {id tests.shape.integration-a, kind @doing, author "brendan@necessary.nu", at 2026-12-12T13:49:56.677183Z}
 )
 
 impl_evidence (
