@@ -684,181 +684,13 @@ fn inject_break_after_tag(fragment: &str, ms: u32) -> String {
     out
 }
 
+#[cfg(test)]
+#[cfg(feature = "mod-ssml")]
+mod ssml_tests;
+
 #[cfg(all(test, feature = "mod-ssml"))]
 mod tests {
     use super::*;
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn inject_into_last_cohort_only() {
-        let frag = "\"<Hello>\"\n\t\"Hello\" N <W:0.0>\n\"<world>\"\n\t\"world\" N <W:0.0>\n";
-        let out = inject_break_after_tag(frag, 500);
-        assert!(
-            out.contains("\t\"Hello\" N <W:0.0>\n"),
-            "first cohort untouched, got: {out}"
-        );
-        assert!(
-            out.contains("\t\"world\" N <W:0.0> <DRT-BREAK-AFTER:500>\n"),
-            "got: {out}"
-        );
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn inject_with_multiple_readings() {
-        let frag = "\"<x>\"\n\t\"x\" N <W:0.0>\n\t\"x\" V <W:0.5>\n";
-        let out = inject_break_after_tag(frag, 250);
-        assert!(out.contains("\t\"x\" N <W:0.0> <DRT-BREAK-AFTER:250>\n"));
-        assert!(out.contains("\t\"x\" V <W:0.5> <DRT-BREAK-AFTER:250>\n"));
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn inject_into_empty_fragment_is_passthrough() {
-        assert_eq!(inject_break_after_tag("", 500), "");
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn break_ms_time_only() {
-        let attrs = parse_break("<speak><break time=\"500ms\"/></speak>");
-        assert_eq!(break_ms(&attrs), 500);
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn break_ms_time_fractional_seconds() {
-        let attrs = parse_break("<speak><break time=\"1.5s\"/></speak>");
-        assert_eq!(break_ms(&attrs), 1500);
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn break_ms_strength_only() {
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"none\"/></speak>")),
-            0
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"x-weak\"/></speak>")),
-            100
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"weak\"/></speak>")),
-            250
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"medium\"/></speak>")),
-            500
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"strong\"/></speak>")),
-            1000
-        );
-        assert_eq!(
-            break_ms(&parse_break(
-                "<speak><break strength=\"x-strong\"/></speak>"
-            )),
-            1500
-        );
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn break_ms_no_attrs_is_medium_default() {
-        assert_eq!(break_ms(&parse_break("<speak><break/></speak>")), 500);
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.break/test]
-    #[test]
-    fn break_ms_time_wins_over_strength() {
-        assert_eq!(
-            break_ms(&parse_break(
-                "<speak><break time=\"2s\" strength=\"weak\"/></speak>"
-            )),
-            2000
-        );
-    }
-
-    fn parse_break(ssml: &str) -> ssml_parser::elements::BreakAttributes {
-        use ssml_parser::ParserEvent;
-        use ssml_parser::elements::ParsedElement;
-        let parsed = ssml_parser::parse_ssml(ssml).expect("parse");
-        for ev in parsed.event_iter() {
-            if let ParserEvent::Empty(ParsedElement::Break(attrs)) = ev {
-                return attrs;
-            }
-        }
-        panic!("no <break> in {ssml:?}");
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.tags/test]
-    #[test]
-    fn inject_opts_prosody_rate() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n\"<b>\"\n\t\"b\" N <W:0.0>\n";
-        let frame = SsmlFrame {
-            prosody_rate: Some("fast".to_string()),
-            ..Default::default()
-        };
-        let out = inject_opts_tags(frag, &frame);
-        assert!(out.contains("\t\"a\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n"));
-        assert!(out.contains("\t\"b\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n"));
-        assert!(out.contains("\"<a>\"\n"), "cohort header untouched: {out}");
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.tags/test]
-    #[test]
-    fn inject_opts_multiple_attrs() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
-        let frame = SsmlFrame {
-            prosody_rate: Some("fast".to_string()),
-            prosody_pitch: Some("high".to_string()),
-            voice_gender: Some("female".to_string()),
-            voice_age: Some(30),
-            emphasis: Some("strong".to_string()),
-            ..Default::default()
-        };
-        let out = inject_opts_tags(frag, &frame);
-        assert!(out.contains("<DRT-PROSODY-RATE:fast>"));
-        assert!(out.contains("<DRT-PROSODY-PITCH:high>"));
-        assert!(out.contains("<DRT-VOICE-GENDER:female>"));
-        assert!(out.contains("<DRT-VOICE-AGE:30>"));
-        assert!(out.contains("<DRT-EMPHASIS:strong>"));
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.tags/test]
-    #[test]
-    fn inject_opts_no_overrides_is_passthrough() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
-        let frame = SsmlFrame::default();
-        assert_eq!(inject_opts_tags(frag, &frame), frag);
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.escape/test]
-    #[test]
-    fn encode_tag_value_passthrough_simple() {
-        assert_eq!(encode_tag_value("fast"), "fast");
-        assert_eq!(encode_tag_value("+20Hz"), "+20Hz");
-        assert_eq!(encode_tag_value("200"), "200");
-        // No percent sign in input → no encoding needed.
-        assert_eq!(encode_tag_value("Alice,Bob"), "Alice,Bob");
-    }
-
-    // [spec:drt:req:hfst.tokenize.ssml.escape/test]
-    #[test]
-    fn encode_tag_value_escapes_problematic() {
-        // Spaces in contour expressions.
-        assert_eq!(
-            encode_tag_value("(0%,+20Hz) (50%,+30Hz)"),
-            "(0%25,+20Hz)%20(50%25,+30Hz)"
-        );
-        // Angle brackets must not break CG3 tag tokenisation.
-        assert_eq!(encode_tag_value("a<b>c"), "a%3Cb%3Ec");
-        // Tab.
-        assert_eq!(encode_tag_value("a\tb"), "a%09b");
-        // Percent itself must round-trip.
-        assert_eq!(encode_tag_value("200%"), "200%25");
-    }
 
     // [spec:drt:req:hfst.tokenize.ssml.escape/test]
     #[test]
@@ -876,11 +708,10 @@ mod tests {
     }
 }
 
-#[cfg(all(test, any(feature = "mod-divvun", feature = "mod-speech")))]
+#[cfg(test)]
+#[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
 pub(crate) mod att_tests;
-#[cfg(all(
-    test,
-    feature = "fs",
-    any(feature = "mod-divvun", feature = "mod-speech")
-))]
+
+#[cfg(test)]
+#[cfg(all(feature = "fs", any(feature = "mod-divvun", feature = "mod-speech")))]
 mod lookup_tests;

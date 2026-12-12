@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use super::Cgspell;
 use crate::bundle::Bundle;
@@ -33,29 +34,74 @@ pub(crate) fn write_speller_bundle(dir: &Path) {
 // [spec:drt:req:divvun.cgspell.is-correct-input/test]
 // [spec:drt:req:divvun.cgspell.is-correct+1/test]
 #[tokio::test]
-async fn the_empty_string_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    write_speller_bundle(dir.path());
-    let bundle = Bundle::from_path(dir.path()).await.unwrap();
-    let (_, cgspell) = bundle.command::<Cgspell>(None).unwrap();
+async fn the_empty_string_is_refused() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        write_speller_bundle(dir.path());
+        let bundle = Bundle::from_path(dir.path()).await.unwrap();
+        let (_, cgspell) = bundle.command::<Cgspell>(None).unwrap();
+        ["", "viessu", "viesu", "12", "!", "1,5"]
+            .into_iter()
+            .map(|word| match cgspell.is_correct(word) {
+                Ok(correct) => format!("{word:?}: {correct}"),
+                Err(e) => format!("{word:?}: {e}"),
+            })
+            .collect()
+    }
+    refuses_only_the_empty_string(step().await)
+}
 
-    let error = cgspell.is_correct("").unwrap_err();
-    assert_eq!(error.to_string(), "the word to check is empty");
-    assert!(cgspell.is_correct("viessu").unwrap());
-    assert!(!cgspell.is_correct("viesu").unwrap());
-    for no_letter in ["12", "!", "1,5"] {
-        assert!(cgspell.is_correct(no_letter).unwrap(), "{no_letter:?}");
+fn refuses_only_the_empty_string(seen: Vec<String>) -> Result<(), String> {
+    let want = [
+        r#""": the word to check is empty"#,
+        r#""viessu": true"#,
+        r#""viesu": false"#,
+        r#""12": true"#,
+        r#""!": true"#,
+        r#""1,5": true"#,
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("checked {seen:#?}, want {want:#?}"))
     }
 }
 
 // [spec:drt:def:divvun.cgspell.models/test]
 #[tokio::test]
-async fn commands_over_the_same_models_share_a_speller() {
-    let dir = tempfile::tempdir().unwrap();
-    write_speller_bundle(dir.path());
-    let first = Bundle::from_path(dir.path()).await.unwrap();
-    let second = Bundle::from_path(dir.path()).await.unwrap();
-    let (_, a) = first.command::<Cgspell>(None).unwrap();
-    let (_, b) = second.command::<Cgspell>(None).unwrap();
-    assert!(std::sync::Arc::ptr_eq(&a.speller, &b.speller));
+async fn commands_over_the_same_models_share_a_speller() -> Result<(), String> {
+    async fn step() -> [bool; 2] {
+        let dir = tempfile::tempdir().unwrap();
+        write_speller_bundle(dir.path());
+        let first = Bundle::from_path(dir.path()).await.unwrap();
+        let second = Bundle::from_path(dir.path()).await.unwrap();
+        let (_, a) = first.command::<Cgspell>(None).unwrap();
+        let (_, b) = second.command::<Cgspell>(None).unwrap();
+        let model = serde_json::json!({ "type": "path", "value": "viessu.hfstol" });
+        let kwargs = serde_json::json!({ "acc_model_path": model, "err_model_path": model });
+        let built = Cgspell::new(
+            Arc::clone(first.context()),
+            serde_json::from_value(kwargs).unwrap(),
+        )
+        .await
+        .unwrap();
+        let built: &(dyn std::any::Any + Send + Sync) = &*built;
+        let built = built.downcast_ref::<Cgspell>().unwrap();
+        [
+            Arc::ptr_eq(&a.speller, &b.speller),
+            Arc::ptr_eq(&a.speller, &built.speller),
+        ]
+    }
+    share_one_speller(step().await)
+}
+
+fn share_one_speller([across_bundles, built_again]: [bool; 2]) -> Result<(), String> {
+    if across_bundles && built_again {
+        Ok(())
+    } else {
+        Err(format!(
+            "the two bundles' commands share a speller: {across_bundles}; \
+             one built again over the first's context shares it: {built_again}"
+        ))
+    }
 }

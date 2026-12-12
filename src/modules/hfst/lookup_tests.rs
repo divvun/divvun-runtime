@@ -18,38 +18,76 @@ const FLAGGED: &str = "0\t1\ta\tx\t0\n\
 
 // [spec:drt:req:hfst.lookup/test]
 #[test]
-fn lookup_obeys_flags_and_splits_them_off() {
-    let transducer = AnyTransducer::OlW(from_att(FLAGGED));
-    assert_eq!(lookup_tags(&transducer, "ab", false), ["xy"]);
-    assert_eq!(lookup_tags(&transducer, "ab", true), ["@P.F.ON@@R.F.ON@"]);
-    assert!(lookup_tags(&transducer, "c", false).is_empty());
+fn lookup_obeys_flags_and_splits_them_off() -> Result<(), String> {
+    fn step() -> Vec<Vec<String>> {
+        let transducer = AnyTransducer::OlW(from_att(FLAGGED));
+        Vec::from([
+            lookup_tags(&transducer, "ab", false),
+            lookup_tags(&transducer, "ab", true),
+            lookup_tags(&transducer, "c", false),
+        ])
+    }
+    fn assert(found: Vec<Vec<String>>) -> Result<(), String> {
+        let want: [&[&str]; 3] = [&["xy"], &["@P.F.ON@@R.F.ON@"], &[]];
+        if found == want {
+            Ok(())
+        } else {
+            Err(format!("looked up {found:?}, not {want:?}"))
+        }
+    }
+    assert(step())
+}
+
+fn shares_and_names_what_fails(seen: Vec<String>) -> Result<(), String> {
+    let refused = |shown: &str, name: &str| shown.starts_with("error: ") && shown.contains(name);
+    match seen.as_slice() {
+        [shared, found, junk, absent]
+            if shared == "one transducer"
+                && found == r#"ab: ["xy"]"#
+                && refused(junk, "junk.hfstol")
+                && refused(absent, "absent.hfstol") =>
+        {
+            Ok(())
+        }
+        _ => Err(format!("saw {seen:?}")),
+    }
 }
 
 // [spec:drt:req:hfst.lookup/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn commands_over_one_file_share_its_transducer() {
-    let dir = tempfile::tempdir().unwrap();
-    let assets = dir.path().join("assets");
-    std::fs::create_dir_all(&assets).unwrap();
-    write_hfstol(&assets.join("flagged.hfstol"), FLAGGED);
-    std::fs::write(assets.join("junk.hfstol"), b"not a transducer").unwrap();
-    let context = Context {
-        data: DataRef::Path(dir.path().to_path_buf()),
-        dev: false,
-        base_path: None,
-    };
-
-    let first = load_lookup(&context, "flagged.hfstol").await.unwrap();
-    let second = load_lookup(&context, "flagged.hfstol").await.unwrap();
-    assert!(Arc::ptr_eq(&first, &second));
-    assert_eq!(lookup_tags(&first, "ab", false), ["xy"]);
-
-    for name in ["junk.hfstol", "absent.hfstol"] {
-        let Err(error) = load_lookup(&context, name).await else {
-            panic!("{name} loaded");
+async fn commands_over_one_file_share_its_transducer() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let assets = dir.path().join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        write_hfstol(&assets.join("flagged.hfstol"), FLAGGED);
+        std::fs::write(assets.join("junk.hfstol"), b"not a transducer").unwrap();
+        let context = Context {
+            data: DataRef::Path(dir.path().to_path_buf()),
+            dev: false,
+            base_path: None,
         };
-        let help = miette::Diagnostic::help(&error).map(|h| h.to_string());
-        let shown = format!("{error} {}", help.unwrap_or_default());
-        assert!(shown.contains(name), "{shown}");
+        let first = load_lookup(&context, "flagged.hfstol").await.unwrap();
+        let second = load_lookup(&context, "flagged.hfstol").await.unwrap();
+        let shared = if Arc::ptr_eq(&first, &second) {
+            "one transducer"
+        } else {
+            "two transducers"
+        };
+        let mut seen = vec![
+            shared.to_string(),
+            format!("ab: {:?}", lookup_tags(&first, "ab", false)),
+        ];
+        for name in ["junk.hfstol", "absent.hfstol"] {
+            seen.push(match load_lookup(&context, name).await {
+                Ok(_) => format!("{name} loaded"),
+                Err(error) => {
+                    let help = miette::Diagnostic::help(&error).map(|h| h.to_string());
+                    format!("error: {error} {}", help.unwrap_or_default())
+                }
+            });
+        }
+        seen
     }
+    shares_and_names_what_fails(step().await)
 }

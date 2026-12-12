@@ -1241,69 +1241,7 @@ impl CommandRunner for Tts {
 }
 
 #[cfg(test)]
-mod tts_tests {
-    use super::*;
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn sentinel_round_trip() {
-        assert_eq!(parse_break_sentinel("\x1FBREAK:500\x1F"), Some(500));
-        assert_eq!(parse_break_sentinel("\x1FBREAK:0\x1F"), Some(0));
-        assert_eq!(parse_break_sentinel("\x1FBREAK:1500\x1F"), Some(1500));
-    }
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn sentinel_rejects_non_matches() {
-        assert_eq!(parse_break_sentinel("hello"), None);
-        assert_eq!(parse_break_sentinel("BREAK:500"), None);
-        assert_eq!(parse_break_sentinel("\x1FBREAK:abc\x1F"), None);
-        assert_eq!(parse_break_sentinel("\x1FBREAK:500"), None);
-        assert_eq!(parse_break_sentinel("BREAK:500\x1F"), None);
-    }
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn silence_sample_count() {
-        // SAMPLE_RATE is a const u32 — half a second of silence is half that many samples.
-        assert_eq!(silence_samples(500).len(), SAMPLE_RATE as usize / 2);
-        assert_eq!(silence_samples(0).len(), 0);
-        assert_eq!(silence_samples(1000).len(), SAMPLE_RATE as usize);
-    }
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn opts_prefix_extracted() {
-        let (pace, text) = parse_opts_prefix("\x1FOPTS:pace=1.25\x1FHello world.", 1.0);
-        assert_eq!(pace, 1.25);
-        assert_eq!(text, "Hello world.");
-    }
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn opts_prefix_absent_passes_through() {
-        let (pace, text) = parse_opts_prefix("Hello world.", 1.5);
-        assert_eq!(pace, 1.5);
-        assert_eq!(text, "Hello world.");
-    }
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn opts_prefix_unknown_keys_ignored() {
-        let (pace, text) = parse_opts_prefix("\x1FOPTS:pace=2.0;unknown=foo\x1Fhi", 1.0);
-        assert_eq!(pace, 2.0);
-        assert_eq!(text, "hi");
-    }
-
-    // [spec:drt:req:speech.tts.ssml/test]
-    #[test]
-    fn opts_prefix_malformed_passes_through() {
-        // Missing closing \x1F → treat as plain text.
-        let (pace, text) = parse_opts_prefix("\x1FOPTS:pace=2.0 no closer", 1.5);
-        assert_eq!(pace, 1.5);
-        assert_eq!(text, "\x1FOPTS:pace=2.0 no closer");
-    }
-}
+mod tts_tests;
 
 #[cfg(test)]
 mod pace_tests;

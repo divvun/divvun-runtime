@@ -21,26 +21,42 @@ fn viessu() -> Arc<AnyTransducer> {
 
 // [spec:drt:req:speech.stream-blanks/test]
 #[test]
-fn phon_adds_no_blank_lines() {
-    let phon = Phon {
-        model: viessu(),
-        tag_models: IndexMap::new(),
-    };
-
-    assert_eq!(
-        phon.process_cg3(STREAM),
-        STREAM.replace("\"viessu\" N Sg Nom", "\"viessu\" N Sg Nom \"vieʃʃu\"phon")
-    );
+fn phon_adds_no_blank_lines() -> Result<(), String> {
+    fn step() -> String {
+        let phon = Phon {
+            model: viessu(),
+            tag_models: IndexMap::new(),
+        };
+        phon.process_cg3(STREAM)
+    }
+    fn assert(out: String) -> Result<(), String> {
+        let want = STREAM.replace("\"viessu\" N Sg Nom", "\"viessu\" N Sg Nom \"vieʃʃu\"phon");
+        if out == want {
+            Ok(())
+        } else {
+            Err(format!("wrote {out:?}, not {want:?}"))
+        }
+    }
+    assert(step())
 }
 
 // [spec:drt:req:speech.stream-blanks/test]
 #[test]
-fn normalize_writes_unchanged_cohorts_as_they_came() {
-    let normalize = Normalize {
-        normalizers: IndexMap::new(),
-        generator: viessu(),
-        analyzer: viessu(),
-    };
-
-    assert_eq!(normalize.process_cg3(STREAM), STREAM);
+fn normalize_writes_unchanged_cohorts_as_they_came() -> Result<(), String> {
+    fn step() -> String {
+        let normalize = Normalize {
+            normalizers: IndexMap::new(),
+            generator: viessu(),
+            analyzer: viessu(),
+        };
+        normalize.process_cg3(STREAM)
+    }
+    fn assert(out: String) -> Result<(), String> {
+        if out == STREAM {
+            Ok(())
+        } else {
+            Err(format!("wrote {out:?}, not {STREAM:?}"))
+        }
+    }
+    assert(step())
 }

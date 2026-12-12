@@ -1,7 +1,8 @@
 // The context these tests read their bundle through is a directory.
 #![cfg(feature = "fs")]
 
-use super::test_support::plain_report;
+use super::test_support::{no_messages, plain_report, plain_suggester, spans};
+use super::{FlushOn, GrammarErr, expand_errs};
 
 // [spec:drt:req:divvun.suggest-span-cohorts/test]
 #[tokio::test]
@@ -24,32 +25,58 @@ async fn unchanged_cohorts_keep_their_place_in_suggestions() {
     }
 }
 
-/// Each error's form and span in the report for `text`.
-async fn spans(text: &str) -> Vec<(String, usize, usize)> {
-    let output = plain_report(text, None).await;
-    output
-        .errors
-        .iter()
-        .map(|e| (e.form.clone(), e.start, e.end))
-        .collect()
+/// The errors the suggester finds in `text`, as each cohort holds them
+/// before they are widened over each other, and the text they lie in.
+async fn found(text: &str) -> (Vec<GrammarErr>, String) {
+    let messages = no_messages().await;
+    let sentence = plain_suggester(&messages).run_sentence(text, FlushOn::Nul);
+    let errs = (sentence.cohorts.iter())
+        .flat_map(|c| c.errs.iter().cloned())
+        .collect();
+    (errs, sentence.text)
+}
+
+fn widened_over_each_other(spans: Vec<String>) -> Result<(), String> {
+    let whole = r#""a b c" 0..5"#;
+    if spans == [whole, whole] {
+        Ok(())
+    } else {
+        Err(format!("the errors covered {spans:?}"))
+    }
 }
 
 // [spec:drt:req:divvun.suggest.overlap/test]
 #[tokio::test]
-async fn overlapping_errors_are_widened_over_each_other() {
-    // `a b` and `b c` share `b`.
-    let text = "\"<a>\"\n\t\"a\" N &one R:RIGHT:2 ID:1\n: \n\
-                \"<b>\"\n\t\"b\" N &two R:RIGHT:3 ID:2\n: \n\
-                \"<c>\"\n\t\"c\" N ID:3\n";
-    let whole = ("a b c".to_string(), 0, 5);
-    assert_eq!(spans(text).await, [whole.clone(), whole]);
+async fn overlapping_errors_are_widened_over_each_other() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        // `a b` and `b c` share `b`.
+        let text = "\"<a>\"\n\t\"a\" N &one R:RIGHT:2 ID:1\n: \n\
+                    \"<b>\"\n\t\"b\" N &two R:RIGHT:3 ID:2\n: \n\
+                    \"<c>\"\n\t\"c\" N ID:3\n";
+        let (mut errs, text) = found(text).await;
+        expand_errs(&mut errs, &text);
+        spans(&errs)
+    }
+    widened_over_each_other(step().await)
+}
+
+fn keep_their_own_spans(spans: Vec<String>) -> Result<(), String> {
+    if spans == [r#""ja" 0..2"#, r#""." 2..3"#] {
+        Ok(())
+    } else {
+        Err(format!("the errors covered {spans:?}"))
+    }
 }
 
 // [spec:drt:req:divvun.suggest.overlap/test]
 #[tokio::test]
-async fn errors_that_only_touch_keep_their_own_spans() {
-    // A word and the full stop right after it, with no blank between.
-    let text = "\"<ja>\"\n\t\"ja\" N &word\n\"<.>\"\n\t\".\" CLB &punct\n";
-    let expected = [("ja".to_string(), 0, 2), (".".to_string(), 2, 3)];
-    assert_eq!(spans(text).await, expected);
+async fn errors_that_only_touch_keep_their_own_spans() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        // A word and the full stop right after it, with no blank between.
+        let text = "\"<ja>\"\n\t\"ja\" N &word\n\"<.>\"\n\t\".\" CLB &punct\n";
+        let (mut errs, text) = found(text).await;
+        expand_errs(&mut errs, &text);
+        spans(&errs)
+    }
+    keep_their_own_spans(step().await)
 }
