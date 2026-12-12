@@ -3003,6 +3003,7 @@ children (
                     {
                         id tests.shape.ffi-ts-wasm
                         title "Shape the C ABI's, the TypeScript generator's, the macros' and the wasm crate's tests"
+                        sealed true
                         log (
                             {
                                 at 2026-12-12T13:34:37.706856Z
@@ -3016,6 +3017,13 @@ children (
                                 author "brendan@necessary.nu"
                                 kind @note
                                 text "Stopped on two cross-cutting blockers. (1) The duplication gate refused the first commit (the wasm crate's tests). dupes-rust normalizes nested items (Stmt::Item) to Opaque leaves, so every shaped test whose body is struct + producer + assert + assert(step()) normalizes to one AST: an Exact group once 3 members span 15+ lines. (2) Check 10 fails for every test in the root package divvun-runtime. nplan's unused_not_denied (crates/sync/src/cargo_manifest.rs:192) begins its search at dir.parent(), so it never reads the root manifest's own [workspace.lints.rust]. The wasm, macros and src/ffi.rs work is in the worktree, uncommitted."
+                            }
+
+                            {
+                                at 2026-12-12T14:45:08.700121Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
                             }
                         )
                     }
