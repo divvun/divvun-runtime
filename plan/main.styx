@@ -1964,6 +1964,27 @@ children (
                                 kind @note
                                 text "https://github.com/divvun/divvun-runtime/issues/56 (Sjur Moshagen): on divvun.uit.no's stable sma grammar checker, `test nuvviD` gives the speller's version lines as suggestions to \"nuvviD\" in this order: lang, giella-core, hfst, build, speller, errmodel, corpus, deps. \"The first suggestion should be the second one, and the fifth should be first\", i.e. speller first, then lang. nuvviD is the speller's built-in word whose suggestions are its version lines, in an order its weights set. divvun.suggest orders speller suggestions by their cgspell <W:> weight, cheapest first (order_by_weight, suggest.rs ≈946), on main as on the branch. Find out where the order goes wrong (the speller's weights, cgspell's <W:>, a CG rule, or suggest) by running the pipeline with --break-after at each step. The local bundle ~/git/necessary/divvun/pipeline-examples/grammar-sma/bundle.drb is from Oct 2025, so its speller and version lines may differ from the deployed one (sma 4.7.0, built 2026-12-02); say so if that limits the conclusion."
                             }
+
+                            {
+                                at 2026-12-09T14:24:35.549749Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-09T14:30:35.951495Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Investigated after the cg3 bump (b681093); nothing fixed, as the runtime orders by weight. (1) The screenshot (issue #56) reads \"test nuvviD\" with the popup covering the rest of the word: the trigger is \"nuvviDspeller\". With the local bundles, \"nuvviD\" gets ordinary suggestions (nuvvi, nuvvie, ...), so the screenshot's input was most likely \"nuvviDspeller\". (2) Local grammar-sma bundle (speller 4.6.1, 12.02.2025), `printf 'test nuvviDspeller\\n' | target/debug/divvun-runtime run -p .../grammar-sma/bundle.drb --break-after <id>`: after cgspell (f28d2b9f8d2b9) the cohort has three readings, \"Divvun speller for Southern Sami\" <W:1> <WA:0>, \"sma, desktop, version 4.6.1, 12.02.2025-1054\" <W:2> <WA:0>, \"Built using HFST 3.16.0\" <W:3> <WA:0>, each <spelled> with itself as \"...\"S. valency-postspell (40608337dec7d) and grc-disambiguator (a0876424d52bd) leave them unchanged; spellchecker (1bf51ff6251178) adds &SUGGESTWF &typo to all three and keeps the weights; grammarchecker-release (7b074380eacbd8) leaves them unchanged; divvun.suggest outputs them in that order, W 1, 2, 3. No step rewrites <W:> or reorders. (3) The deployed speller's lines come from giella-core fda9744b (the one the screenshot names) scripts/make-hfstspeller-version-easter-egg.sh.in:149-156, in the order speller, build, lang, corpus, hfst, giella-core, errmodel, deps; the mobile/desktop .suggtxt rule (am-shared/tools-spellcheckers-fstbased-*-hfst-dir-include.am, `sed =`) gives each line its line number as error-model weight, 1 to 8. (4) The screenshot's order, lang, giella-core, hfst, build, speller, errmodel, corpus, deps, is those lines by ascending length (34, 40, 46, 57, 69, 87, 108, 132 chars), not by line number. That is what divvunspell's reweighting does to whole-word error-model entries: a start, end and per-middle-edit penalty for the edit distance from \"nuvvidspeller\". Modelled as line + 10 + 10 + 5 per middle edit (Levenshtein), the eight sort exactly in the screenshot's order. divvunspell fc30fe6 (2026-08-14, \"Don't reweight corrections the error model didn't charge for\", is_authored in src/speller/mod.rs) stopped penalising such entries. main and this branch pin divvunspell e64fc28, which has it, so with them the weights stay 1 to 8 and divvun.suggest would show speller first, then build, lang, corpus, hfst, giella-core, errmodel, deps. So the deployed service probably runs a runtime pinned to a divvunspell before fc30fe6 (e768dc6, 2026-06-24, is the newest cached one without it); its versions could not be checked from here. If Sjur wants lang second, that is the script's line order, in giella-core. (5) Not verified: the build-734 proofing bundle (giellalt/lang-sma release x-proofing-sma/dev-latest, x-proofing-sma_1.0.0-dev.20261202T124830Z+build.734_noarch-linux.pkt.tar.zst, holding sma.drb) was downloaded, but running the runtime on it was refused by the session's permission classifier, so the deployed speller's <W:> values were not observed."
+                            }
+
+                            {
+                                at 2026-12-09T14:30:48.236636Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Todo (nplan unclaim)"
+                            }
                         )
                     }
                 )

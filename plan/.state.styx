@@ -1,292 +1,292 @@
-schema_version 7
+schema_version 8
 
 last_sync_at 2026-12-06T22:33:41.142726Z
 
 rule_versions (
-    {id bundle, version 0}
-    {id bundle.archive, version 0}
-    {id bundle.archive.changed, version 0}
-    {id bundle.archive.held, version 0}
-    {id bundle.assets, version 1}
-    {id bundle.assets.confined, version 1}
-    {id bundle.assets.dev-paths, version 0}
-    {id bundle.assets.glob, version 3}
-    {id bundle.assets.glob-uniform, version 0}
-    {id bundle.assets.glob.links, version 0}
-    {id bundle.assets.identity, version 1}
-    {id bundle.assets.identity.rebuilt, version 0}
-    {id bundle.assets.links, version 0}
-    {id bundle.assets.read, version 0}
-    {id bundle.context, version 0}
-    {id bundle.definition, version 0}
-    {id bundle.directory, version 0}
-    {id bundle.load, version 1}
-    {id bundle.memory, version 0}
-    {id bundle.metadata, version 0}
-    {id bundle.path-errors, version 1}
-    {id bundle.pipelines, version 0}
-    {id cg3.mwesplit, version 0}
-    {id cg3.parse-advances, version 0}
-    {id cg3.phon-tag, version 0}
-    {id cg3.reading-depth, version 0}
-    {id cg3.sentences, version 1}
-    {id cg3.sentences-mode-optional, version 0}
-    {id cg3.sentences.break-line, version 0}
-    {id cg3.sentences.drt, version 2}
-    {id cg3.sentences.mode, version 1}
-    {id cg3.sentences.rate, version 0}
-    {id cg3.stream, version 0}
-    {id cg3.stream.blocks, version 0}
-    {id cg3.stream.display, version 1}
-    {id cg3.stream.display-total, version 0}
-    {id cg3.stream.iter, version 1}
-    {id cg3.stream.reading, version 0}
-    {id cg3.streamcmd, version 0}
-    {id cg3.streamcmd.vars, version 0}
-    {id cg3.to-json, version 0}
-    {id cg3.vislcg3, version 0}
-    {id cg3.vislcg3-config, version 0}
-    {id cg3.vislcg3.cache, version 0}
-    {id cg3.vislcg3.external, version 0}
-    {id cg3.vislcg3.include, version 1}
-    {id cg3.vislcg3.model, version 1}
-    {id cg3.vislcg3.trace, version 0}
-    {id cli, version 0}
-    {id cli.ast, version 1}
-    {id cli.bundle, version 1}
-    {id cli.bundle.archive, version 0}
-    {id cli.bundle.attributes, version 0}
-    {id cli.bundle.dev, version 0}
-    {id cli.bundle.missing-assets, version 0}
-    {id cli.bundle.missing-pipeline, version 0}
-    {id cli.concurrent, version 0}
-    {id cli.external, version 1}
-    {id cli.highlight, version 0}
-    {id cli.list, version 1}
-    {id cli.no-command, version 0}
-    {id cli.pipeline-json, version 1}
-    {id cli.repl, version 2}
-    {id cli.repl.breakpoint, version 0}
-    {id cli.repl.commands, version 1}
-    {id cli.repl.help, version 0}
-    {id cli.repl.history-exit, version 0}
-    {id cli.repl.output, version 0}
-    {id cli.repl.save, version 0}
-    {id cli.repl.set, version 0}
-    {id cli.repl.step, version 0}
-    {id cli.run, version 3}
-    {id cli.run-errors, version 0}
-    {id cli.run.break-after, version 0}
-    {id cli.run.config, version 0}
-    {id cli.run.entry-type, version 0}
-    {id cli.run.output-command, version 0}
-    {id cli.run.print, version 0}
-    {id cli.run.stdin, version 0}
-    {id cli.sync, version 1}
-    {id debug.trickle, version 0}
-    {id debug.trickle.args, version 0}
-    {id debug.trickle.cancel, version 0}
-    {id divvun.blanktag, version 0}
-    {id divvun.blanktag.model, version 0}
-    {id divvun.blanktag.model-errors, version 0}
-    {id divvun.blanktag.stream, version 0}
-    {id divvun.cgspell, version 0}
-    {id divvun.cgspell-config, version 0}
-    {id divvun.cgspell.config, version 0}
-    {id divvun.cgspell.config-errors, version 0}
-    {id divvun.cgspell.is-correct, version 1}
-    {id divvun.cgspell.is-correct-input, version 0}
-    {id divvun.cgspell.models, version 0}
-    {id divvun.cgspell.models-errors, version 0}
-    {id divvun.cgspell.readings, version 0}
-    {id divvun.suggest, version 3}
-    {id divvun.suggest-encoding, version 0}
-    {id divvun.suggest-fallback-order, version 0}
-    {id divvun.suggest-ignore, version 0}
-    {id divvun.suggest-span-cohorts, version 0}
-    {id divvun.suggest.added-blank, version 0}
-    {id divvun.suggest.blank-lines, version 1}
-    {id divvun.suggest.cg-format, version 0}
-    {id divvun.suggest.config, version 0}
-    {id divvun.suggest.error-tags, version 1}
-    {id divvun.suggest.errors-json, version 0}
-    {id divvun.suggest.libdivvun-parity, version 1}
-    {id divvun.suggest.locale-fallback, version 0}
-    {id divvun.suggest.message-files, version 0}
-    {id divvun.suggest.message-files-errors, version 0}
-    {id divvun.suggest.messages, version 1}
-    {id divvun.suggest.overlap, version 0}
-    {id divvun.suggest.per-reading, version 0}
-    {id divvun.suggest.preferences, version 0}
-    {id divvun.suggest.relations-multi, version 0}
-    {id divvun.suggest.report, version 0}
-    {id divvun.suggest.span, version 3}
-    {id divvun.suggest.span.alternatives, version 0}
-    {id divvun.suggest.span.blanks, version 0}
-    {id divvun.suggest.span.tidy, version 0}
-    {id divvun.suggest.suggestions, version 1}
-    {id divvun.suggest.suggestwf-span, version 2}
-    {id divvun.suggest.weights, version 0}
-    {id example.text, version 0}
-    {id ffi.abi, version 0}
-    {id ffi.abi.documented, version 0}
-    {id ffi.abi.handles, version 0}
-    {id ffi.abi.nullable, version 0}
-    {id ffi.abi.strings, version 0}
-    {id ffi.abi.unsafe, version 0}
-    {id ffi.bundle, version 0}
-    {id ffi.bundle.commands, version 0}
-    {id ffi.bundle.metadata, version 0}
-    {id ffi.errors, version 1}
-    {id ffi.errors.arguments, version 1}
-    {id ffi.memory, version 0}
-    {id ffi.memory.drop, version 0}
-    {id ffi.memory.exact, version 0}
-    {id ffi.panics, version 0}
-    {id ffi.pipeline, version 0}
-    {id ffi.pipeline.cancel, version 0}
-    {id ffi.pipeline.first-value, version 0}
-    {id ffi.threads, version 0}
-    {id hfst.lookup, version 0}
-    {id hfst.tokenize, version 0}
-    {id hfst.tokenize.model, version 0}
-    {id hfst.tokenize.ssml, version 1}
-    {id hfst.tokenize.ssml.break, version 0}
-    {id hfst.tokenize.ssml.breaks-only, version 0}
-    {id hfst.tokenize.ssml.escape, version 0}
-    {id hfst.tokenize.ssml.leading-break, version 0}
-    {id hfst.tokenize.ssml.sub, version 0}
-    {id hfst.tokenize.ssml.tags, version 0}
-    {id java, version 1}
-    {id java.bundle, version 0}
-    {id java.bundle.null-arguments, version 0}
-    {id java.close, version 0}
-    {id java.close-cancels, version 0}
-    {id java.concurrency, version 0}
-    {id java.errors, version 1}
-    {id java.library, version 0}
-    {id java.memory, version 0}
-    {id java.pipeline, version 0}
-    {id java.response-pure, version 0}
-    {id jq.filter, version 0}
-    {id jq.filter.results, version 0}
-    {id module, version 0}
-    {id module.arg, version 2}
-    {id module.asset-cache, version 0}
-    {id module.asset-cache.retry, version 0}
-    {id module.asset-cache.single-flight, version 0}
-    {id module.asset-cache.weak, version 0}
-    {id module.blocking-errors, version 0}
-    {id module.command, version 1}
-    {id module.error, version 0}
-    {id module.error.asset-location, version 0}
-    {id module.error.location, version 1}
-    {id module.features, version 0}
-    {id module.forward, version 0}
-    {id module.init, version 0}
-    {id module.register, version 2}
-    {id module.struct, version 0}
-    {id module.ty, version 2}
-    {id module.worker, version 0}
-    {id module.worker.gone, version 0}
-    {id module.worker.in-place, version 0}
-    {id module.worker.reply, version 0}
-    {id module.worker.serial, version 0}
-    {id pipeline.assets-map, version 0}
-    {id pipeline.config, version 0}
-    {id pipeline.config.tap, version 0}
-    {id pipeline.definition, version 1}
-    {id pipeline.definition.arg, version 1}
-    {id pipeline.definition.assets, version 0}
-    {id pipeline.definition.bundle, version 0}
-    {id pipeline.definition.command, version 0}
-    {id pipeline.definition.dev, version 0}
-    {id pipeline.definition.legacy, version 0}
-    {id pipeline.definition.lookup, version 0}
-    {id pipeline.definition.version-check, version 0}
-    {id pipeline.entry-type, version 0}
-    {id pipeline.handle, version 1}
-    {id pipeline.handle.cancel, version 0}
-    {id pipeline.handle.drop, version 0}
-    {id pipeline.handle.drop-stream, version 0}
-    {id pipeline.handle.envelope, version 0}
-    {id pipeline.handle.failure, version 0}
-    {id pipeline.handle.forward, version 2}
-    {id pipeline.handle.in-flight, version 1}
-    {id pipeline.handle.lossless, version 0}
-    {id pipeline.handle.routing, version 0}
-    {id pipeline.handle.stage, version 1}
-    {id pipeline.handle.wiring, version 1}
-    {id pipeline.merge, version 1}
-    {id pipeline.multiple-inputs, version 0}
-    {id pipeline.output-entry, version 2}
-    {id playground.typescript, version 0}
-    {id runtime.forward, version 1}
-    {id runtime.forward.bound, version 0}
-    {id runtime.forward.load, version 0}
-    {id runtime.forward.output, version 0}
-    {id runtime.forward.reuse, version 1}
-    {id runtime.forward.run, version 0}
-    {id speech.normalize, version 1}
-    {id speech.normalize.drt-tags, version 0}
-    {id speech.normalize.expansion, version 0}
-    {id speech.phon, version 0}
-    {id speech.phon.models, version 0}
-    {id speech.phon.models-errors, version 0}
-    {id speech.stream-blanks, version 0}
-    {id speech.tts, version 0}
-    {id speech.tts-config, version 0}
-    {id speech.tts-pace, version 0}
-    {id speech.tts.args, version 1}
-    {id speech.tts.args-errors, version 0}
-    {id speech.tts.recover, version 0}
-    {id speech.tts.ssml, version 0}
-    {id speech.tts.ssml.breaks-only, version 0}
-    {id spell.suggest, version 0}
-    {id spell.suggest-output, version 0}
-    {id spell.suggest.models, version 0}
-    {id ssml.strip, version 0}
-    {id swift, version 1}
-    {id swift.bundle, version 1}
-    {id swift.c-module, version 1}
-    {id swift.concurrency, version 1}
-    {id swift.errors, version 1}
-    {id swift.lifetime, version 1}
-    {id swift.memory, version 0}
-    {id swift.names, version 0}
-    {id swift.pipeline, version 0}
-    {id ts-api, version 1}
-    {id ts-api.command-fn, version 2}
-    {id ts-api.command-fn.optional-options, version 0}
-    {id ts-api.core, version 1}
-    {id ts-api.core.ref, version 0}
-    {id ts-api.core.registry, version 0}
-    {id ts-api.generate, version 1}
-    {id ts-api.generate.no-annotations, version 0}
-    {id ts-api.jsdoc, version 0}
-    {id ts-api.package, version 2}
-    {id ts-api.package.tsconfig, version 0}
-    {id wasm, version 1}
-    {id wasm.errors, version 0}
-    {id wasm.host, version 1}
-    {id wasm.host.pool, version 0}
-    {id wasm.host.start, version 0}
-    {id wasm.host.worker, version 0}
-    {id wasm.output, version 0}
-    {id wasm.package, version 0}
-    {id wasm.package.errors, version 0}
-    {id wasm.package.forward, version 0}
-    {id wasm.package.free, version 1}
-    {id wasm.package.glue, version 0}
-    {id wasm.package.init, version 0}
-    {id wasm.package.logging, version 0}
-    {id wasm.package.outputs-done, version 0}
-    {id wasm.package.poison, version 1}
-    {id wasm.runtime-thread, version 0}
-    {id wasm.sink, version 1}
-    {id wasm.sink.panics, version 0}
-    {id wasm.sleep, version 0}
-    {id wasm.test-hooks, version 1}
+    {id drt:def:bundle, version 0}
+    {id drt:def:bundle.assets, version 1}
+    {id drt:def:bundle.context, version 0}
+    {id drt:def:cg3.stream, version 0}
+    {id drt:def:cg3.stream.blocks, version 0}
+    {id drt:def:cli, version 0}
+    {id drt:def:cli.ast, version 1}
+    {id drt:def:divvun.blanktag.model, version 0}
+    {id drt:def:divvun.cgspell.config, version 0}
+    {id drt:def:divvun.cgspell.models, version 0}
+    {id drt:def:divvun.suggest.config, version 0}
+    {id drt:def:divvun.suggest.error-tags, version 1}
+    {id drt:def:divvun.suggest.message-files, version 0}
+    {id drt:def:divvun.suggest.report, version 0}
+    {id drt:def:ffi.abi, version 0}
+    {id drt:def:ffi.abi.handles, version 0}
+    {id drt:def:java, version 1}
+    {id drt:def:java.bundle, version 0}
+    {id drt:def:java.pipeline, version 0}
+    {id drt:def:module, version 0}
+    {id drt:def:module.arg, version 2}
+    {id drt:def:module.asset-cache, version 0}
+    {id drt:def:module.command, version 1}
+    {id drt:def:module.error, version 0}
+    {id drt:def:module.struct, version 0}
+    {id drt:def:module.ty, version 2}
+    {id drt:def:module.worker, version 0}
+    {id drt:def:pipeline.definition, version 1}
+    {id drt:def:pipeline.definition.arg, version 1}
+    {id drt:def:pipeline.definition.bundle, version 0}
+    {id drt:def:pipeline.definition.command, version 0}
+    {id drt:def:pipeline.definition.dev, version 0}
+    {id drt:def:pipeline.handle, version 1}
+    {id drt:def:pipeline.handle.envelope, version 0}
+    {id drt:def:pipeline.handle.stage, version 1}
+    {id drt:def:speech.phon.models, version 0}
+    {id drt:def:speech.tts.args, version 1}
+    {id drt:def:swift, version 1}
+    {id drt:def:swift.bundle, version 1}
+    {id drt:def:swift.pipeline, version 0}
+    {id drt:def:ts-api, version 1}
+    {id drt:def:ts-api.command-fn, version 2}
+    {id drt:def:ts-api.core, version 1}
+    {id drt:def:ts-api.core.ref, version 0}
+    {id drt:def:wasm, version 1}
+    {id drt:def:wasm.errors, version 0}
+    {id drt:def:wasm.package, version 0}
+    {id drt:def:wasm.package.errors, version 0}
+    {id drt:def:wasm.package.glue, version 0}
+    {id drt:req:bundle.archive, version 0}
+    {id drt:req:bundle.archive.changed, version 0}
+    {id drt:req:bundle.archive.held, version 0}
+    {id drt:req:bundle.assets.confined, version 1}
+    {id drt:req:bundle.assets.dev-paths, version 0}
+    {id drt:req:bundle.assets.glob, version 3}
+    {id drt:req:bundle.assets.glob-uniform, version 0}
+    {id drt:req:bundle.assets.glob.links, version 0}
+    {id drt:req:bundle.assets.identity.rebuilt, version 0}
+    {id drt:req:bundle.assets.links, version 0}
+    {id drt:req:bundle.assets.read, version 0}
+    {id drt:req:bundle.definition, version 0}
+    {id drt:req:bundle.directory, version 0}
+    {id drt:req:bundle.load, version 1}
+    {id drt:req:bundle.memory, version 0}
+    {id drt:req:bundle.metadata, version 0}
+    {id drt:req:bundle.path-errors, version 1}
+    {id drt:req:bundle.pipelines, version 0}
+    {id drt:req:cg3.parse-advances, version 0}
+    {id drt:req:cg3.phon-tag, version 0}
+    {id drt:req:cg3.reading-depth, version 0}
+    {id drt:req:cg3.sentences-mode-optional, version 0}
+    {id drt:req:cg3.sentences.break-line, version 0}
+    {id drt:req:cg3.sentences.drt, version 2}
+    {id drt:req:cg3.sentences.mode, version 1}
+    {id drt:req:cg3.sentences.rate, version 0}
+    {id drt:req:cg3.stream.display, version 1}
+    {id drt:req:cg3.stream.display-total, version 0}
+    {id drt:req:cg3.stream.iter, version 1}
+    {id drt:req:cg3.streamcmd.vars, version 0}
+    {id drt:req:cg3.to-json, version 0}
+    {id drt:req:cg3.vislcg3-config, version 0}
+    {id drt:req:cg3.vislcg3.cache, version 0}
+    {id drt:req:cg3.vislcg3.external, version 0}
+    {id drt:req:cg3.vislcg3.include, version 1}
+    {id drt:req:cg3.vislcg3.model, version 1}
+    {id drt:req:cg3.vislcg3.trace, version 0}
+    {id drt:req:cli.bundle, version 1}
+    {id drt:req:cli.bundle.archive, version 0}
+    {id drt:req:cli.bundle.attributes, version 0}
+    {id drt:req:cli.bundle.dev, version 0}
+    {id drt:req:cli.bundle.missing-assets, version 0}
+    {id drt:req:cli.bundle.missing-pipeline, version 0}
+    {id drt:req:cli.concurrent, version 0}
+    {id drt:req:cli.no-command, version 0}
+    {id drt:req:cli.pipeline-json, version 1}
+    {id drt:req:cli.repl.breakpoint, version 0}
+    {id drt:req:cli.repl.help, version 0}
+    {id drt:req:cli.repl.history-exit, version 0}
+    {id drt:req:cli.repl.output, version 0}
+    {id drt:req:cli.repl.save, version 0}
+    {id drt:req:cli.repl.set, version 0}
+    {id drt:req:cli.repl.step, version 0}
+    {id drt:req:cli.run, version 3}
+    {id drt:req:cli.run-errors, version 0}
+    {id drt:req:cli.run.break-after, version 0}
+    {id drt:req:cli.run.config, version 0}
+    {id drt:req:cli.run.entry-type, version 0}
+    {id drt:req:cli.run.output-command, version 0}
+    {id drt:req:cli.run.print, version 0}
+    {id drt:req:cli.run.stdin, version 0}
+    {id drt:req:cli.sync, version 1}
+    {id drt:req:debug.trickle.args, version 0}
+    {id drt:req:debug.trickle.cancel, version 0}
+    {id drt:req:divvun.blanktag.model-errors, version 0}
+    {id drt:req:divvun.blanktag.stream, version 0}
+    {id drt:req:divvun.cgspell-config, version 0}
+    {id drt:req:divvun.cgspell.config-errors, version 0}
+    {id drt:req:divvun.cgspell.is-correct, version 1}
+    {id drt:req:divvun.cgspell.is-correct-input, version 0}
+    {id drt:req:divvun.cgspell.models-errors, version 0}
+    {id drt:req:divvun.cgspell.readings, version 0}
+    {id drt:req:divvun.suggest-encoding, version 0}
+    {id drt:req:divvun.suggest-fallback-order, version 0}
+    {id drt:req:divvun.suggest-ignore, version 0}
+    {id drt:req:divvun.suggest-span-cohorts, version 0}
+    {id drt:req:divvun.suggest.added-blank, version 0}
+    {id drt:req:divvun.suggest.blank-lines, version 1}
+    {id drt:req:divvun.suggest.cg-format, version 0}
+    {id drt:req:divvun.suggest.errors-json, version 0}
+    {id drt:req:divvun.suggest.libdivvun-parity, version 1}
+    {id drt:req:divvun.suggest.locale-fallback, version 0}
+    {id drt:req:divvun.suggest.message-files-errors, version 0}
+    {id drt:req:divvun.suggest.messages, version 1}
+    {id drt:req:divvun.suggest.overlap, version 0}
+    {id drt:req:divvun.suggest.per-reading, version 0}
+    {id drt:req:divvun.suggest.preferences, version 0}
+    {id drt:req:divvun.suggest.relations-multi, version 0}
+    {id drt:req:divvun.suggest.span, version 3}
+    {id drt:req:divvun.suggest.span.alternatives, version 0}
+    {id drt:req:divvun.suggest.span.blanks, version 0}
+    {id drt:req:divvun.suggest.span.tidy, version 0}
+    {id drt:req:divvun.suggest.suggestions, version 1}
+    {id drt:req:divvun.suggest.suggestwf-span, version 2}
+    {id drt:req:divvun.suggest.weights, version 0}
+    {id drt:req:ffi.abi.documented, version 0}
+    {id drt:req:ffi.abi.nullable, version 0}
+    {id drt:req:ffi.abi.strings, version 0}
+    {id drt:req:ffi.abi.unsafe, version 0}
+    {id drt:req:ffi.bundle.commands, version 0}
+    {id drt:req:ffi.bundle.metadata, version 0}
+    {id drt:req:ffi.errors, version 1}
+    {id drt:req:ffi.errors.arguments, version 1}
+    {id drt:req:ffi.memory, version 0}
+    {id drt:req:ffi.memory.drop, version 0}
+    {id drt:req:ffi.memory.exact, version 0}
+    {id drt:req:ffi.panics, version 0}
+    {id drt:req:ffi.pipeline.cancel, version 0}
+    {id drt:req:ffi.pipeline.first-value, version 0}
+    {id drt:req:ffi.threads, version 0}
+    {id drt:req:hfst.lookup, version 0}
+    {id drt:req:hfst.tokenize.model, version 0}
+    {id drt:req:hfst.tokenize.ssml, version 1}
+    {id drt:req:hfst.tokenize.ssml.break, version 0}
+    {id drt:req:hfst.tokenize.ssml.breaks-only, version 0}
+    {id drt:req:hfst.tokenize.ssml.escape, version 0}
+    {id drt:req:hfst.tokenize.ssml.leading-break, version 0}
+    {id drt:req:hfst.tokenize.ssml.sub, version 0}
+    {id drt:req:hfst.tokenize.ssml.tags, version 0}
+    {id drt:req:java.bundle.null-arguments, version 0}
+    {id drt:req:java.close, version 0}
+    {id drt:req:java.close-cancels, version 0}
+    {id drt:req:java.errors, version 1}
+    {id drt:req:java.library, version 0}
+    {id drt:req:java.memory, version 0}
+    {id drt:req:java.response-pure, version 0}
+    {id drt:req:jq.filter.results, version 0}
+    {id drt:req:module.asset-cache.retry, version 0}
+    {id drt:req:module.asset-cache.single-flight, version 0}
+    {id drt:req:module.asset-cache.weak, version 0}
+    {id drt:req:module.blocking-errors, version 0}
+    {id drt:req:module.error.asset-location, version 0}
+    {id drt:req:module.error.location, version 1}
+    {id drt:req:module.features, version 0}
+    {id drt:req:module.init, version 0}
+    {id drt:req:module.register, version 2}
+    {id drt:req:module.worker.gone, version 0}
+    {id drt:req:module.worker.in-place, version 0}
+    {id drt:req:module.worker.reply, version 0}
+    {id drt:req:module.worker.serial, version 0}
+    {id drt:req:pipeline.assets-map, version 0}
+    {id drt:req:pipeline.config, version 0}
+    {id drt:req:pipeline.config.tap, version 0}
+    {id drt:req:pipeline.definition.assets, version 0}
+    {id drt:req:pipeline.definition.legacy, version 0}
+    {id drt:req:pipeline.definition.lookup, version 0}
+    {id drt:req:pipeline.definition.version-check, version 0}
+    {id drt:req:pipeline.entry-type, version 0}
+    {id drt:req:pipeline.handle.cancel, version 0}
+    {id drt:req:pipeline.handle.drop-stream, version 0}
+    {id drt:req:pipeline.handle.forward, version 2}
+    {id drt:req:pipeline.handle.in-flight, version 1}
+    {id drt:req:pipeline.handle.lossless, version 0}
+    {id drt:req:pipeline.handle.routing, version 0}
+    {id drt:req:pipeline.handle.wiring, version 1}
+    {id drt:req:pipeline.merge, version 1}
+    {id drt:req:pipeline.multiple-inputs, version 0}
+    {id drt:req:pipeline.output-entry, version 2}
+    {id drt:req:playground.typescript, version 0}
+    {id drt:req:runtime.forward, version 1}
+    {id drt:req:runtime.forward.bound, version 0}
+    {id drt:req:runtime.forward.load, version 0}
+    {id drt:req:runtime.forward.output, version 0}
+    {id drt:req:runtime.forward.reuse, version 1}
+    {id drt:req:runtime.forward.run, version 0}
+    {id drt:req:speech.normalize.drt-tags, version 0}
+    {id drt:req:speech.normalize.expansion, version 0}
+    {id drt:req:speech.phon.models-errors, version 0}
+    {id drt:req:speech.stream-blanks, version 0}
+    {id drt:req:speech.tts-config, version 0}
+    {id drt:req:speech.tts-pace, version 0}
+    {id drt:req:speech.tts.args-errors, version 0}
+    {id drt:req:speech.tts.recover, version 0}
+    {id drt:req:speech.tts.ssml, version 0}
+    {id drt:req:speech.tts.ssml.breaks-only, version 0}
+    {id drt:req:spell.suggest-output, version 0}
+    {id drt:req:spell.suggest.models, version 0}
+    {id drt:req:swift.c-module, version 1}
+    {id drt:req:swift.errors, version 1}
+    {id drt:req:swift.lifetime, version 1}
+    {id drt:req:swift.memory, version 0}
+    {id drt:req:swift.names, version 0}
+    {id drt:req:ts-api.command-fn.optional-options, version 0}
+    {id drt:req:ts-api.core.registry, version 0}
+    {id drt:req:ts-api.generate, version 1}
+    {id drt:req:ts-api.generate.no-annotations, version 0}
+    {id drt:req:ts-api.jsdoc, version 0}
+    {id drt:req:ts-api.package, version 2}
+    {id drt:req:ts-api.package.tsconfig, version 0}
+    {id drt:req:wasm.host, version 1}
+    {id drt:req:wasm.host.pool, version 0}
+    {id drt:req:wasm.host.start, version 0}
+    {id drt:req:wasm.host.worker, version 0}
+    {id drt:req:wasm.package.free, version 1}
+    {id drt:req:wasm.package.init, version 0}
+    {id drt:req:wasm.package.logging, version 0}
+    {id drt:req:wasm.package.outputs-done, version 0}
+    {id drt:req:wasm.package.poison, version 1}
+    {id drt:req:wasm.runtime-thread, version 0}
+    {id drt:req:wasm.sink, version 1}
+    {id drt:req:wasm.sink.panics, version 0}
+    {id drt:req:wasm.sleep, version 0}
+    {id drt:sem:bundle.assets.identity, version 1}
+    {id drt:sem:cg3.mwesplit, version 0}
+    {id drt:sem:cg3.sentences, version 1}
+    {id drt:sem:cg3.streamcmd, version 0}
+    {id drt:sem:cg3.vislcg3, version 0}
+    {id drt:sem:cli.external, version 1}
+    {id drt:sem:cli.highlight, version 0}
+    {id drt:sem:cli.list, version 1}
+    {id drt:sem:cli.repl, version 2}
+    {id drt:sem:cli.repl.commands, version 1}
+    {id drt:sem:debug.trickle, version 0}
+    {id drt:sem:divvun.blanktag, version 0}
+    {id drt:sem:divvun.cgspell, version 0}
+    {id drt:sem:divvun.suggest, version 3}
+    {id drt:sem:example.text, version 0}
+    {id drt:sem:ffi.bundle, version 0}
+    {id drt:sem:ffi.pipeline, version 0}
+    {id drt:sem:hfst.tokenize, version 0}
+    {id drt:sem:java.concurrency, version 0}
+    {id drt:sem:jq.filter, version 0}
+    {id drt:sem:module.forward, version 0}
+    {id drt:sem:pipeline.handle.drop, version 0}
+    {id drt:sem:pipeline.handle.failure, version 0}
+    {id drt:sem:speech.normalize, version 1}
+    {id drt:sem:speech.phon, version 0}
+    {id drt:sem:speech.tts, version 0}
+    {id drt:sem:spell.suggest, version 0}
+    {id drt:sem:ssml.strip, version 0}
+    {id drt:sem:swift.concurrency, version 1}
+    {id drt:sem:wasm.output, version 0}
+    {id drt:sem:wasm.package.forward, version 0}
+    {id drt:sem:wasm.test-hooks, version 1}
+    {id drt:syn:cg3.stream.reading, version 0}
 )
 
 derived_priorities (
@@ -459,1004 +459,1004 @@ assertions (
 
 impl_evidence (
     {id bindings.java, covered_rules (
-        java
-        java.bundle
-        java.bundle.null-arguments
-        java.close
-        java.concurrency
-        java.errors
-        java.library
-        java.memory
-        java.pipeline
+        drt:def:java
+        drt:def:java.bundle
+        drt:req:java.bundle.null-arguments
+        drt:req:java.close
+        drt:sem:java.concurrency
+        drt:req:java.errors
+        drt:req:java.library
+        drt:req:java.memory
+        drt:def:java.pipeline
     ), covered_claims (
-        {impl_name java, rule java}
-        {impl_name java, rule java.bundle}
-        {impl_name java, rule java.bundle.null-arguments}
-        {impl_name java, rule java.close}
-        {impl_name java, rule java.concurrency}
-        {impl_name java, rule java.errors}
-        {impl_name java, rule java.library}
-        {impl_name java, rule java.memory}
-        {impl_name java, rule java.pipeline}
+        {impl_name java, rule drt:def:java}
+        {impl_name java, rule drt:def:java.bundle}
+        {impl_name java, rule drt:req:java.bundle.null-arguments}
+        {impl_name java, rule drt:req:java.close}
+        {impl_name java, rule drt:sem:java.concurrency}
+        {impl_name java, rule drt:req:java.errors}
+        {impl_name java, rule drt:req:java.library}
+        {impl_name java, rule drt:req:java.memory}
+        {impl_name java, rule drt:def:java.pipeline}
     )}
     {id bindings.swift, covered_rules (
-        swift
-        swift.bundle
-        swift.c-module
-        swift.concurrency
-        swift.errors
-        swift.lifetime
-        swift.memory
-        swift.pipeline
+        drt:def:swift
+        drt:def:swift.bundle
+        drt:req:swift.c-module
+        drt:sem:swift.concurrency
+        drt:req:swift.errors
+        drt:req:swift.lifetime
+        drt:req:swift.memory
+        drt:def:swift.pipeline
     ), covered_claims (
-        {impl_name swift, rule swift}
-        {impl_name swift, rule swift.bundle}
-        {impl_name swift, rule swift.c-module}
-        {impl_name swift, rule swift.concurrency}
-        {impl_name swift, rule swift.errors}
-        {impl_name swift, rule swift.lifetime}
-        {impl_name swift, rule swift.memory}
-        {impl_name swift, rule swift.pipeline}
+        {impl_name swift, rule drt:def:swift}
+        {impl_name swift, rule drt:def:swift.bundle}
+        {impl_name swift, rule drt:req:swift.c-module}
+        {impl_name swift, rule drt:sem:swift.concurrency}
+        {impl_name swift, rule drt:req:swift.errors}
+        {impl_name swift, rule drt:req:swift.lifetime}
+        {impl_name swift, rule drt:req:swift.memory}
+        {impl_name swift, rule drt:def:swift.pipeline}
     )}
     {id bundle, covered_rules (
-        bundle
-        bundle.archive
-        bundle.assets
-        bundle.assets.dev-paths
-        bundle.assets.glob
-        bundle.assets.identity
-        bundle.assets.read
-        bundle.context
-        bundle.directory
-        bundle.load
-        bundle.memory
-        bundle.metadata
-        bundle.pipelines
+        drt:def:bundle
+        drt:req:bundle.archive
+        drt:def:bundle.assets
+        drt:req:bundle.assets.dev-paths
+        drt:req:bundle.assets.glob
+        drt:sem:bundle.assets.identity
+        drt:req:bundle.assets.read
+        drt:def:bundle.context
+        drt:req:bundle.directory
+        drt:req:bundle.load
+        drt:req:bundle.memory
+        drt:req:bundle.metadata
+        drt:req:bundle.pipelines
     ), covered_claims (
-        {impl_name main, rule bundle}
-        {impl_name main, rule bundle.archive}
-        {impl_name main, rule bundle.assets}
-        {impl_name main, rule bundle.assets.dev-paths}
-        {impl_name main, rule bundle.assets.glob}
-        {impl_name main, rule bundle.assets.identity}
-        {impl_name main, rule bundle.assets.read}
-        {impl_name main, rule bundle.context}
-        {impl_name main, rule bundle.directory}
-        {impl_name main, rule bundle.load}
-        {impl_name main, rule bundle.memory}
-        {impl_name main, rule bundle.metadata}
-        {impl_name main, rule bundle.pipelines}
+        {impl_name main, rule drt:def:bundle}
+        {impl_name main, rule drt:req:bundle.archive}
+        {impl_name main, rule drt:def:bundle.assets}
+        {impl_name main, rule drt:req:bundle.assets.dev-paths}
+        {impl_name main, rule drt:req:bundle.assets.glob}
+        {impl_name main, rule drt:sem:bundle.assets.identity}
+        {impl_name main, rule drt:req:bundle.assets.read}
+        {impl_name main, rule drt:def:bundle.context}
+        {impl_name main, rule drt:req:bundle.directory}
+        {impl_name main, rule drt:req:bundle.load}
+        {impl_name main, rule drt:req:bundle.memory}
+        {impl_name main, rule drt:req:bundle.metadata}
+        {impl_name main, rule drt:req:bundle.pipelines}
     )}
     {id cli, covered_rules (
-        cli
-        cli.ast
-        cli.bundle
-        cli.bundle.archive
-        cli.bundle.attributes
-        cli.bundle.dev
-        cli.bundle.missing-assets
-        cli.external
-        cli.highlight
-        cli.list
-        cli.no-command
-        cli.repl
-        cli.repl.breakpoint
-        cli.repl.commands
-        cli.repl.output
-        cli.repl.save
-        cli.repl.set
-        cli.repl.step
-        cli.run
-        cli.run.break-after
-        cli.run.config
-        cli.run.print
-        cli.run.stdin
-        cli.sync
+        drt:def:cli
+        drt:def:cli.ast
+        drt:req:cli.bundle
+        drt:req:cli.bundle.archive
+        drt:req:cli.bundle.attributes
+        drt:req:cli.bundle.dev
+        drt:req:cli.bundle.missing-assets
+        drt:sem:cli.external
+        drt:sem:cli.highlight
+        drt:sem:cli.list
+        drt:req:cli.no-command
+        drt:sem:cli.repl
+        drt:req:cli.repl.breakpoint
+        drt:sem:cli.repl.commands
+        drt:req:cli.repl.output
+        drt:req:cli.repl.save
+        drt:req:cli.repl.set
+        drt:req:cli.repl.step
+        drt:req:cli.run
+        drt:req:cli.run.break-after
+        drt:req:cli.run.config
+        drt:req:cli.run.print
+        drt:req:cli.run.stdin
+        drt:req:cli.sync
     ), covered_claims (
-        {impl_name main, rule cli}
-        {impl_name main, rule cli.ast}
-        {impl_name main, rule cli.bundle}
-        {impl_name main, rule cli.bundle.archive}
-        {impl_name main, rule cli.bundle.attributes}
-        {impl_name main, rule cli.bundle.dev}
-        {impl_name main, rule cli.bundle.missing-assets}
-        {impl_name main, rule cli.external}
-        {impl_name main, rule cli.highlight}
-        {impl_name main, rule cli.list}
-        {impl_name main, rule cli.no-command}
-        {impl_name main, rule cli.repl}
-        {impl_name main, rule cli.repl.breakpoint}
-        {impl_name main, rule cli.repl.commands}
-        {impl_name main, rule cli.repl.output}
-        {impl_name main, rule cli.repl.save}
-        {impl_name main, rule cli.repl.set}
-        {impl_name main, rule cli.repl.step}
-        {impl_name main, rule cli.run}
-        {impl_name main, rule cli.run.break-after}
-        {impl_name main, rule cli.run.config}
-        {impl_name main, rule cli.run.print}
-        {impl_name main, rule cli.run.stdin}
-        {impl_name main, rule cli.sync}
+        {impl_name main, rule drt:def:cli}
+        {impl_name main, rule drt:def:cli.ast}
+        {impl_name main, rule drt:req:cli.bundle}
+        {impl_name main, rule drt:req:cli.bundle.archive}
+        {impl_name main, rule drt:req:cli.bundle.attributes}
+        {impl_name main, rule drt:req:cli.bundle.dev}
+        {impl_name main, rule drt:req:cli.bundle.missing-assets}
+        {impl_name main, rule drt:sem:cli.external}
+        {impl_name main, rule drt:sem:cli.highlight}
+        {impl_name main, rule drt:sem:cli.list}
+        {impl_name main, rule drt:req:cli.no-command}
+        {impl_name main, rule drt:sem:cli.repl}
+        {impl_name main, rule drt:req:cli.repl.breakpoint}
+        {impl_name main, rule drt:sem:cli.repl.commands}
+        {impl_name main, rule drt:req:cli.repl.output}
+        {impl_name main, rule drt:req:cli.repl.save}
+        {impl_name main, rule drt:req:cli.repl.set}
+        {impl_name main, rule drt:req:cli.repl.step}
+        {impl_name main, rule drt:req:cli.run}
+        {impl_name main, rule drt:req:cli.run.break-after}
+        {impl_name main, rule drt:req:cli.run.config}
+        {impl_name main, rule drt:req:cli.run.print}
+        {impl_name main, rule drt:req:cli.run.stdin}
+        {impl_name main, rule drt:req:cli.sync}
     )}
     {id ffi, covered_rules (
-        ffi.abi
-        ffi.abi.handles
-        ffi.abi.strings
-        ffi.bundle
-        ffi.bundle.commands
-        ffi.bundle.metadata
-        ffi.errors
-        ffi.memory
-        ffi.memory.drop
-        ffi.pipeline
-        ffi.pipeline.cancel
-        ffi.pipeline.first-value
+        drt:def:ffi.abi
+        drt:def:ffi.abi.handles
+        drt:req:ffi.abi.strings
+        drt:sem:ffi.bundle
+        drt:req:ffi.bundle.commands
+        drt:req:ffi.bundle.metadata
+        drt:req:ffi.errors
+        drt:req:ffi.memory
+        drt:req:ffi.memory.drop
+        drt:sem:ffi.pipeline
+        drt:req:ffi.pipeline.cancel
+        drt:req:ffi.pipeline.first-value
     ), covered_claims (
-        {impl_name main, rule ffi.abi}
-        {impl_name main, rule ffi.abi.handles}
-        {impl_name main, rule ffi.abi.strings}
-        {impl_name main, rule ffi.bundle}
-        {impl_name main, rule ffi.bundle.commands}
-        {impl_name main, rule ffi.bundle.metadata}
-        {impl_name main, rule ffi.errors}
-        {impl_name main, rule ffi.memory}
-        {impl_name main, rule ffi.memory.drop}
-        {impl_name main, rule ffi.pipeline}
-        {impl_name main, rule ffi.pipeline.cancel}
-        {impl_name main, rule ffi.pipeline.first-value}
+        {impl_name main, rule drt:def:ffi.abi}
+        {impl_name main, rule drt:def:ffi.abi.handles}
+        {impl_name main, rule drt:req:ffi.abi.strings}
+        {impl_name main, rule drt:sem:ffi.bundle}
+        {impl_name main, rule drt:req:ffi.bundle.commands}
+        {impl_name main, rule drt:req:ffi.bundle.metadata}
+        {impl_name main, rule drt:req:ffi.errors}
+        {impl_name main, rule drt:req:ffi.memory}
+        {impl_name main, rule drt:req:ffi.memory.drop}
+        {impl_name main, rule drt:sem:ffi.pipeline}
+        {impl_name main, rule drt:req:ffi.pipeline.cancel}
+        {impl_name main, rule drt:req:ffi.pipeline.first-value}
     )}
     {id fixes.asset-error-location, covered_rules (
-        module.error.asset-location
+        drt:req:module.error.asset-location
     ), covered_claims (
-        {impl_name main, rule module.error.asset-location}
+        {impl_name main, rule drt:req:module.error.asset-location}
     ), rule_versions_seen (
-        {id module.error.asset-location, version 0}
+        {id drt:req:module.error.asset-location, version 0}
     )}
     {id fixes.assets-map, covered_rules (
-        pipeline.assets-map
+        drt:req:pipeline.assets-map
     ), covered_claims (
-        {impl_name main, rule pipeline.assets-map}
+        {impl_name main, rule drt:req:pipeline.assets-map}
     ), rule_versions_seen (
-        {id pipeline.assets-map, version 0}
+        {id drt:req:pipeline.assets-map, version 0}
     )}
     {id fixes.blocking-errors, covered_rules (
-        module.blocking-errors
+        drt:req:module.blocking-errors
     ), covered_claims (
-        {impl_name main, rule module.blocking-errors}
+        {impl_name main, rule drt:req:module.blocking-errors}
     ), rule_versions_seen (
-        {id module.blocking-errors, version 0}
+        {id drt:req:module.blocking-errors, version 0}
     )}
     {id fixes.bundle-paths, covered_rules (
-        bundle.path-errors
+        drt:req:bundle.path-errors
     ), covered_claims (
-        {impl_name main, rule bundle.path-errors}
+        {impl_name main, rule drt:req:bundle.path-errors}
     ), rule_versions_seen (
-        {id bundle.path-errors, version 1}
+        {id drt:req:bundle.path-errors, version 1}
     )}
     {id fixes.cg3-parse, covered_rules (
-        cg3.parse-advances
+        drt:req:cg3.parse-advances
     ), covered_claims (
-        {impl_name main, rule cg3.parse-advances}
+        {impl_name main, rule drt:req:cg3.parse-advances}
     ), rule_versions_seen (
-        {id cg3.parse-advances, version 0}
+        {id drt:req:cg3.parse-advances, version 0}
     )}
     {id fixes.cg3-reading-depth, covered_rules (
-        cg3.reading-depth
+        drt:req:cg3.reading-depth
     ), covered_claims (
-        {impl_name main, rule cg3.reading-depth}
+        {impl_name main, rule drt:req:cg3.reading-depth}
     ), rule_versions_seen (
-        {id cg3.reading-depth, version 0}
+        {id drt:req:cg3.reading-depth, version 0}
     )}
     {id fixes.cg3-to-json, covered_rules (
-        cg3.to-json
+        drt:req:cg3.to-json
     ), covered_claims (
-        {impl_name main, rule cg3.to-json}
+        {impl_name main, rule drt:req:cg3.to-json}
     ), rule_versions_seen (
-        {id cg3.to-json, version 0}
+        {id drt:req:cg3.to-json, version 0}
     )}
     {id fixes.cgspell-config, covered_rules (
-        divvun.cgspell-config
+        drt:req:divvun.cgspell-config
     ), covered_claims (
-        {impl_name main, rule divvun.cgspell-config}
+        {impl_name main, rule drt:req:divvun.cgspell-config}
     ), rule_versions_seen (
-        {id divvun.cgspell-config, version 0}
+        {id drt:req:divvun.cgspell-config, version 0}
     )}
     {id fixes.cli-pipeline-json, covered_rules (
-        cli.pipeline-json
+        drt:req:cli.pipeline-json
     ), covered_claims (
-        {impl_name main, rule cli.pipeline-json}
+        {impl_name main, rule drt:req:cli.pipeline-json}
     ), rule_versions_seen (
-        {id cli.pipeline-json, version 1}
+        {id drt:req:cli.pipeline-json, version 1}
     )}
     {id fixes.cli-run-errors, covered_rules (
-        cli.run-errors
+        drt:req:cli.run-errors
     ), covered_claims (
-        {impl_name main, rule cli.run-errors}
+        {impl_name main, rule drt:req:cli.run-errors}
     ), rule_versions_seen (
-        {id cli.run-errors, version 0}
+        {id drt:req:cli.run-errors, version 0}
     )}
     {id fixes.ffi-threads, covered_rules (
-        ffi.threads
+        drt:req:ffi.threads
     ), covered_claims (
-        {impl_name main, rule ffi.threads}
+        {impl_name main, rule drt:req:ffi.threads}
     ), rule_versions_seen (
-        {id ffi.threads, version 0}
+        {id drt:req:ffi.threads, version 0}
     )}
     {id fixes.fluent-fallback, covered_rules (
-        divvun.suggest-fallback-order
+        drt:req:divvun.suggest-fallback-order
     ), covered_claims (
-        {impl_name main, rule divvun.suggest-fallback-order}
+        {impl_name main, rule drt:req:divvun.suggest-fallback-order}
     ), rule_versions_seen (
-        {id divvun.suggest-fallback-order, version 0}
+        {id drt:req:divvun.suggest-fallback-order, version 0}
     )}
     {id fixes.java-close, covered_rules (
-        java.close-cancels
+        drt:req:java.close-cancels
     ), covered_claims (
-        {impl_name java, rule java.close-cancels}
+        {impl_name java, rule drt:req:java.close-cancels}
     ), rule_versions_seen (
-        {id java.close-cancels, version 0}
+        {id drt:req:java.close-cancels, version 0}
     )}
     {id fixes.multiple-inputs, covered_rules (
-        pipeline.merge
-        pipeline.multiple-inputs
+        drt:req:pipeline.merge
+        drt:req:pipeline.multiple-inputs
     ), covered_claims (
-        {impl_name main, rule pipeline.multiple-inputs}
-        {impl_name ts, rule pipeline.merge}
+        {impl_name main, rule drt:req:pipeline.multiple-inputs}
+        {impl_name ts, rule drt:req:pipeline.merge}
     ), rule_versions_seen (
-        {id pipeline.merge, version 1}
-        {id pipeline.multiple-inputs, version 0}
+        {id drt:req:pipeline.merge, version 1}
+        {id drt:req:pipeline.multiple-inputs, version 0}
     )}
     {id fixes.output-entry, covered_rules (
-        pipeline.output-entry
+        drt:req:pipeline.output-entry
     ), covered_claims (
-        {impl_name main, rule pipeline.output-entry}
+        {impl_name main, rule drt:req:pipeline.output-entry}
     ), rule_versions_seen (
-        {id pipeline.output-entry, version 2}
+        {id drt:req:pipeline.output-entry, version 2}
     )}
     {id fixes.phon-tag, covered_rules (
-        cg3.phon-tag
+        drt:req:cg3.phon-tag
     ), covered_claims (
-        {impl_name main, rule cg3.phon-tag}
+        {impl_name main, rule drt:req:cg3.phon-tag}
     ), rule_versions_seen (
-        {id cg3.phon-tag, version 0}
+        {id drt:req:cg3.phon-tag, version 0}
     )}
     {id fixes.runtime-forward, covered_rules (
-        runtime.forward
-        runtime.forward.load
-        runtime.forward.run
+        drt:req:runtime.forward
+        drt:req:runtime.forward.load
+        drt:req:runtime.forward.run
     ), covered_claims (
-        {impl_name main, rule runtime.forward}
-        {impl_name main, rule runtime.forward.load}
-        {impl_name main, rule runtime.forward.run}
+        {impl_name main, rule drt:req:runtime.forward}
+        {impl_name main, rule drt:req:runtime.forward.load}
+        {impl_name main, rule drt:req:runtime.forward.run}
     ), rule_versions_seen (
-        {id runtime.forward, version 1}
-        {id runtime.forward.load, version 0}
-        {id runtime.forward.run, version 0}
+        {id drt:req:runtime.forward, version 1}
+        {id drt:req:runtime.forward.load, version 0}
+        {id drt:req:runtime.forward.run, version 0}
     )}
     {id fixes.sentences-mode, covered_rules (
-        cg3.sentences-mode-optional
+        drt:req:cg3.sentences-mode-optional
     ), covered_claims (
-        {impl_name main, rule cg3.sentences-mode-optional}
+        {impl_name main, rule drt:req:cg3.sentences-mode-optional}
     ), rule_versions_seen (
-        {id cg3.sentences-mode-optional, version 0}
+        {id drt:req:cg3.sentences-mode-optional, version 0}
     )}
     {id fixes.spell-suggest, covered_rules (
-        spell.suggest-output
+        drt:req:spell.suggest-output
     ), covered_claims (
-        {impl_name main, rule spell.suggest-output}
+        {impl_name main, rule drt:req:spell.suggest-output}
     ), rule_versions_seen (
-        {id spell.suggest-output, version 0}
+        {id drt:req:spell.suggest-output, version 0}
     )}
     {id fixes.suggest-encoding, covered_rules (
-        divvun.suggest-encoding
+        drt:req:divvun.suggest-encoding
     ), covered_claims (
-        {impl_name main, rule divvun.suggest-encoding}
+        {impl_name main, rule drt:req:divvun.suggest-encoding}
     ), rule_versions_seen (
-        {id divvun.suggest-encoding, version 0}
+        {id drt:req:divvun.suggest-encoding, version 0}
     )}
     {id fixes.suggest-ignore, covered_rules (
-        divvun.suggest-ignore
+        drt:req:divvun.suggest-ignore
     ), covered_claims (
-        {impl_name main, rule divvun.suggest-ignore}
+        {impl_name main, rule drt:req:divvun.suggest-ignore}
     ), rule_versions_seen (
-        {id divvun.suggest-ignore, version 0}
+        {id drt:req:divvun.suggest-ignore, version 0}
     )}
     {id fixes.suggest-span, covered_rules (
-        divvun.suggest-span-cohorts
+        drt:req:divvun.suggest-span-cohorts
     ), covered_claims (
-        {impl_name main, rule divvun.suggest-span-cohorts}
+        {impl_name main, rule drt:req:divvun.suggest-span-cohorts}
     ), rule_versions_seen (
-        {id divvun.suggest-span-cohorts, version 0}
+        {id drt:req:divvun.suggest-span-cohorts, version 0}
     )}
     {id fixes.tts-config, covered_rules (
-        speech.tts-config
+        drt:req:speech.tts-config
     ), covered_claims (
-        {impl_name main, rule speech.tts-config}
+        {impl_name main, rule drt:req:speech.tts-config}
     ), rule_versions_seen (
-        {id speech.tts-config, version 0}
+        {id drt:req:speech.tts-config, version 0}
     )}
     {id fixes.tts-pace, covered_rules (
-        speech.tts-pace
+        drt:req:speech.tts-pace
     ), covered_claims (
-        {impl_name main, rule speech.tts-pace}
+        {impl_name main, rule drt:req:speech.tts-pace}
     ), rule_versions_seen (
-        {id speech.tts-pace, version 0}
+        {id drt:req:speech.tts-pace, version 0}
     )}
     {id fixes.vislcg3-config, covered_rules (
-        cg3.vislcg3-config
+        drt:req:cg3.vislcg3-config
     ), covered_claims (
-        {impl_name main, rule cg3.vislcg3-config}
+        {impl_name main, rule drt:req:cg3.vislcg3-config}
     ), rule_versions_seen (
-        {id cg3.vislcg3-config, version 0}
+        {id drt:req:cg3.vislcg3-config, version 0}
     )}
     {id fixes.wasm-outputs-done, covered_rules (
-        wasm.package.outputs-done
+        drt:req:wasm.package.outputs-done
     ), covered_claims (
-        {impl_name ts, rule wasm.package.outputs-done}
+        {impl_name ts, rule drt:req:wasm.package.outputs-done}
     ), rule_versions_seen (
-        {id wasm.package.outputs-done, version 0}
+        {id drt:req:wasm.package.outputs-done, version 0}
     )}
     {id hardening.bindings.header-nullable, covered_rules (
-        ffi.abi.nullable
+        drt:req:ffi.abi.nullable
     ), covered_claims (
-        {impl_name main, rule ffi.abi.nullable}
+        {impl_name main, rule drt:req:ffi.abi.nullable}
     ), rule_versions_seen (
-        {id ffi.abi.nullable, version 0}
+        {id drt:req:ffi.abi.nullable, version 0}
     )}
     {id hardening.bindings.java-json, covered_rules (
-        java.response-pure
+        drt:req:java.response-pure
     ), covered_claims (
-        {impl_name java, rule java.response-pure}
+        {impl_name java, rule drt:req:java.response-pure}
     ), rule_versions_seen (
-        {id java.response-pure, version 0}
+        {id drt:req:java.response-pure, version 0}
     )}
     {id hardening.bindings.panic-abort, covered_rules (
-        ffi.panics
+        drt:req:ffi.panics
     ), covered_claims (
-        {impl_name main, rule ffi.panics}
+        {impl_name main, rule drt:req:ffi.panics}
     ), rule_versions_seen (
-        {id ffi.panics, version 0}
+        {id drt:req:ffi.panics, version 0}
     )}
     {id hardening.bindings.swift-names, covered_rules (
-        swift.names
+        drt:req:swift.names
     ), covered_claims (
-        {impl_name swift, rule swift.names}
+        {impl_name swift, rule drt:req:swift.names}
     ), rule_versions_seen (
-        {id swift.names, version 0}
+        {id drt:req:swift.names, version 0}
     )}
     {id hardening.bindings.wasm-panics, covered_rules (
-        wasm.sink.panics
+        drt:req:wasm.sink.panics
     ), covered_claims (
-        {impl_name main, rule wasm.sink.panics}
+        {impl_name main, rule drt:req:wasm.sink.panics}
     ), rule_versions_seen (
-        {id wasm.sink.panics, version 0}
+        {id drt:req:wasm.sink.panics, version 0}
     )}
     {id hardening.cffi.argument-errors, covered_rules (
-        ffi.errors.arguments
+        drt:req:ffi.errors.arguments
     ), covered_claims (
-        {impl_name main, rule ffi.errors.arguments}
+        {impl_name main, rule drt:req:ffi.errors.arguments}
     ), rule_versions_seen (
-        {id ffi.errors.arguments, version 1}
+        {id drt:req:ffi.errors.arguments, version 1}
     )}
     {id hardening.cffi.doc-attrs, covered_rules (
-        ffi.abi.documented
+        drt:req:ffi.abi.documented
     ), covered_claims (
-        {impl_name main, rule ffi.abi.documented}
+        {impl_name main, rule drt:req:ffi.abi.documented}
     ), rule_versions_seen (
-        {id ffi.abi.documented, version 0}
+        {id drt:req:ffi.abi.documented, version 0}
     )}
     {id hardening.cffi.unsafe-fns, covered_rules (
-        ffi.abi.unsafe
+        drt:req:ffi.abi.unsafe
     ), covered_claims (
-        {impl_name main, rule ffi.abi.unsafe}
+        {impl_name main, rule drt:req:ffi.abi.unsafe}
     ), rule_versions_seen (
-        {id ffi.abi.unsafe, version 0}
+        {id drt:req:ffi.abi.unsafe, version 0}
     )}
     {id hardening.cffi.vec-capacity, covered_rules (
-        ffi.memory.exact
+        drt:req:ffi.memory.exact
     ), covered_claims (
-        {impl_name main, rule ffi.memory.exact}
+        {impl_name main, rule drt:req:ffi.memory.exact}
     ), rule_versions_seen (
-        {id ffi.memory.exact, version 0}
+        {id drt:req:ffi.memory.exact, version 0}
     )}
     {id hardening.cli.bundle-missing-pipeline, covered_rules (
-        cli.bundle.missing-pipeline
+        drt:req:cli.bundle.missing-pipeline
     ), covered_claims (
-        {impl_name main, rule cli.bundle.missing-pipeline}
+        {impl_name main, rule drt:req:cli.bundle.missing-pipeline}
     ), rule_versions_seen (
-        {id cli.bundle.missing-pipeline, version 0}
+        {id drt:req:cli.bundle.missing-pipeline, version 0}
     )}
     {id hardening.cli.concurrent-runs, covered_rules (
-        bundle.definition
-        cli.concurrent
+        drt:req:bundle.definition
+        drt:req:cli.concurrent
     ), covered_claims (
-        {impl_name main, rule bundle.definition}
-        {impl_name main, rule cli.concurrent}
+        {impl_name main, rule drt:req:bundle.definition}
+        {impl_name main, rule drt:req:cli.concurrent}
     ), rule_versions_seen (
-        {id bundle.definition, version 0}
-        {id cli.concurrent, version 0}
+        {id drt:req:bundle.definition, version 0}
+        {id drt:req:cli.concurrent, version 0}
     )}
     {id hardening.cli.entry-types, covered_rules (
-        cli.run.entry-type
+        drt:req:cli.run.entry-type
     ), covered_claims (
-        {impl_name main, rule cli.run.entry-type}
+        {impl_name main, rule drt:req:cli.run.entry-type}
     ), rule_versions_seen (
-        {id cli.run.entry-type, version 0}
+        {id drt:req:cli.run.entry-type, version 0}
     )}
     {id hardening.cli.one-shot-flags, covered_rules (
-        cli.run.output-command
+        drt:req:cli.run.output-command
     ), covered_claims (
-        {impl_name main, rule cli.run.output-command}
+        {impl_name main, rule drt:req:cli.run.output-command}
     ), rule_versions_seen (
-        {id cli.run.output-command, version 0}
+        {id drt:req:cli.run.output-command, version 0}
     )}
     {id hardening.cli.repl-exit-history, covered_rules (
-        cli.repl.history-exit
+        drt:req:cli.repl.history-exit
     ), covered_claims (
-        {impl_name main, rule cli.repl.history-exit}
+        {impl_name main, rule drt:req:cli.repl.history-exit}
     ), rule_versions_seen (
-        {id cli.repl.history-exit, version 0}
+        {id drt:req:cli.repl.history-exit, version 0}
     )}
     {id hardening.cli.repl-help, covered_rules (
-        cli.repl.help
+        drt:req:cli.repl.help
     ), covered_claims (
-        {impl_name main, rule cli.repl.help}
+        {impl_name main, rule drt:req:cli.repl.help}
     ), rule_versions_seen (
-        {id cli.repl.help, version 0}
+        {id drt:req:cli.repl.help, version 0}
     )}
     {id hardening.modules.cg3-cache, covered_rules (
-        cg3.vislcg3.cache
+        drt:req:cg3.vislcg3.cache
     ), covered_claims (
-        {impl_name main, rule cg3.vislcg3.cache}
+        {impl_name main, rule drt:req:cg3.vislcg3.cache}
     ), rule_versions_seen (
-        {id cg3.vislcg3.cache, version 0}
+        {id drt:req:cg3.vislcg3.cache, version 0}
     )}
     {id hardening.modules.cg3-cache-drb, covered_rules (
-        bundle.assets.identity.rebuilt
+        drt:req:bundle.assets.identity.rebuilt
     ), covered_claims (
-        {impl_name main, rule bundle.assets.identity.rebuilt}
+        {impl_name main, rule drt:req:bundle.assets.identity.rebuilt}
     ), rule_versions_seen (
-        {id bundle.assets.identity.rebuilt, version 0}
+        {id drt:req:bundle.assets.identity.rebuilt, version 0}
     )}
     {id hardening.modules.cg3-display, covered_rules (
-        cg3.stream.display-total
+        drt:req:cg3.stream.display-total
     ), covered_claims (
-        {impl_name main, rule cg3.stream.display-total}
+        {impl_name main, rule drt:req:cg3.stream.display-total}
     ), rule_versions_seen (
-        {id cg3.stream.display-total, version 0}
+        {id drt:req:cg3.stream.display-total, version 0}
     )}
     {id hardening.modules.cg3-external, covered_rules (
-        cg3.vislcg3.external
+        drt:req:cg3.vislcg3.external
     ), covered_claims (
-        {impl_name main, rule cg3.vislcg3.external}
+        {impl_name main, rule drt:req:cg3.vislcg3.external}
     ), rule_versions_seen (
-        {id cg3.vislcg3.external, version 0}
+        {id drt:req:cg3.vislcg3.external, version 0}
     )}
     {id hardening.modules.cg3-include, covered_rules (
-        cg3.vislcg3.include
+        drt:req:cg3.vislcg3.include
     ), covered_claims (
-        {impl_name main, rule cg3.vislcg3.include}
+        {impl_name main, rule drt:req:cg3.vislcg3.include}
     ), rule_versions_seen (
-        {id cg3.vislcg3.include, version 1}
+        {id drt:req:cg3.vislcg3.include, version 1}
     )}
     {id hardening.modules.is-correct-input, covered_rules (
-        divvun.cgspell.is-correct-input
+        drt:req:divvun.cgspell.is-correct-input
     ), covered_claims (
-        {impl_name main, rule divvun.cgspell.is-correct-input}
+        {impl_name main, rule drt:req:divvun.cgspell.is-correct-input}
     ), rule_versions_seen (
-        {id divvun.cgspell.is-correct-input, version 0}
+        {id drt:req:divvun.cgspell.is-correct-input, version 0}
     )}
     {id hardening.modules.normalize-tags, covered_rules (
-        speech.normalize.drt-tags
+        drt:req:speech.normalize.drt-tags
     ), covered_claims (
-        {impl_name main, rule speech.normalize.drt-tags}
+        {impl_name main, rule drt:req:speech.normalize.drt-tags}
     ), rule_versions_seen (
-        {id speech.normalize.drt-tags, version 0}
+        {id drt:req:speech.normalize.drt-tags, version 0}
     )}
     {id hardening.modules.runtime-forward, covered_rules (
-        runtime.forward.output
-        runtime.forward.reuse
+        drt:req:runtime.forward.output
+        drt:req:runtime.forward.reuse
     ), covered_claims (
-        {impl_name main, rule runtime.forward.output}
-        {impl_name main, rule runtime.forward.reuse}
+        {impl_name main, rule drt:req:runtime.forward.output}
+        {impl_name main, rule drt:req:runtime.forward.reuse}
     ), rule_versions_seen (
-        {id runtime.forward.output, version 0}
-        {id runtime.forward.reuse, version 1}
+        {id drt:req:runtime.forward.output, version 0}
+        {id drt:req:runtime.forward.reuse, version 1}
     )}
     {id hardening.modules.runtime-forward-cache, covered_rules (
-        runtime.forward.bound
+        drt:req:runtime.forward.bound
     ), covered_claims (
-        {impl_name main, rule runtime.forward.bound}
+        {impl_name main, rule drt:req:runtime.forward.bound}
     ), rule_versions_seen (
-        {id runtime.forward.bound, version 0}
+        {id drt:req:runtime.forward.bound, version 0}
     )}
     {id hardening.modules.speech-blanks, covered_rules (
-        speech.stream-blanks
+        drt:req:speech.stream-blanks
     ), covered_claims (
-        {impl_name main, rule speech.stream-blanks}
+        {impl_name main, rule drt:req:speech.stream-blanks}
     ), rule_versions_seen (
-        {id speech.stream-blanks, version 0}
+        {id drt:req:speech.stream-blanks, version 0}
     )}
     {id hardening.modules.ssml-breaks-only, covered_rules (
-        cg3.sentences.break-line
-        hfst.tokenize.ssml.breaks-only
-        speech.tts.ssml.breaks-only
+        drt:req:cg3.sentences.break-line
+        drt:req:hfst.tokenize.ssml.breaks-only
+        drt:req:speech.tts.ssml.breaks-only
     ), covered_claims (
-        {impl_name main, rule cg3.sentences.break-line}
-        {impl_name main, rule hfst.tokenize.ssml.breaks-only}
-        {impl_name main, rule speech.tts.ssml.breaks-only}
+        {impl_name main, rule drt:req:cg3.sentences.break-line}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml.breaks-only}
+        {impl_name main, rule drt:req:speech.tts.ssml.breaks-only}
     ), rule_versions_seen (
-        {id cg3.sentences.break-line, version 0}
-        {id hfst.tokenize.ssml.breaks-only, version 0}
-        {id speech.tts.ssml.breaks-only, version 0}
+        {id drt:req:cg3.sentences.break-line, version 0}
+        {id drt:req:hfst.tokenize.ssml.breaks-only, version 0}
+        {id drt:req:speech.tts.ssml.breaks-only, version 0}
     )}
     {id hardening.modules.ssml-leading-break, covered_rules (
-        hfst.tokenize.ssml.leading-break
+        drt:req:hfst.tokenize.ssml.leading-break
     ), covered_claims (
-        {impl_name main, rule hfst.tokenize.ssml.leading-break}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml.leading-break}
     ), rule_versions_seen (
-        {id hfst.tokenize.ssml.leading-break, version 0}
+        {id drt:req:hfst.tokenize.ssml.leading-break, version 0}
     )}
     {id hardening.modules.ssml-signed-rate, covered_rules (
-        cg3.sentences.rate
+        drt:req:cg3.sentences.rate
     ), covered_claims (
-        {impl_name main, rule cg3.sentences.rate}
+        {impl_name main, rule drt:req:cg3.sentences.rate}
     ), rule_versions_seen (
-        {id cg3.sentences.rate, version 0}
+        {id drt:req:cg3.sentences.rate, version 0}
     )}
     {id hardening.modules.suggest.added-cohort-blank, covered_rules (
-        divvun.suggest.added-blank
+        drt:req:divvun.suggest.added-blank
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.added-blank}
+        {impl_name main, rule drt:req:divvun.suggest.added-blank}
     ), rule_versions_seen (
-        {id divvun.suggest.added-blank, version 0}
+        {id drt:req:divvun.suggest.added-blank, version 0}
     )}
     {id hardening.modules.suggest.blank-lines, covered_rules (
-        divvun.suggest.blank-lines
+        drt:req:divvun.suggest.blank-lines
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.blank-lines}
+        {impl_name main, rule drt:req:divvun.suggest.blank-lines}
     ), rule_versions_seen (
-        {id divvun.suggest.blank-lines, version 1}
+        {id drt:req:divvun.suggest.blank-lines, version 1}
     )}
     {id hardening.modules.suggest.parity, covered_rules (
-        divvun.suggest.libdivvun-parity
+        drt:req:divvun.suggest.libdivvun-parity
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.libdivvun-parity}
+        {impl_name main, rule drt:req:divvun.suggest.libdivvun-parity}
     ), rule_versions_seen (
-        {id divvun.suggest.libdivvun-parity, version 1}
+        {id drt:req:divvun.suggest.libdivvun-parity, version 1}
     )}
     {id hardening.modules.suggest.per-reading, covered_rules (
-        divvun.suggest.per-reading
+        drt:req:divvun.suggest.per-reading
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.per-reading}
+        {impl_name main, rule drt:req:divvun.suggest.per-reading}
     ), rule_versions_seen (
-        {id divvun.suggest.per-reading, version 0}
+        {id drt:req:divvun.suggest.per-reading, version 0}
     )}
     {id hardening.modules.suggest.relations-multi, covered_rules (
-        divvun.suggest.relations-multi
+        drt:req:divvun.suggest.relations-multi
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.relations-multi}
+        {impl_name main, rule drt:req:divvun.suggest.relations-multi}
     ), rule_versions_seen (
-        {id divvun.suggest.relations-multi, version 0}
+        {id drt:req:divvun.suggest.relations-multi, version 0}
     )}
     {id hardening.modules.suggest.suggestwf-span, covered_rules (
-        divvun.suggest.suggestwf-span
+        drt:req:divvun.suggest.suggestwf-span
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.suggestwf-span}
+        {impl_name main, rule drt:req:divvun.suggest.suggestwf-span}
     ), rule_versions_seen (
-        {id divvun.suggest.suggestwf-span, version 2}
+        {id drt:req:divvun.suggest.suggestwf-span, version 2}
     )}
     {id hardening.modules.suggest.weights, covered_rules (
-        divvun.suggest.weights
+        drt:req:divvun.suggest.weights
     ), covered_claims (
-        {impl_name main, rule divvun.suggest.weights}
+        {impl_name main, rule drt:req:divvun.suggest.weights}
     ), rule_versions_seen (
-        {id divvun.suggest.weights, version 0}
+        {id drt:req:divvun.suggest.weights, version 0}
     )}
     {id hardening.modules.trickle-args, covered_rules (
-        debug.trickle.args
+        drt:req:debug.trickle.args
     ), covered_claims (
-        {impl_name main, rule debug.trickle.args}
+        {impl_name main, rule drt:req:debug.trickle.args}
     ), rule_versions_seen (
-        {id debug.trickle.args, version 0}
+        {id drt:req:debug.trickle.args, version 0}
     )}
     {id hardening.modules.tts-recover, covered_rules (
-        speech.tts.recover
+        drt:req:speech.tts.recover
     ), covered_claims (
-        {impl_name main, rule speech.tts.recover}
+        {impl_name main, rule drt:req:speech.tts.recover}
     ), rule_versions_seen (
-        {id speech.tts.recover, version 0}
+        {id drt:req:speech.tts.recover, version 0}
     )}
     {id hardening.pipeline.asset-paths, covered_rules (
-        bundle.assets.confined
+        drt:req:bundle.assets.confined
     ), covered_claims (
-        {impl_name main, rule bundle.assets.confined}
+        {impl_name main, rule drt:req:bundle.assets.confined}
     ), rule_versions_seen (
-        {id bundle.assets.confined, version 1}
+        {id drt:req:bundle.assets.confined, version 1}
     )}
     {id hardening.pipeline.asset-symlinks, covered_rules (
-        bundle.assets.links
+        drt:req:bundle.assets.links
     ), covered_claims (
-        {impl_name main, rule bundle.assets.links}
+        {impl_name main, rule drt:req:bundle.assets.links}
     ), rule_versions_seen (
-        {id bundle.assets.links, version 0}
+        {id drt:req:bundle.assets.links, version 0}
     )}
     {id hardening.pipeline.assets-glob, covered_rules (
-        bundle.assets.glob-uniform
+        drt:req:bundle.assets.glob-uniform
     ), covered_claims (
-        {impl_name main, rule bundle.assets.glob-uniform}
+        {impl_name main, rule drt:req:bundle.assets.glob-uniform}
     ), rule_versions_seen (
-        {id bundle.assets.glob-uniform, version 0}
+        {id drt:req:bundle.assets.glob-uniform, version 0}
     )}
     {id hardening.pipeline.backpressure, covered_rules (
-        pipeline.handle.lossless
-        pipeline.handle.routing
+        drt:req:pipeline.handle.lossless
+        drt:req:pipeline.handle.routing
     ), covered_claims (
-        {impl_name main, rule pipeline.handle.lossless}
-        {impl_name main, rule pipeline.handle.routing}
+        {impl_name main, rule drt:req:pipeline.handle.lossless}
+        {impl_name main, rule drt:req:pipeline.handle.routing}
     ), rule_versions_seen (
-        {id pipeline.handle.lossless, version 0}
-        {id pipeline.handle.routing, version 0}
+        {id drt:req:pipeline.handle.lossless, version 0}
+        {id drt:req:pipeline.handle.routing, version 0}
     )}
     {id hardening.pipeline.drb-rewrite, covered_rules (
-        bundle.archive.changed
-        bundle.archive.held
+        drt:req:bundle.archive.changed
+        drt:req:bundle.archive.held
     ), covered_claims (
-        {impl_name main, rule bundle.archive.changed}
-        {impl_name main, rule bundle.archive.held}
+        {impl_name main, rule drt:req:bundle.archive.changed}
+        {impl_name main, rule drt:req:bundle.archive.held}
     ), rule_versions_seen (
-        {id bundle.archive.changed, version 0}
-        {id bundle.archive.held, version 0}
+        {id drt:req:bundle.archive.changed, version 0}
+        {id drt:req:bundle.archive.held, version 0}
     )}
     {id hardening.pipeline.entry-type, covered_rules (
-        pipeline.entry-type
+        drt:req:pipeline.entry-type
     ), covered_claims (
-        {impl_name main, rule pipeline.entry-type}
+        {impl_name main, rule drt:req:pipeline.entry-type}
     ), rule_versions_seen (
-        {id pipeline.entry-type, version 0}
+        {id drt:req:pipeline.entry-type, version 0}
     )}
     {id hardening.pipeline.glob-links, covered_rules (
-        bundle.assets.glob.links
+        drt:req:bundle.assets.glob.links
     ), covered_claims (
-        {impl_name main, rule bundle.assets.glob.links}
+        {impl_name main, rule drt:req:bundle.assets.glob.links}
     ), rule_versions_seen (
-        {id bundle.assets.glob.links, version 0}
+        {id drt:req:bundle.assets.glob.links, version 0}
     )}
     {id hardening.pipeline.version, covered_rules (
-        pipeline.definition.version-check
+        drt:req:pipeline.definition.version-check
     ), covered_claims (
-        {impl_name main, rule pipeline.definition.version-check}
+        {impl_name main, rule drt:req:pipeline.definition.version-check}
     ), rule_versions_seen (
-        {id pipeline.definition.version-check, version 0}
+        {id drt:req:pipeline.definition.version-check, version 0}
     )}
     {id hardening.playground-ts, covered_rules (
-        playground.typescript
+        drt:req:playground.typescript
     ), covered_claims (
-        {impl_name main, rule playground.typescript}
+        {impl_name main, rule drt:req:playground.typescript}
     ), rule_versions_seen (
-        {id playground.typescript, version 0}
+        {id drt:req:playground.typescript, version 0}
     )}
     {id hardening.ts-api.mod-ts-clean, covered_rules (
-        ts-api.generate.no-annotations
+        drt:req:ts-api.generate.no-annotations
     ), covered_claims (
-        {impl_name main, rule ts-api.generate.no-annotations}
+        {impl_name main, rule drt:req:ts-api.generate.no-annotations}
     ), rule_versions_seen (
-        {id ts-api.generate.no-annotations, version 0}
+        {id drt:req:ts-api.generate.no-annotations, version 0}
     )}
     {id hardening.ts-api.optional-options, covered_rules (
-        ts-api.command-fn.optional-options
+        drt:req:ts-api.command-fn.optional-options
     ), covered_claims (
-        {impl_name main, rule ts-api.command-fn.optional-options}
+        {impl_name main, rule drt:req:ts-api.command-fn.optional-options}
     ), rule_versions_seen (
-        {id ts-api.command-fn.optional-options, version 0}
+        {id drt:req:ts-api.command-fn.optional-options, version 0}
     )}
     {id hardening.ts-api.package-tsconfig, covered_rules (
-        ts-api.package.tsconfig
+        drt:req:ts-api.package.tsconfig
     ), covered_claims (
-        {impl_name main, rule ts-api.package.tsconfig}
+        {impl_name main, rule drt:req:ts-api.package.tsconfig}
     ), rule_versions_seen (
-        {id ts-api.package.tsconfig, version 0}
+        {id drt:req:ts-api.package.tsconfig, version 0}
     )}
     {id modules.cg3, covered_rules (
-        cg3.mwesplit
-        cg3.sentences
-        cg3.sentences.drt
-        cg3.sentences.mode
-        cg3.stream
-        cg3.stream.blocks
-        cg3.stream.display
-        cg3.stream.iter
-        cg3.stream.reading
-        cg3.streamcmd
-        cg3.streamcmd.vars
-        cg3.vislcg3
-        cg3.vislcg3.model
-        cg3.vislcg3.trace
+        drt:sem:cg3.mwesplit
+        drt:sem:cg3.sentences
+        drt:req:cg3.sentences.drt
+        drt:req:cg3.sentences.mode
+        drt:def:cg3.stream
+        drt:def:cg3.stream.blocks
+        drt:req:cg3.stream.display
+        drt:req:cg3.stream.iter
+        drt:syn:cg3.stream.reading
+        drt:sem:cg3.streamcmd
+        drt:req:cg3.streamcmd.vars
+        drt:sem:cg3.vislcg3
+        drt:req:cg3.vislcg3.model
+        drt:req:cg3.vislcg3.trace
     ), covered_claims (
-        {impl_name main, rule cg3.mwesplit}
-        {impl_name main, rule cg3.sentences}
-        {impl_name main, rule cg3.sentences.drt}
-        {impl_name main, rule cg3.sentences.mode}
-        {impl_name main, rule cg3.stream}
-        {impl_name main, rule cg3.stream.blocks}
-        {impl_name main, rule cg3.stream.display}
-        {impl_name main, rule cg3.stream.iter}
-        {impl_name main, rule cg3.stream.reading}
-        {impl_name main, rule cg3.streamcmd}
-        {impl_name main, rule cg3.streamcmd.vars}
-        {impl_name main, rule cg3.vislcg3}
-        {impl_name main, rule cg3.vislcg3.model}
-        {impl_name main, rule cg3.vislcg3.trace}
+        {impl_name main, rule drt:sem:cg3.mwesplit}
+        {impl_name main, rule drt:sem:cg3.sentences}
+        {impl_name main, rule drt:req:cg3.sentences.drt}
+        {impl_name main, rule drt:req:cg3.sentences.mode}
+        {impl_name main, rule drt:def:cg3.stream}
+        {impl_name main, rule drt:def:cg3.stream.blocks}
+        {impl_name main, rule drt:req:cg3.stream.display}
+        {impl_name main, rule drt:req:cg3.stream.iter}
+        {impl_name main, rule drt:syn:cg3.stream.reading}
+        {impl_name main, rule drt:sem:cg3.streamcmd}
+        {impl_name main, rule drt:req:cg3.streamcmd.vars}
+        {impl_name main, rule drt:sem:cg3.vislcg3}
+        {impl_name main, rule drt:req:cg3.vislcg3.model}
+        {impl_name main, rule drt:req:cg3.vislcg3.trace}
     )}
     {id modules.divvun, covered_rules (
-        divvun.blanktag
-        divvun.blanktag.model
-        divvun.blanktag.model-errors
-        divvun.blanktag.stream
-        divvun.cgspell
-        divvun.cgspell.config
-        divvun.cgspell.config-errors
-        divvun.cgspell.is-correct
-        divvun.cgspell.models
-        divvun.cgspell.models-errors
-        divvun.cgspell.readings
-        divvun.suggest
-        divvun.suggest.cg-format
-        divvun.suggest.config
-        divvun.suggest.error-tags
-        divvun.suggest.errors-json
-        divvun.suggest.locale-fallback
-        divvun.suggest.message-files
-        divvun.suggest.message-files-errors
-        divvun.suggest.messages
-        divvun.suggest.overlap
-        divvun.suggest.preferences
-        divvun.suggest.report
-        divvun.suggest.span
-        divvun.suggest.span.alternatives
-        divvun.suggest.span.blanks
-        divvun.suggest.span.tidy
-        divvun.suggest.suggestions
+        drt:sem:divvun.blanktag
+        drt:def:divvun.blanktag.model
+        drt:req:divvun.blanktag.model-errors
+        drt:req:divvun.blanktag.stream
+        drt:sem:divvun.cgspell
+        drt:def:divvun.cgspell.config
+        drt:req:divvun.cgspell.config-errors
+        drt:req:divvun.cgspell.is-correct
+        drt:def:divvun.cgspell.models
+        drt:req:divvun.cgspell.models-errors
+        drt:req:divvun.cgspell.readings
+        drt:sem:divvun.suggest
+        drt:req:divvun.suggest.cg-format
+        drt:def:divvun.suggest.config
+        drt:def:divvun.suggest.error-tags
+        drt:req:divvun.suggest.errors-json
+        drt:req:divvun.suggest.locale-fallback
+        drt:def:divvun.suggest.message-files
+        drt:req:divvun.suggest.message-files-errors
+        drt:req:divvun.suggest.messages
+        drt:req:divvun.suggest.overlap
+        drt:req:divvun.suggest.preferences
+        drt:def:divvun.suggest.report
+        drt:req:divvun.suggest.span
+        drt:req:divvun.suggest.span.alternatives
+        drt:req:divvun.suggest.span.blanks
+        drt:req:divvun.suggest.span.tidy
+        drt:req:divvun.suggest.suggestions
     ), covered_claims (
-        {impl_name main, rule divvun.blanktag}
-        {impl_name main, rule divvun.blanktag.model}
-        {impl_name main, rule divvun.blanktag.model-errors}
-        {impl_name main, rule divvun.blanktag.stream}
-        {impl_name main, rule divvun.cgspell}
-        {impl_name main, rule divvun.cgspell.config}
-        {impl_name main, rule divvun.cgspell.config-errors}
-        {impl_name main, rule divvun.cgspell.is-correct}
-        {impl_name main, rule divvun.cgspell.models}
-        {impl_name main, rule divvun.cgspell.models-errors}
-        {impl_name main, rule divvun.cgspell.readings}
-        {impl_name main, rule divvun.suggest}
-        {impl_name main, rule divvun.suggest.cg-format}
-        {impl_name main, rule divvun.suggest.config}
-        {impl_name main, rule divvun.suggest.error-tags}
-        {impl_name main, rule divvun.suggest.errors-json}
-        {impl_name main, rule divvun.suggest.locale-fallback}
-        {impl_name main, rule divvun.suggest.message-files}
-        {impl_name main, rule divvun.suggest.message-files-errors}
-        {impl_name main, rule divvun.suggest.messages}
-        {impl_name main, rule divvun.suggest.overlap}
-        {impl_name main, rule divvun.suggest.preferences}
-        {impl_name main, rule divvun.suggest.report}
-        {impl_name main, rule divvun.suggest.span}
-        {impl_name main, rule divvun.suggest.span.alternatives}
-        {impl_name main, rule divvun.suggest.span.blanks}
-        {impl_name main, rule divvun.suggest.span.tidy}
-        {impl_name main, rule divvun.suggest.suggestions}
+        {impl_name main, rule drt:sem:divvun.blanktag}
+        {impl_name main, rule drt:def:divvun.blanktag.model}
+        {impl_name main, rule drt:req:divvun.blanktag.model-errors}
+        {impl_name main, rule drt:req:divvun.blanktag.stream}
+        {impl_name main, rule drt:sem:divvun.cgspell}
+        {impl_name main, rule drt:def:divvun.cgspell.config}
+        {impl_name main, rule drt:req:divvun.cgspell.config-errors}
+        {impl_name main, rule drt:req:divvun.cgspell.is-correct}
+        {impl_name main, rule drt:def:divvun.cgspell.models}
+        {impl_name main, rule drt:req:divvun.cgspell.models-errors}
+        {impl_name main, rule drt:req:divvun.cgspell.readings}
+        {impl_name main, rule drt:sem:divvun.suggest}
+        {impl_name main, rule drt:req:divvun.suggest.cg-format}
+        {impl_name main, rule drt:def:divvun.suggest.config}
+        {impl_name main, rule drt:def:divvun.suggest.error-tags}
+        {impl_name main, rule drt:req:divvun.suggest.errors-json}
+        {impl_name main, rule drt:req:divvun.suggest.locale-fallback}
+        {impl_name main, rule drt:def:divvun.suggest.message-files}
+        {impl_name main, rule drt:req:divvun.suggest.message-files-errors}
+        {impl_name main, rule drt:req:divvun.suggest.messages}
+        {impl_name main, rule drt:req:divvun.suggest.overlap}
+        {impl_name main, rule drt:req:divvun.suggest.preferences}
+        {impl_name main, rule drt:def:divvun.suggest.report}
+        {impl_name main, rule drt:req:divvun.suggest.span}
+        {impl_name main, rule drt:req:divvun.suggest.span.alternatives}
+        {impl_name main, rule drt:req:divvun.suggest.span.blanks}
+        {impl_name main, rule drt:req:divvun.suggest.span.tidy}
+        {impl_name main, rule drt:req:divvun.suggest.suggestions}
     )}
     {id modules.hfst, covered_rules (
-        hfst.lookup
-        hfst.tokenize
-        hfst.tokenize.model
-        hfst.tokenize.ssml
-        hfst.tokenize.ssml.break
-        hfst.tokenize.ssml.escape
-        hfst.tokenize.ssml.sub
-        hfst.tokenize.ssml.tags
+        drt:req:hfst.lookup
+        drt:sem:hfst.tokenize
+        drt:req:hfst.tokenize.model
+        drt:req:hfst.tokenize.ssml
+        drt:req:hfst.tokenize.ssml.break
+        drt:req:hfst.tokenize.ssml.escape
+        drt:req:hfst.tokenize.ssml.sub
+        drt:req:hfst.tokenize.ssml.tags
     ), covered_claims (
-        {impl_name main, rule hfst.lookup}
-        {impl_name main, rule hfst.tokenize}
-        {impl_name main, rule hfst.tokenize.model}
-        {impl_name main, rule hfst.tokenize.ssml}
-        {impl_name main, rule hfst.tokenize.ssml.break}
-        {impl_name main, rule hfst.tokenize.ssml.escape}
-        {impl_name main, rule hfst.tokenize.ssml.sub}
-        {impl_name main, rule hfst.tokenize.ssml.tags}
+        {impl_name main, rule drt:req:hfst.lookup}
+        {impl_name main, rule drt:sem:hfst.tokenize}
+        {impl_name main, rule drt:req:hfst.tokenize.model}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml.break}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml.escape}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml.sub}
+        {impl_name main, rule drt:req:hfst.tokenize.ssml.tags}
     )}
     {id modules.registry, covered_rules (
-        module
-        module.arg
-        module.asset-cache
-        module.asset-cache.retry
-        module.asset-cache.single-flight
-        module.asset-cache.weak
-        module.command
-        module.error
-        module.error.location
-        module.features
-        module.forward
-        module.init
-        module.register
-        module.struct
-        module.ty
-        module.worker
-        module.worker.gone
-        module.worker.in-place
-        module.worker.reply
-        module.worker.serial
+        drt:def:module
+        drt:def:module.arg
+        drt:def:module.asset-cache
+        drt:req:module.asset-cache.retry
+        drt:req:module.asset-cache.single-flight
+        drt:req:module.asset-cache.weak
+        drt:def:module.command
+        drt:def:module.error
+        drt:req:module.error.location
+        drt:req:module.features
+        drt:sem:module.forward
+        drt:req:module.init
+        drt:req:module.register
+        drt:def:module.struct
+        drt:def:module.ty
+        drt:def:module.worker
+        drt:req:module.worker.gone
+        drt:req:module.worker.in-place
+        drt:req:module.worker.reply
+        drt:req:module.worker.serial
     ), covered_claims (
-        {impl_name main, rule module}
-        {impl_name main, rule module.arg}
-        {impl_name main, rule module.asset-cache}
-        {impl_name main, rule module.asset-cache.retry}
-        {impl_name main, rule module.asset-cache.single-flight}
-        {impl_name main, rule module.asset-cache.weak}
-        {impl_name main, rule module.command}
-        {impl_name main, rule module.error}
-        {impl_name main, rule module.error.location}
-        {impl_name main, rule module.features}
-        {impl_name main, rule module.forward}
-        {impl_name main, rule module.init}
-        {impl_name main, rule module.register}
-        {impl_name main, rule module.struct}
-        {impl_name main, rule module.ty}
-        {impl_name main, rule module.worker}
-        {impl_name main, rule module.worker.gone}
-        {impl_name main, rule module.worker.in-place}
-        {impl_name main, rule module.worker.reply}
-        {impl_name main, rule module.worker.serial}
+        {impl_name main, rule drt:def:module}
+        {impl_name main, rule drt:def:module.arg}
+        {impl_name main, rule drt:def:module.asset-cache}
+        {impl_name main, rule drt:req:module.asset-cache.retry}
+        {impl_name main, rule drt:req:module.asset-cache.single-flight}
+        {impl_name main, rule drt:req:module.asset-cache.weak}
+        {impl_name main, rule drt:def:module.command}
+        {impl_name main, rule drt:def:module.error}
+        {impl_name main, rule drt:req:module.error.location}
+        {impl_name main, rule drt:req:module.features}
+        {impl_name main, rule drt:sem:module.forward}
+        {impl_name main, rule drt:req:module.init}
+        {impl_name main, rule drt:req:module.register}
+        {impl_name main, rule drt:def:module.struct}
+        {impl_name main, rule drt:def:module.ty}
+        {impl_name main, rule drt:def:module.worker}
+        {impl_name main, rule drt:req:module.worker.gone}
+        {impl_name main, rule drt:req:module.worker.in-place}
+        {impl_name main, rule drt:req:module.worker.reply}
+        {impl_name main, rule drt:req:module.worker.serial}
     )}
     {id modules.speech, covered_rules (
-        speech.normalize
-        speech.normalize.expansion
-        speech.phon
-        speech.phon.models
-        speech.phon.models-errors
-        speech.tts
-        speech.tts.args
-        speech.tts.args-errors
-        speech.tts.ssml
+        drt:sem:speech.normalize
+        drt:req:speech.normalize.expansion
+        drt:sem:speech.phon
+        drt:def:speech.phon.models
+        drt:req:speech.phon.models-errors
+        drt:sem:speech.tts
+        drt:def:speech.tts.args
+        drt:req:speech.tts.args-errors
+        drt:req:speech.tts.ssml
     ), covered_claims (
-        {impl_name main, rule speech.normalize}
-        {impl_name main, rule speech.normalize.expansion}
-        {impl_name main, rule speech.phon}
-        {impl_name main, rule speech.phon.models}
-        {impl_name main, rule speech.phon.models-errors}
-        {impl_name main, rule speech.tts}
-        {impl_name main, rule speech.tts.args}
-        {impl_name main, rule speech.tts.args-errors}
-        {impl_name main, rule speech.tts.ssml}
+        {impl_name main, rule drt:sem:speech.normalize}
+        {impl_name main, rule drt:req:speech.normalize.expansion}
+        {impl_name main, rule drt:sem:speech.phon}
+        {impl_name main, rule drt:def:speech.phon.models}
+        {impl_name main, rule drt:req:speech.phon.models-errors}
+        {impl_name main, rule drt:sem:speech.tts}
+        {impl_name main, rule drt:def:speech.tts.args}
+        {impl_name main, rule drt:req:speech.tts.args-errors}
+        {impl_name main, rule drt:req:speech.tts.ssml}
     )}
     {id modules.spell, covered_rules (
-        spell.suggest
-        spell.suggest.models
+        drt:sem:spell.suggest
+        drt:req:spell.suggest.models
     ), covered_claims (
-        {impl_name main, rule spell.suggest}
-        {impl_name main, rule spell.suggest.models}
+        {impl_name main, rule drt:sem:spell.suggest}
+        {impl_name main, rule drt:req:spell.suggest.models}
     )}
     {id modules.utility, covered_rules (
-        debug.trickle
-        debug.trickle.cancel
-        example.text
-        jq.filter
-        jq.filter.results
-        ssml.strip
+        drt:sem:debug.trickle
+        drt:req:debug.trickle.cancel
+        drt:sem:example.text
+        drt:sem:jq.filter
+        drt:req:jq.filter.results
+        drt:sem:ssml.strip
     ), covered_claims (
-        {impl_name main, rule debug.trickle}
-        {impl_name main, rule debug.trickle.cancel}
-        {impl_name main, rule example.text}
-        {impl_name main, rule jq.filter}
-        {impl_name main, rule jq.filter.results}
-        {impl_name main, rule ssml.strip}
+        {impl_name main, rule drt:sem:debug.trickle}
+        {impl_name main, rule drt:req:debug.trickle.cancel}
+        {impl_name main, rule drt:sem:example.text}
+        {impl_name main, rule drt:sem:jq.filter}
+        {impl_name main, rule drt:req:jq.filter.results}
+        {impl_name main, rule drt:sem:ssml.strip}
     )}
     {id pipeline.definition, covered_rules (
-        pipeline.definition
-        pipeline.definition.arg
-        pipeline.definition.assets
-        pipeline.definition.bundle
-        pipeline.definition.command
-        pipeline.definition.dev
-        pipeline.definition.legacy
-        pipeline.definition.lookup
+        drt:def:pipeline.definition
+        drt:def:pipeline.definition.arg
+        drt:req:pipeline.definition.assets
+        drt:def:pipeline.definition.bundle
+        drt:def:pipeline.definition.command
+        drt:def:pipeline.definition.dev
+        drt:req:pipeline.definition.legacy
+        drt:req:pipeline.definition.lookup
     ), covered_claims (
-        {impl_name main, rule pipeline.definition}
-        {impl_name main, rule pipeline.definition.arg}
-        {impl_name main, rule pipeline.definition.assets}
-        {impl_name main, rule pipeline.definition.bundle}
-        {impl_name main, rule pipeline.definition.command}
-        {impl_name main, rule pipeline.definition.dev}
-        {impl_name main, rule pipeline.definition.legacy}
-        {impl_name main, rule pipeline.definition.lookup}
+        {impl_name main, rule drt:def:pipeline.definition}
+        {impl_name main, rule drt:def:pipeline.definition.arg}
+        {impl_name main, rule drt:req:pipeline.definition.assets}
+        {impl_name main, rule drt:def:pipeline.definition.bundle}
+        {impl_name main, rule drt:def:pipeline.definition.command}
+        {impl_name main, rule drt:def:pipeline.definition.dev}
+        {impl_name main, rule drt:req:pipeline.definition.legacy}
+        {impl_name main, rule drt:req:pipeline.definition.lookup}
     )}
     {id pipeline.run, covered_rules (
-        pipeline.config
-        pipeline.config.tap
-        pipeline.handle
-        pipeline.handle.cancel
-        pipeline.handle.drop
-        pipeline.handle.drop-stream
-        pipeline.handle.envelope
-        pipeline.handle.failure
-        pipeline.handle.forward
-        pipeline.handle.in-flight
-        pipeline.handle.stage
-        pipeline.handle.wiring
+        drt:req:pipeline.config
+        drt:req:pipeline.config.tap
+        drt:def:pipeline.handle
+        drt:req:pipeline.handle.cancel
+        drt:sem:pipeline.handle.drop
+        drt:req:pipeline.handle.drop-stream
+        drt:def:pipeline.handle.envelope
+        drt:sem:pipeline.handle.failure
+        drt:req:pipeline.handle.forward
+        drt:req:pipeline.handle.in-flight
+        drt:def:pipeline.handle.stage
+        drt:req:pipeline.handle.wiring
     ), covered_claims (
-        {impl_name main, rule pipeline.config}
-        {impl_name main, rule pipeline.config.tap}
-        {impl_name main, rule pipeline.handle}
-        {impl_name main, rule pipeline.handle.cancel}
-        {impl_name main, rule pipeline.handle.drop}
-        {impl_name main, rule pipeline.handle.drop-stream}
-        {impl_name main, rule pipeline.handle.envelope}
-        {impl_name main, rule pipeline.handle.failure}
-        {impl_name main, rule pipeline.handle.forward}
-        {impl_name main, rule pipeline.handle.in-flight}
-        {impl_name main, rule pipeline.handle.stage}
-        {impl_name main, rule pipeline.handle.wiring}
+        {impl_name main, rule drt:req:pipeline.config}
+        {impl_name main, rule drt:req:pipeline.config.tap}
+        {impl_name main, rule drt:def:pipeline.handle}
+        {impl_name main, rule drt:req:pipeline.handle.cancel}
+        {impl_name main, rule drt:sem:pipeline.handle.drop}
+        {impl_name main, rule drt:req:pipeline.handle.drop-stream}
+        {impl_name main, rule drt:def:pipeline.handle.envelope}
+        {impl_name main, rule drt:sem:pipeline.handle.failure}
+        {impl_name main, rule drt:req:pipeline.handle.forward}
+        {impl_name main, rule drt:req:pipeline.handle.in-flight}
+        {impl_name main, rule drt:def:pipeline.handle.stage}
+        {impl_name main, rule drt:req:pipeline.handle.wiring}
     )}
     {id ts-api, covered_rules (
-        ts-api
-        ts-api.command-fn
-        ts-api.core
-        ts-api.core.ref
-        ts-api.core.registry
-        ts-api.generate
-        ts-api.jsdoc
-        ts-api.package
+        drt:def:ts-api
+        drt:def:ts-api.command-fn
+        drt:def:ts-api.core
+        drt:def:ts-api.core.ref
+        drt:req:ts-api.core.registry
+        drt:req:ts-api.generate
+        drt:req:ts-api.jsdoc
+        drt:req:ts-api.package
     ), covered_claims (
-        {impl_name main, rule ts-api}
-        {impl_name main, rule ts-api.command-fn}
-        {impl_name main, rule ts-api.generate}
-        {impl_name main, rule ts-api.jsdoc}
-        {impl_name main, rule ts-api.package}
-        {impl_name ts, rule ts-api.core}
-        {impl_name ts, rule ts-api.core.ref}
-        {impl_name ts, rule ts-api.core.registry}
+        {impl_name main, rule drt:def:ts-api}
+        {impl_name main, rule drt:def:ts-api.command-fn}
+        {impl_name main, rule drt:req:ts-api.generate}
+        {impl_name main, rule drt:req:ts-api.jsdoc}
+        {impl_name main, rule drt:req:ts-api.package}
+        {impl_name ts, rule drt:def:ts-api.core}
+        {impl_name ts, rule drt:def:ts-api.core.ref}
+        {impl_name ts, rule drt:req:ts-api.core.registry}
     )}
     {id wasm, covered_rules (
-        wasm
-        wasm.errors
-        wasm.host
-        wasm.host.pool
-        wasm.host.start
-        wasm.host.worker
-        wasm.output
-        wasm.package
-        wasm.package.errors
-        wasm.package.forward
-        wasm.package.free
-        wasm.package.glue
-        wasm.package.init
-        wasm.package.logging
-        wasm.package.poison
-        wasm.runtime-thread
-        wasm.sink
-        wasm.sleep
-        wasm.test-hooks
+        drt:def:wasm
+        drt:def:wasm.errors
+        drt:req:wasm.host
+        drt:req:wasm.host.pool
+        drt:req:wasm.host.start
+        drt:req:wasm.host.worker
+        drt:sem:wasm.output
+        drt:def:wasm.package
+        drt:def:wasm.package.errors
+        drt:sem:wasm.package.forward
+        drt:req:wasm.package.free
+        drt:def:wasm.package.glue
+        drt:req:wasm.package.init
+        drt:req:wasm.package.logging
+        drt:req:wasm.package.poison
+        drt:req:wasm.runtime-thread
+        drt:req:wasm.sink
+        drt:req:wasm.sleep
+        drt:sem:wasm.test-hooks
     ), covered_claims (
-        {impl_name main, rule wasm}
-        {impl_name main, rule wasm.errors}
-        {impl_name main, rule wasm.host}
-        {impl_name main, rule wasm.host.pool}
-        {impl_name main, rule wasm.host.start}
-        {impl_name main, rule wasm.host.worker}
-        {impl_name main, rule wasm.output}
-        {impl_name main, rule wasm.runtime-thread}
-        {impl_name main, rule wasm.sink}
-        {impl_name main, rule wasm.sleep}
-        {impl_name main, rule wasm.test-hooks}
-        {impl_name ts, rule wasm.package}
-        {impl_name ts, rule wasm.package.errors}
-        {impl_name ts, rule wasm.package.forward}
-        {impl_name ts, rule wasm.package.free}
-        {impl_name ts, rule wasm.package.glue}
-        {impl_name ts, rule wasm.package.init}
-        {impl_name ts, rule wasm.package.logging}
-        {impl_name ts, rule wasm.package.poison}
+        {impl_name main, rule drt:def:wasm}
+        {impl_name main, rule drt:def:wasm.errors}
+        {impl_name main, rule drt:req:wasm.host}
+        {impl_name main, rule drt:req:wasm.host.pool}
+        {impl_name main, rule drt:req:wasm.host.start}
+        {impl_name main, rule drt:req:wasm.host.worker}
+        {impl_name main, rule drt:sem:wasm.output}
+        {impl_name main, rule drt:req:wasm.runtime-thread}
+        {impl_name main, rule drt:req:wasm.sink}
+        {impl_name main, rule drt:req:wasm.sleep}
+        {impl_name main, rule drt:sem:wasm.test-hooks}
+        {impl_name ts, rule drt:def:wasm.package}
+        {impl_name ts, rule drt:def:wasm.package.errors}
+        {impl_name ts, rule drt:sem:wasm.package.forward}
+        {impl_name ts, rule drt:req:wasm.package.free}
+        {impl_name ts, rule drt:def:wasm.package.glue}
+        {impl_name ts, rule drt:req:wasm.package.init}
+        {impl_name ts, rule drt:req:wasm.package.logging}
+        {impl_name ts, rule drt:req:wasm.package.poison}
     )}
 )
 
