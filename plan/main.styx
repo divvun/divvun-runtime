@@ -3004,6 +3004,14 @@ children (
                         id tests.shape.integration-b
                         title "Shape the library's integration tests, tests/module_registry.rs to tests/vislcg3_config.rs"
                         deps (tests.shape.fixtures)
+                        log (
+                            {
+                                at 2026-12-12T13:49:55.428572Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
                     }
 
                     {
