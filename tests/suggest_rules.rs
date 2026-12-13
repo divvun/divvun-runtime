@@ -91,29 +91,19 @@ const MESSAGE: (&str, &str) = ("errors-en.ftl", "err = The error\n    .desc = De
 
 // [spec:drt:def:divvun.suggest.report/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn positions_are_bytes_unless_utf_16() {
-    let found = |start: u64, end: u64, encoding: &str| {
-        json!({
-            "text": "ö ä c",
-            "errors": [{
-                "form": "ä",
-                "start": start,
-                "end": end,
-                "error_id": "err",
-                "title": "The error",
-                "description": "Described",
-                "suggestions": ["bee"]
-            }],
-            "encoding": encoding
-        })
-    };
-    for (config, expected) in [
-        (json!({}), found(3, 5, "utf-8")),
-        (json!({ "encoding": "UTF-16" }), found(3, 5, "utf-8")),
-        (json!({ "encoding": "utf-16" }), found(2, 3, "utf-16")),
-    ] {
-        assert_eq!(report(&[MESSAGE], config, STREAM).await, expected);
+async fn positions_are_bytes_unless_utf_16() -> Result<(), String> {
+    async fn step() -> Vec<Value> {
+        let mut reports = Vec::new();
+        for config in [
+            json!({}),
+            json!({ "encoding": "UTF-16" }),
+            json!({ "encoding": "utf-16" }),
+        ] {
+            reports.push(report(&[MESSAGE], config, STREAM).await);
+        }
+        reports
     }
+    positions_match_encoding(step().await)
 }
 
 // [spec:drt:def:divvun.suggest.config/test]
@@ -144,29 +134,30 @@ async fn a_config_that_does_not_parse_is_ignored() -> Result<(), String> {
 
 // [spec:drt:req:divvun.suggest.errors-json/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn errors_json_names_tags_by_their_first_match() {
-    let errors = r#"{
-        "bad": [{ "re": "(" }, {}],
-        "first": [{ "re": "^x-" }],
-        "second": [{ "id": "x-tag" }],
-        "both": [{ "id": "y-tag", "re": "^z" }]
-    }"#;
-    let stream = ["x-tag", "y-tag", "z-tag", "lone"]
-        .iter()
-        .enumerate()
-        .map(|(i, tag)| error(&format!("w{i}"), tag))
-        .collect::<String>();
-    let report = report(&[("errors.json", errors)], json!({}), &stream).await;
-    let ids: Vec<_> = messages(&report).into_iter().map(|(id, _, _)| id).collect();
-    assert_eq!(ids, ["first", "both", "z-tag", "lone"]);
-
-    let without = report_ids(&[], &stream).await;
-    assert_eq!(without, ["x-tag", "y-tag", "z-tag", "lone"]);
-
-    for not_a_map in ["[]", "{\"a\": 1}", "not json"] {
-        let (_dir, bundle) = load(&[("errors.json", not_a_map)]).await;
-        assert!(bundle.is_err(), "{not_a_map}");
+async fn errors_json_names_tags_by_their_first_match() -> Result<(), String> {
+    async fn step() -> Vec<Vec<String>> {
+        let errors = r#"{
+            "bad": [{ "re": "(" }, {}],
+            "first": [{ "re": "^x-" }],
+            "second": [{ "id": "x-tag" }],
+            "both": [{ "id": "y-tag", "re": "^z" }]
+        }"#;
+        let stream = ["x-tag", "y-tag", "z-tag", "lone"]
+            .iter()
+            .enumerate()
+            .map(|(i, tag)| error(&format!("w{i}"), tag))
+            .collect::<String>();
+        let report = report(&[("errors.json", errors)], json!({}), &stream).await;
+        let ids: Vec<_> = messages(&report).into_iter().map(|(id, _, _)| id).collect();
+        let without = report_ids(&[], &stream).await;
+        let mut rejected = Vec::new();
+        for not_a_map in ["[]", "{\"a\": 1}", "not json"] {
+            let (_dir, bundle) = load(&[("errors.json", not_a_map)]).await;
+            rejected.push(format!("{not_a_map}: {}", bundle.is_err()));
+        }
+        vec![ids, without, rejected]
     }
+    names_tags_by_first_match(step().await)
 }
 
 async fn report_ids(files: &[(&str, &str)], stream: &str) -> Vec<String> {
@@ -222,14 +213,69 @@ async fn each_message_falls_back_on_its_own() -> Result<(), String> {
 
 // [spec:drt:req:divvun.suggest.cg-format/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn cg_format_adds_the_generated_forms() {
-    let stream = format!("{STREAM};\t\"c\" N\n\tnot a reading\n\n\n");
-    let config = json!({ "format": "cg", "encoding": "utf-16", "ignore": ["err"] });
-    let PipelineValue::String(cg) = suggest(&[MESSAGE], config, &stream).await else {
-        panic!("a CG-3 stream");
+async fn cg_format_adds_the_generated_forms() -> Result<(), String> {
+    async fn step() -> String {
+        let stream = format!("{STREAM};\t\"c\" N\n\tnot a reading\n\n\n");
+        let config = json!({ "format": "cg", "encoding": "utf-16", "ignore": ["err"] });
+        let PipelineValue::String(cg) = suggest(&[MESSAGE], config, &stream).await else {
+            panic!("a CG-3 stream");
+        };
+        cg
+    }
+    adds_the_generated_forms(step().await)
+}
+
+fn positions_match_encoding(reports: Vec<Value>) -> Result<(), String> {
+    let found = |start: u64, end: u64, encoding: &str| {
+        json!({
+            "text": "ö ä c",
+            "errors": [{
+                "form": "ä",
+                "start": start,
+                "end": end,
+                "error_id": "err",
+                "title": "The error",
+                "description": "Described",
+                "suggestions": ["bee"]
+            }],
+            "encoding": encoding
+        })
     };
+    let want = [
+        found(3, 5, "utf-8"),
+        found(3, 5, "utf-8"),
+        found(2, 3, "utf-16"),
+    ];
+    if reports == want {
+        Ok(())
+    } else {
+        Err(format!("{reports:#?}"))
+    }
+}
+
+fn names_tags_by_first_match(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let [ids, without, rejected] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if ids != &["first", "both", "z-tag", "lone"] {
+        return Err(format!("ids: {ids:?}"));
+    }
+    if without != &["x-tag", "y-tag", "z-tag", "lone"] {
+        return Err(format!("without: {without:?}"));
+    }
+    if rejected != &["[]: true", "{\"a\": 1}: true", "not json: true"] {
+        return Err(format!("rejected: {rejected:?}"));
+    }
+    Ok(())
+}
+
+fn adds_the_generated_forms(cg: String) -> Result<(), String> {
     let expected = "\"<ö>\"\n\t\"ö\" N\n: \n\"<ä>\"\n\t\"ä\" N &err\n\t\"b\" N &err &SUGGEST\nb+N\tbee\n: \n\"<c>\"\n\t\"c\" V\n;\t\"c\" N\n";
-    assert_eq!(cg, expected);
+    if cg == expected {
+        Ok(())
+    } else {
+        Err(format!("{cg:?}"))
+    }
 }
 
 fn ignores_a_bad_config(reports: Vec<Value>) -> Result<(), String> {

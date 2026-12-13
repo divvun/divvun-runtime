@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use divvun_runtime::ast::{Arg, InputValue, PipelineBundle, PipelineDefinition, Value, ValueType};
+use divvun_runtime::ast::{Arg, InputValue, PipelineBundle, PipelineDefinition, Value};
 use serde_json::json;
 
 fn command(input: serde_json::Value, args: serde_json::Value) -> serde_json::Value {
@@ -26,54 +26,76 @@ fn arg(json: serde_json::Value) -> Arg {
 
 // [spec:drt:def:pipeline.definition+1/test]
 #[test]
-fn a_definition_keeps_its_commands_in_order() {
-    let defn = definition(json!({
-        "type": "pipeline",
-        "entry": { "value_type": "bytes", "type": "entry" },
-        "output": { "ref": "a" },
-        "commands": {
-            "z": command(json!({ "ref": "#/entry" }), json!({})),
-            "m": command(json!({ "ref": "z" }), json!({})),
-            "a": command(json!({ "ref": "m" }), json!({}))
+fn a_definition_keeps_its_commands_in_order() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let defn = definition(json!({
+            "type": "pipeline",
+            "entry": { "value_type": "bytes", "type": "entry" },
+            "output": { "ref": "a" },
+            "commands": {
+                "z": command(json!({ "ref": "#/entry" }), json!({})),
+                "m": command(json!({ "ref": "z" }), json!({})),
+                "a": command(json!({ "ref": "m" }), json!({}))
+            }
+        }));
+        let mut seen = vec![
+            format!("entry: {:?}", defn.entry.value_type),
+            format!("output: {}", defn.output.r#ref),
+            format!(
+                "commands: {}",
+                defn.commands.keys().cloned().collect::<Vec<_>>().join(",")
+            ),
+            format!("dev: {}", defn.dev),
+        ];
+        for value_type in ["string", "json"] {
+            let mut json = serde_json::to_value(&defn).unwrap();
+            json["entry"]["value_type"] = json!(value_type);
+            json["dev"] = json!(true);
+            let defn = definition(json);
+            seen.push(format!("{}:{}", defn.entry.value_type.as_str(), defn.dev));
         }
-    }));
-    assert_eq!(defn.entry.value_type, ValueType::Bytes);
-    assert_eq!(defn.output.r#ref, "a");
-    assert_eq!(defn.commands.keys().collect::<Vec<_>>(), ["z", "m", "a"]);
-    assert!(!defn.dev);
-
-    for value_type in ["string", "json"] {
-        let mut json = serde_json::to_value(&defn).unwrap();
-        json["entry"]["value_type"] = json!(value_type);
-        json["dev"] = json!(true);
-        let defn = definition(json);
-        assert_eq!(defn.entry.value_type.as_str(), value_type);
-        assert!(defn.dev);
+        let mut path = serde_json::to_value(&defn).unwrap();
+        path["entry"]["value_type"] = json!("path");
+        seen.push(format!(
+            "path parses: {}",
+            serde_json::from_value::<PipelineDefinition>(path).is_ok()
+        ));
+        seen
     }
-
-    let mut path = serde_json::to_value(&defn).unwrap();
-    path["entry"]["value_type"] = json!("path");
-    assert!(serde_json::from_value::<PipelineDefinition>(path).is_err());
+    keeps_commands_in_order(step())
 }
 
 // [spec:drt:def:pipeline.definition.arg+1/test]
 #[test]
-fn argument_values_read_by_their_json() {
-    let value = |v: serde_json::Value| arg(json!({ "type": "x", "value": v })).value;
-    assert!(matches!(value(json!(42)), Some(Value::Int(42))));
-    assert!(matches!(value(json!(-3)), Some(Value::Int(-3))));
-    assert!(matches!(value(json!(0.5)), Some(Value::Float(f)) if f == 0.5));
-    assert!(matches!(value(json!(u64::MAX)), Some(Value::Float(_))));
-    assert!(matches!(value(json!(true)), Some(Value::Bool(true))));
-    assert!(matches!(value(json!("a/b.hfst")), Some(Value::String(s)) if s == "a/b.hfst"));
-    assert!(matches!(value(json!([1, "a"])), Some(Value::Array(a)) if a.len() == 2));
-    assert!(matches!(value(json!({ "k": "v" })), Some(Value::Map(m)) if m.len() == 1));
-    assert!(value(json!(null)).is_none());
-    assert!(arg(json!({ "type": "string" })).value.is_none());
-
-    let typed = arg(json!({ "type": "path", "value_type": "anything", "value": "m" }));
-    assert_eq!(typed.r#type, "path");
-    assert!(matches!(typed.value, Some(Value::String(s)) if s == "m"));
+fn argument_values_read_by_their_json() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let describe = |v: Option<Value>| match v {
+            None => "none".to_string(),
+            Some(Value::Int(i)) => format!("int:{i}"),
+            Some(Value::Float(f)) => format!("float:{f}"),
+            Some(Value::Bool(b)) => format!("bool:{b}"),
+            Some(Value::String(s)) => format!("string:{s}"),
+            Some(Value::Array(a)) => format!("array:{}", a.len()),
+            Some(Value::Map(m)) => format!("map:{}", m.len()),
+            Some(Value::Null) => "null".to_string(),
+        };
+        let value = |v: serde_json::Value| describe(arg(json!({ "type": "x", "value": v })).value);
+        let typed = arg(json!({ "type": "path", "value_type": "anything", "value": "m" }));
+        vec![
+            value(json!(42)),
+            value(json!(-3)),
+            value(json!(0.5)),
+            value(json!(u64::MAX)),
+            value(json!(true)),
+            value(json!("a/b.hfst")),
+            value(json!([1, "a"])),
+            value(json!({ "k": "v" })),
+            value(json!(null)),
+            describe(arg(json!({ "type": "string" })).value),
+            format!("{}={}", typed.r#type, describe(typed.value)),
+        ]
+    }
+    reads_argument_values(step())
 }
 
 // [spec:drt:req:pipeline.definition.assets/test]
@@ -167,68 +189,80 @@ fn a_bundle_lists_and_finds_its_pipelines() -> Result<(), String> {
 
 // [spec:drt:def:pipeline.definition.command/test]
 #[test]
-fn a_command_takes_one_ref_or_several() {
-    let defn = definition(json!({
-        "entry": { "value_type": "string" },
-        "output": { "ref": "b" },
-        "commands": {
-            "a": {
-                "module": "hfst",
-                "command": "tokenize",
-                "input": { "ref": "#/entry" },
-                "returns": "string",
-                "kind": "cg3"
-            },
-            "b": command(json!([{ "ref": "a" }, { "ref": "#/entry" }]), json!({ "n": { "type": "int", "value": 1 } }))
-        }
-    }));
-    let a = &defn.commands["a"];
-    assert_eq!(
-        (a.module.as_str(), a.command.as_str()),
-        ("hfst", "tokenize")
-    );
-    assert!(a.args.is_empty());
-    assert_eq!(a.returns, "string");
-    assert_eq!(a.kind.as_deref(), Some("cg3"));
-    assert!(matches!(&a.input, InputValue::Single(r) if r.r#ref == "#/entry"));
-
-    let b = &defn.commands["b"];
-    assert_eq!(b.kind, None);
-    assert!(b.args.contains_key("n"));
-    let InputValue::Multiple(refs) = &b.input else {
-        panic!("several refs");
-    };
-    let ids: Vec<_> = refs.iter().map(|r| r.r#ref.as_str()).collect();
-    assert_eq!(ids, ["a", "#/entry"]);
-    assert!(std::ptr::eq(refs[0].resolve(&defn).unwrap(), a));
-    assert!(refs[1].resolve(&defn).is_none());
+fn a_command_takes_one_ref_or_several() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let defn = definition(json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "b" },
+            "commands": {
+                "a": {
+                    "module": "hfst",
+                    "command": "tokenize",
+                    "input": { "ref": "#/entry" },
+                    "returns": "string",
+                    "kind": "cg3"
+                },
+                "b": command(json!([{ "ref": "a" }, { "ref": "#/entry" }]), json!({ "n": { "type": "int", "value": 1 } }))
+            }
+        }));
+        let a = &defn.commands["a"];
+        let a_input = match &a.input {
+            InputValue::Single(r) => format!("single:{}", r.r#ref),
+            InputValue::Multiple(_) => "multiple".to_string(),
+        };
+        let b = &defn.commands["b"];
+        let InputValue::Multiple(refs) = &b.input else {
+            panic!("several refs");
+        };
+        let ids: Vec<_> = refs.iter().map(|r| r.r#ref.as_str()).collect();
+        vec![
+            format!("{}.{}", a.module, a.command),
+            format!("a args empty: {}", a.args.is_empty()),
+            a.returns.clone(),
+            format!("a kind: {:?}", a.kind),
+            a_input,
+            format!("b kind: {:?}", b.kind),
+            format!("b has n: {}", b.args.contains_key("n")),
+            ids.join(","),
+            format!(
+                "ref0 is a: {}",
+                refs[0].resolve(&defn).is_some_and(|r| std::ptr::eq(r, a))
+            ),
+            format!("ref1 none: {}", refs[1].resolve(&defn).is_none()),
+        ]
+    }
+    takes_one_ref_or_several(step())
 }
 
 // [spec:drt:def:pipeline.definition.dev/test]
 #[test]
-fn dev_pipelines_are_marked_and_list_no_assets() {
-    let model = json!({ "m": { "type": "path", "value": "m.hfst" } });
-    let pipeline = |dev: bool| {
-        json!({
-            "dev": dev,
-            "entry": { "value_type": "string" },
-            "output": { "ref": "c" },
-            "commands": { "c": command(json!({ "ref": "#/entry" }), model.clone()) }
-        })
-    };
-    let bundle = PipelineBundle::from_json(json!({
-        "version": 1,
-        "default": "shipped",
-        "pipelines": { "shipped": pipeline(false), "local": pipeline(true) }
-    }))
-    .unwrap();
-    assert!(bundle.pipelines["local"].dev);
-    assert!(!bundle.pipelines["shipped"].dev);
-    assert_eq!(
-        bundle.pipelines["local"].assets(),
-        [PathBuf::from("m.hfst")]
-    );
-    assert_eq!(bundle.assets(), [PathBuf::from("m.hfst")]);
+fn dev_pipelines_are_marked_and_list_no_assets() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let model = json!({ "m": { "type": "path", "value": "m.hfst" } });
+        let pipeline = |dev: bool| {
+            json!({
+                "dev": dev,
+                "entry": { "value_type": "string" },
+                "output": { "ref": "c" },
+                "commands": { "c": command(json!({ "ref": "#/entry" }), model.clone()) }
+            })
+        };
+        let bundle = PipelineBundle::from_json(json!({
+            "version": 1,
+            "default": "shipped",
+            "pipelines": { "shipped": pipeline(false), "local": pipeline(true) }
+        }))
+        .unwrap();
+        let local: &PipelineDefinition = &bundle.pipelines["local"];
+        let shipped: &PipelineDefinition = &bundle.pipelines["shipped"];
+        vec![
+            format!("local dev: {}", local.dev),
+            format!("shipped dev: {}", shipped.dev),
+            format!("local assets: {:?}", local.assets()),
+            format!("bundle assets: {:?}", bundle.assets()),
+        ]
+    }
+    dev_pipelines_are_excluded(step())
 }
 
 // [spec:drt:req:pipeline.definition.legacy/test]
@@ -264,6 +298,123 @@ fn json_without_a_version_is_one_default_pipeline() -> Result<(), String> {
         read
     }
     reads_as_one_default_pipeline(step())
+}
+
+fn keeps_commands_in_order(seen: Vec<String>) -> Result<(), String> {
+    let [
+        entry,
+        output,
+        commands,
+        dev,
+        string_dev,
+        json_dev,
+        path_parses,
+    ] = seen.as_slice()
+    else {
+        return Err(format!("{seen:?}"));
+    };
+    if entry != "entry: Bytes" || output != "output: a" || commands != "commands: z,m,a" {
+        return Err(format!("initial: {entry}, {output}, {commands}"));
+    }
+    if dev != "dev: false" || string_dev != "string:true" || json_dev != "json:true" {
+        return Err(format!("dev/types: {dev}, {string_dev}, {json_dev}"));
+    }
+    if path_parses != "path parses: false" {
+        return Err(path_parses.clone());
+    }
+    Ok(())
+}
+
+fn reads_argument_values(seen: Vec<String>) -> Result<(), String> {
+    let [
+        int_pos,
+        int_neg,
+        half,
+        u64_max,
+        flag,
+        path,
+        array,
+        map,
+        null_val,
+        missing,
+        typed,
+    ] = seen.as_slice()
+    else {
+        return Err(format!("{seen:?}"));
+    };
+    let exact = [
+        (int_pos, "int:42"),
+        (int_neg, "int:-3"),
+        (half, "float:0.5"),
+        (flag, "bool:true"),
+        (path, "string:a/b.hfst"),
+        (array, "array:2"),
+        (map, "map:1"),
+        (null_val, "none"),
+        (missing, "none"),
+        (typed, "path=string:m"),
+    ];
+    for (got, want) in exact {
+        if got != want {
+            return Err(format!("got {got:?}, want {want:?}"));
+        }
+    }
+    if !u64_max.starts_with("float:") {
+        return Err(format!("u64::MAX parsed as {u64_max:?}"));
+    }
+    Ok(())
+}
+
+fn takes_one_ref_or_several(seen: Vec<String>) -> Result<(), String> {
+    let [
+        a_cmd,
+        a_empty,
+        a_returns,
+        a_kind,
+        a_input,
+        b_kind,
+        b_has_n,
+        ids,
+        ref0,
+        ref1,
+    ] = seen.as_slice()
+    else {
+        return Err(format!("{seen:?}"));
+    };
+    if a_cmd != "hfst.tokenize"
+        || a_empty != "a args empty: true"
+        || a_returns != "string"
+        || a_kind != "a kind: Some(\"cg3\")"
+        || a_input != "single:#/entry"
+    {
+        return Err(format!(
+            "a: {a_cmd} {a_empty} {a_returns} {a_kind} {a_input}"
+        ));
+    }
+    if b_kind != "b kind: None"
+        || b_has_n != "b has n: true"
+        || ids != "a,#/entry"
+        || ref0 != "ref0 is a: true"
+        || ref1 != "ref1 none: true"
+    {
+        return Err(format!("b: {b_kind} {b_has_n} {ids} {ref0} {ref1}"));
+    }
+    Ok(())
+}
+
+fn dev_pipelines_are_excluded(seen: Vec<String>) -> Result<(), String> {
+    let [local_dev, shipped_dev, local_assets, bundle_assets] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if local_dev != "local dev: true" || shipped_dev != "shipped dev: false" {
+        return Err(format!("dev flags: {local_dev}, {shipped_dev}"));
+    }
+    if local_assets != "local assets: [\"m.hfst\"]"
+        || bundle_assets != "bundle assets: [\"m.hfst\"]"
+    {
+        return Err(format!("assets: {local_assets}, {bundle_assets}"));
+    }
+    Ok(())
 }
 
 fn lists_the_path_arguments(assets: Vec<Vec<PathBuf>>) -> Result<(), String> {

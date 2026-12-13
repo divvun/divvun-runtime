@@ -250,17 +250,31 @@ fn fails_the_input(values: Vec<String>) -> Result<(), String> {
 
 // [spec:drt:req:runtime.forward.output/test]
 #[test]
-fn forward_declares_what_the_other_pipeline_gives() {
-    let forward = get_modules()
-        .iter()
-        .filter(|module| module.name == "runtime")
-        .flat_map(|module| module.commands)
-        .find(|command| command.name == "forward")
-        .expect("runtime.forward is registered");
-    assert_eq!(forward.returns.as_dr_type(), "any");
+fn forward_declares_what_the_other_pipeline_gives() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let forward = get_modules()
+            .iter()
+            .filter(|module| module.name == "runtime")
+            .flat_map(|module| module.commands)
+            .find(|command| command.name == "forward")
+            .expect("runtime.forward is registered");
+        let dir = tempfile::tempdir().unwrap();
+        divvun_runtime::ts::generate(dir.path()).unwrap();
+        let ts = std::fs::read_to_string(dir.path().join("runtime.ts")).unwrap();
+        vec![forward.returns.as_dr_type().into_owned(), ts]
+    }
+    declares_any_return(step())
+}
 
-    let dir = tempfile::tempdir().unwrap();
-    divvun_runtime::ts::generate(dir.path()).unwrap();
-    let ts = std::fs::read_to_string(dir.path().join("runtime.ts")).unwrap();
-    assert!(ts.contains("        returns: \"any\",\n"), "{ts}");
+fn declares_any_return(seen: Vec<String>) -> Result<(), String> {
+    let [returns, ts] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if returns != "any" {
+        return Err(format!("runtime.forward returns {returns:?}"));
+    }
+    if !ts.contains("        returns: \"any\",\n") {
+        return Err(ts.clone());
+    }
+    Ok(())
 }

@@ -269,39 +269,37 @@ async fn dropping_the_handle_ends_its_streams() -> Result<(), String> {
 // [spec:drt:def:pipeline.handle.envelope/test]
 // [spec:drt:def:pipeline.handle.stage+1/test]
 #[tokio::test]
-async fn stages_pass_each_input_on_under_its_id() {
-    let bundle = load(
-        "log",
-        &[
-            ("split", step("test.split", "#/entry")),
-            ("log", step("test.log", "split")),
-        ],
-    )
-    .await;
-    let handle = bundle.create(json!({ "log": "stages" })).await.unwrap();
-    let first = handle.forward("a b".to_string().into()).await;
-    let second = handle.forward("fail".to_string().into()).await;
-    let third = handle.forward("c".to_string().into()).await;
-    for stream in [first, second, third] {
-        let _: Vec<_> = stream.collect().await;
+async fn stages_pass_each_input_on_under_its_id() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let bundle = load(
+            "log",
+            &[
+                ("split", step("test.split", "#/entry")),
+                ("log", step("test.log", "split")),
+            ],
+        )
+        .await;
+        let handle = bundle.create(json!({ "log": "stages" })).await.unwrap();
+        let first = handle.forward("a b".to_string().into()).await;
+        let second = handle.forward("fail".to_string().into()).await;
+        let third = handle.forward("c".to_string().into()).await;
+        for stream in [first, second, third] {
+            let _: Vec<_> = stream.collect().await;
+        }
+
+        let mut seen: Vec<String> = log_of("stages")
+            .into_iter()
+            .map(|(i, e)| format!("{i}:{e}"))
+            .collect();
+        let close = Envelope::close();
+        seen.push(format!(
+            "close:{}:{}",
+            close.input,
+            matches!(close.event, PipelineEvent::Close)
+        ));
+        seen
     }
-
-    let seen = log_of("stages");
-    let expected = [
-        (1, "a"),
-        (1, "b"),
-        (1, "finish"),
-        (2, "error"),
-        (2, "finish"),
-        (3, "c"),
-        (3, "finish"),
-    ];
-    let expected: Vec<_> = expected.iter().map(|(i, e)| (*i, e.to_string())).collect();
-    assert_eq!(seen, expected);
-
-    let close = Envelope::close();
-    assert_eq!(close.input, 0);
-    assert!(matches!(close.event, PipelineEvent::Close));
+    passes_each_input_under_its_id(seen().await)
 }
 
 fn value(input: u64, text: &str) -> Envelope {
@@ -316,64 +314,85 @@ fn cancel(input: u64) -> Envelope {
 
 // [spec:drt:def:pipeline.handle.stage+1/test]
 #[tokio::test]
-async fn an_inbox_hands_back_what_it_read_ahead() {
-    let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
-    let mut inbox = Inbox::new(rx);
+async fn an_inbox_hands_back_what_it_read_ahead() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
+        let mut inbox = Inbox::new(rx);
 
-    tx.send(value(2, "next")).await.unwrap();
-    tx.send(cancel(3)).await.unwrap();
-    let done = inbox.watch(1, async {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        "done"
-    });
-    assert!(matches!(done.await.unwrap(), Ok("done")));
-    assert!(inbox.cancelled(3));
-    assert!(!inbox.cancelled(2));
+        tx.send(value(2, "next")).await.unwrap();
+        tx.send(cancel(3)).await.unwrap();
+        let done = inbox
+            .watch(1, async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                "done"
+            })
+            .await
+            .unwrap();
+        let cancelled_3 = inbox.cancelled(3);
+        let cancelled_2 = inbox.cancelled(2);
 
-    tx.send(cancel(4)).await.unwrap();
-    let stopped = inbox.watch(4, std::future::pending::<()>()).await.unwrap();
-    assert!(matches!(stopped, Err(Interrupt::Cancelled)));
-    tx.send(Envelope::close()).await.unwrap();
-    let closed = inbox.watch(5, std::future::pending::<()>()).await.unwrap();
-    assert!(matches!(closed, Err(Interrupt::Closed)));
+        tx.send(cancel(4)).await.unwrap();
+        let stopped = inbox.watch(4, std::future::pending::<()>()).await.unwrap();
+        tx.send(Envelope::close()).await.unwrap();
+        let closed = inbox.watch(5, std::future::pending::<()>()).await.unwrap();
 
-    let mut order = Vec::new();
-    for _ in 0..4 {
-        let Envelope { input, event } = inbox.next().await.unwrap();
-        order.push((input, matches!(event, PipelineEvent::Value(_))));
+        let done = match done {
+            Ok(s) => format!("ok:{s}"),
+            Err(Interrupt::Cancelled) => "cancelled".to_string(),
+            Err(Interrupt::Closed) => "closed".to_string(),
+        };
+        let mut seen = vec![
+            format!("done:{done}"),
+            format!("cancelled3:{cancelled_3}"),
+            format!("cancelled2:{cancelled_2}"),
+            format!("stopped:{}", matches!(stopped, Err(Interrupt::Cancelled))),
+            format!("closed:{}", matches!(closed, Err(Interrupt::Closed))),
+        ];
+        for _ in 0..4 {
+            let Envelope { input, event } = inbox.next().await.unwrap();
+            seen.push(format!(
+                "{input}:{}",
+                matches!(event, PipelineEvent::Value(_))
+            ));
+        }
+        seen
     }
-    assert_eq!(order, [(2, true), (3, false), (4, false), (0, false)]);
+    hands_back_read_ahead(seen().await)
 }
 
 // [spec:drt:def:pipeline.handle.stage+1/test]
 #[tokio::test]
-async fn an_inbox_reads_one_channel_ahead_at_most() {
-    let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
-    let mut inbox = Inbox::new(rx);
-    let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let sender = tokio::spawn({
-        let sent = Arc::clone(&sent);
-        async move {
-            for i in 0..3 * CHANNEL_CAPACITY {
-                tx.send(value(2, &i.to_string())).await.unwrap();
-                sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+async fn an_inbox_reads_one_channel_ahead_at_most() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
+        let mut inbox = Inbox::new(rx);
+        let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let sender = tokio::spawn({
+            let sent = Arc::clone(&sent);
+            async move {
+                for i in 0..3 * CHANNEL_CAPACITY {
+                    tx.send(value(2, &i.to_string())).await.unwrap();
+                    sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
             }
+        });
+
+        let work = tokio::time::sleep(Duration::from_millis(300));
+        let watch_ok = inbox.watch(1, work).await.unwrap().is_ok();
+        let read = sent.load(std::sync::atomic::Ordering::SeqCst);
+        let mut seen = vec![format!("watch:{watch_ok}"), format!("read:{read}")];
+
+        for _ in 0..3 * CHANNEL_CAPACITY {
+            let Envelope { event, .. } = inbox.next().await.unwrap();
+            let PipelineEvent::Value(PipelineValue::String(s)) = event else {
+                panic!("a value");
+            };
+            seen.push(s);
         }
-    });
-
-    let work = tokio::time::sleep(Duration::from_millis(300));
-    assert!(inbox.watch(1, work).await.unwrap().is_ok());
-    let read = sent.load(std::sync::atomic::Ordering::SeqCst);
-    assert_eq!(read, 2 * CHANNEL_CAPACITY, "read ahead and channel full");
-
-    for i in 0..3 * CHANNEL_CAPACITY {
-        let Envelope { event, .. } = inbox.next().await.unwrap();
-        let PipelineEvent::Value(PipelineValue::String(s)) = event else {
-            panic!("a value");
-        };
-        assert_eq!(s, i.to_string());
+        sender.await.unwrap();
+        seen
     }
-    sender.await.unwrap();
+    reads_one_channel_ahead(seen().await)
 }
 
 // [spec:drt:req:pipeline.handle.wiring+1/test]
@@ -615,6 +634,57 @@ fn the_stream_ends_early(items: Vec<String>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn passes_each_input_under_its_id(seen: Vec<String>) -> Result<(), String> {
+    let Some((close, events)) = seen.split_last() else {
+        return Err("no events recorded".into());
+    };
+    if close != "close:0:true" {
+        return Err(format!("close envelope was {close:?}"));
+    }
+    let expected = [
+        "1:a", "1:b", "1:finish", "2:error", "2:finish", "3:c", "3:finish",
+    ];
+    if events == expected {
+        Ok(())
+    } else {
+        Err(format!("stage events were {events:#?}"))
+    }
+}
+
+fn hands_back_read_ahead(seen: Vec<String>) -> Result<(), String> {
+    if seen.len() != 9 {
+        return Err(format!("{seen:?}"));
+    }
+    let (watches, order) = seen.split_at(5);
+    let expected_watches = [
+        "done:ok:done",
+        "cancelled3:true",
+        "cancelled2:false",
+        "stopped:true",
+        "closed:true",
+    ];
+    if watches != expected_watches {
+        return Err(format!("watch outcomes: {watches:?}"));
+    }
+    if order != ["2:true", "3:false", "4:false", "0:false"] {
+        return Err(format!("replay order: {order:?}"));
+    }
+    Ok(())
+}
+
+fn reads_one_channel_ahead(seen: Vec<String>) -> Result<(), String> {
+    let mut want = vec![
+        "watch:true".to_string(),
+        format!("read:{}", 2 * CHANNEL_CAPACITY),
+    ];
+    want.extend((0..3 * CHANNEL_CAPACITY).map(|i| i.to_string()));
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:?}"))
+    }
 }
 
 fn wires_from_the_entry(seen: Vec<Vec<String>>) -> Result<(), String> {

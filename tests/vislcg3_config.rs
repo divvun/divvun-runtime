@@ -19,7 +19,12 @@ fn vislcg3_args(config: Option<serde_json::Value>) -> serde_json::Value {
 
 /// A bundle whose pipeline is `cg3.vislcg3` alone, with `config` as its
 /// `config` argument when given, the grammar selecting the noun.
-async fn load(config: Option<serde_json::Value>) -> Result<Bundle, divvun_runtime::bundle::Error> {
+async fn load(
+    config: Option<serde_json::Value>,
+) -> (
+    tempfile::TempDir,
+    Result<Bundle, divvun_runtime::bundle::Error>,
+) {
     let args = vislcg3_args(config);
     let pipeline = json!({
         "entry": { "value_type": "string" },
@@ -46,7 +51,8 @@ async fn load(config: Option<serde_json::Value>) -> Result<Bundle, divvun_runtim
         serde_json::to_vec(&pipeline).unwrap(),
     )
     .unwrap();
-    Bundle::from_path(dir.path()).await
+    let bundle = Bundle::from_path(dir.path()).await;
+    (dir, bundle)
 }
 
 /// What `bundle` gives, started with `handle_config`, for a cohort with two
@@ -67,7 +73,8 @@ async fn run(bundle: &Bundle, handle_config: serde_json::Value) -> String {
 }
 
 async fn disambiguate(config: serde_json::Value) -> String {
-    let bundle = load(Some(config)).await.expect("the bundle loads");
+    let (_dir, bundle) = load(Some(config)).await;
+    let bundle = bundle.expect("the bundle loads");
     run(&bundle, json!({})).await
 }
 
@@ -79,12 +86,14 @@ async fn trace_keeps_removed_readings_and_tags_rules() -> Result<(), String> {
     /// boolean, in a loaded bundle and by itself.
     async fn step() -> Vec<String> {
         let traced = disambiguate(json!({ "trace": true })).await;
-        let plain = load(None).await.unwrap();
+        let (_dir, plain) = load(None).await;
+        let plain = plain.unwrap();
         let handle_config = json!({ "cg": { "trace": true } });
         let untraced = run(&plain, handle_config).await;
 
         let not_a_boolean = Some(json!({ "trace": "yes" }));
-        let error = load(not_a_boolean.clone()).await.err().unwrap();
+        let (_bad_dir, error) = load(not_a_boolean.clone()).await;
+        let error = error.err().unwrap();
         let loaded = miette::Diagnostic::help(&error).map(|h| h.to_string());
         let args = serde_json::from_value(vislcg3_args(not_a_boolean)).unwrap();
         let built = Vislcg3::new(Arc::clone(plain.context()), args).await;
@@ -103,31 +112,72 @@ async fn trace_keeps_removed_readings_and_tags_rules() -> Result<(), String> {
 
 // [spec:drt:req:cg3.vislcg3-config/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn an_empty_config_does_not_trace() {
-    let output = disambiguate(json!({})).await;
-    assert_eq!(output, "\"<viessu>\"\n\t\"viessu\" N Sg\n");
-
-    let traced = disambiguate(json!({ "trace": true })).await;
-    assert!(traced.contains("SELECT:3"), "{traced}");
+async fn an_empty_config_does_not_trace() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let output = disambiguate(json!({})).await;
+        let traced = disambiguate(json!({ "trace": true })).await;
+        let (_dir, bundle) = load(None).await;
+        let bundle = bundle.expect("the bundle loads");
+        let args = serde_json::from_value(vislcg3_args(Some(json!({})))).unwrap();
+        let direct = Vislcg3::new(Arc::clone(bundle.context()), args)
+            .await
+            .expect("empty config builds");
+        let stream = "\"<viessu>\"\n\t\"viessu\" N Sg\n\t\"viessut\" V Ind\n";
+        let values = direct
+            .forward(PipelineValue::String(stream.into()), Arc::new(json!({})))
+            .await
+            .expect("the input runs");
+        let direct_out = match values.0.into_iter().next().expect("a value") {
+            PipelineValue::String(s) => s,
+            other => format!("{other}"),
+        };
+        vec![output, traced, direct_out]
+    }
+    empty_config_does_not_trace(step().await)
 }
 
 // [spec:drt:req:cg3.vislcg3-config/test]
 #[test]
-fn every_vislcg3_config_field_is_optional_in_typescript() {
-    let dir = tempfile::tempdir().unwrap();
-    divvun_runtime::ts::generate(dir.path()).unwrap();
-    let ts = std::fs::read_to_string(dir.path().join("cg3.ts")).unwrap();
-    let fields = ts
-        .split("export interface Vislcg3Config {")
-        .nth(1)
-        .and_then(|rest| rest.split("\n}").next())
-        .expect("cg3.ts declares Vislcg3Config");
-    let declared: Vec<_> = fields
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with("/**"))
-        .collect();
-    assert_eq!(declared, ["trace?: boolean;"], "{fields}");
+fn every_vislcg3_config_field_is_optional_in_typescript() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        divvun_runtime::ts::generate(dir.path()).unwrap();
+        let ts = std::fs::read_to_string(dir.path().join("cg3.ts")).unwrap();
+        let fields = ts
+            .split("export interface Vislcg3Config {")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}").next())
+            .expect("cg3.ts declares Vislcg3Config");
+        fields
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with("/**"))
+            .map(str::to_string)
+            .collect()
+    }
+    vislcg3_config_fields_are_optional(step())
+}
+
+fn empty_config_does_not_trace(seen: Vec<String>) -> Result<(), String> {
+    let [output, traced, direct] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    let untraced = "\"<viessu>\"\n\t\"viessu\" N Sg\n";
+    if output != untraced || direct != untraced {
+        return Err(format!("untraced outputs were {output:?} and {direct:?}"));
+    }
+    if !traced.contains("SELECT:3") {
+        return Err(traced.clone());
+    }
+    Ok(())
+}
+
+fn vislcg3_config_fields_are_optional(declared: Vec<String>) -> Result<(), String> {
+    if declared == ["trace?: boolean;"] {
+        Ok(())
+    } else {
+        Err(format!("{declared:?}"))
+    }
 }
 
 fn traces_only_when_configured(seen: Vec<String>) -> Result<(), String> {

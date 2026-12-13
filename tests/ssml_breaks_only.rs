@@ -20,28 +20,21 @@ async fn run(output: &str, inputs: &[&str]) -> Vec<Vec<String>> {
 
 // [spec:drt:req:hfst.tokenize.ssml.breaks-only/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn breaks_alone_end_the_stream_on_a_line() {
-    let streams = run(
-        "tok",
-        &[
-            "<speak><break time=\"1s\"/><break strength=\"weak\"/></speak>",
-            "<speak><break time=\"1s\"/><s>xyz</s></speak>",
-            "<speak><break time=\"1s\"/>hello</speak>",
-            "<speak><break strength=\"none\"/></speak>",
-            "<speak></speak>",
-        ],
-    )
-    .await;
-    assert_eq!(
-        streams,
-        [
-            vec!["<DRT-BREAK:1250>\n".to_string()],
-            vec![":xyz\n<DRT-BREAK:1000>\n".to_string()],
-            vec!["\"<hello>\"\n\t\"hello\" <W:0.0> <DRT-BREAK-BEFORE:1000>\n".to_string()],
-            vec![String::new()],
-            vec![String::new()],
-        ]
-    );
+async fn breaks_alone_end_the_stream_on_a_line() -> Result<(), String> {
+    async fn step() -> Vec<Vec<String>> {
+        run(
+            "tok",
+            &[
+                "<speak><break time=\"1s\"/><break strength=\"weak\"/></speak>",
+                "<speak><break time=\"1s\"/><s>xyz</s></speak>",
+                "<speak><break time=\"1s\"/>hello</speak>",
+                "<speak><break strength=\"none\"/></speak>",
+                "<speak></speak>",
+            ],
+        )
+        .await
+    }
+    ends_the_stream_on_a_line(step().await)
 }
 
 // [spec:drt:req:speech.tts.ssml.breaks-only/test]
@@ -71,6 +64,22 @@ async fn breaks_alone_give_one_pause() -> Result<(), String> {
         sentences
     }
     gives_one_pause(step().await)
+}
+
+fn ends_the_stream_on_a_line(streams: Vec<Vec<String>>) -> Result<(), String> {
+    let [breaks, text, word, none, empty] = streams.as_slice() else {
+        return Err(format!("{streams:?}"));
+    };
+    if breaks != &["<DRT-BREAK:1250>\n"] || text != &[":xyz\n<DRT-BREAK:1000>\n"] {
+        return Err(format!("breaks/text: {breaks:?} / {text:?}"));
+    }
+    if word != &["\"<hello>\"\n\t\"hello\" <W:0.0> <DRT-BREAK-BEFORE:1000>\n"] {
+        return Err(format!("word: {word:?}"));
+    }
+    if none != &[""] || empty != &[""] {
+        return Err(format!("none/empty: {none:?} / {empty:?}"));
+    }
+    Ok(())
 }
 
 fn gives_one_pause(sentences: Vec<Vec<String>>) -> Result<(), String> {
