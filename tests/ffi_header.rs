@@ -2,7 +2,9 @@
 
 //! The C header's nullability marks, against what the library accepts.
 
-use divvun_runtime::ffi::DRT_Bundle_fromPath;
+use divvun_runtime::ffi::{
+    DRT_Bundle_drop, DRT_Bundle_fromPath, DRT_PipelineHandle_cancel, DRT_PipelineHandle_drop,
+};
 
 const HEADER: &str = include_str!("../bindings/c/divvun_runtime.h");
 
@@ -60,6 +62,11 @@ fn not_loaded(null: bool) -> Result<(), String> {
 #[test]
 fn the_header_marks_nullable_what_takes_null() -> Result<(), String> {
     fn step() -> Vec<Vec<String>> {
+        unsafe {
+            DRT_Bundle_drop(std::ptr::null());
+            DRT_PipelineHandle_drop(std::ptr::null_mut());
+            DRT_PipelineHandle_cancel(std::ptr::null());
+        }
         let mut declarations = Vec::new();
         for line in HEADER.lines() {
             let Some((head, args)) = line.split_once('(') else {

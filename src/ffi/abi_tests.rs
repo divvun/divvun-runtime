@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use super::tests::{Called, calling, forward, loaded, reversing_bundle, run, slice, taken};
+use super::tests::{
+    Called, calling, context, forward, keep_error, loaded, reversing_bundle, run, slice, taken,
+};
 use super::*;
 
 /// The text of what a pipeline gave, or the message it failed with.
@@ -263,4 +265,185 @@ fn a_pipeline_outlives_its_freed_bundle() -> Result<(), String> {
         }
     }
     assert(step())
+}
+
+fn doc_block_for<'a>(lines: &'a [&'a str], name: &str) -> Vec<&'a str> {
+    let decl = lines
+        .iter()
+        .position(|line| {
+            line.contains(&format!("fn {name}("))
+                && (line.starts_with("pub ") || line.starts_with("pub("))
+        })
+        .unwrap_or_else(|| panic!("declaration for {name} in src/ffi.rs"));
+    let mut start = decl;
+    while start > 0 {
+        let prev = lines[start - 1].trim();
+        if prev.starts_with("///") || prev.starts_with("#[") || prev.starts_with("//") {
+            start -= 1;
+        } else {
+            break;
+        }
+    }
+    lines[start..decl].to_vec()
+}
+
+fn module_denies_missing_docs(findings: Vec<String>) -> Result<(), String> {
+    if findings == ["#![deny(missing_docs)]"] {
+        Ok(())
+    } else {
+        Err(format!("missing_docs findings: {findings:?}"))
+    }
+}
+
+// [spec:drt:req:ffi.abi.documented/test]
+#[test]
+fn the_module_denies_undocumented_functions() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let src = include_str!("../ffi.rs");
+        let lines: Vec<&str> = src.lines().collect();
+        let mut findings: Vec<String> = lines
+            .iter()
+            .filter(|line| line.starts_with("#![") && line.contains("missing_docs"))
+            .map(|line| (*line).to_string())
+            .collect();
+        for (name, _) in exports() {
+            let has_doc = doc_block_for(&lines, name)
+                .iter()
+                .any(|line| line.trim().starts_with("///"));
+            if !has_doc {
+                findings.push(format!("undocumented: {name}"));
+            }
+        }
+        findings
+    }
+    module_denies_missing_docs(step())
+}
+
+fn every_export_unsafe_and_documented(issues: Vec<String>) -> Result<(), String> {
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("unsafe ABI issues: {issues:?}"))
+    }
+}
+
+// [spec:drt:req:ffi.abi.unsafe/test]
+#[test]
+fn c_abi_functions_are_unsafe_with_safety_docs() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let mut issues = Vec::new();
+        let bundle = unsafe { DRT_Bundle_fromPath(slice("/nowhere"), None, null_mut()) };
+        if !bundle.is_null() {
+            issues.push("DRT_Bundle_fromPath loaded /nowhere".into());
+        }
+        let src = include_str!("../ffi.rs");
+        let lines: Vec<&str> = src.lines().collect();
+        for (name, _) in exports() {
+            let has_safety = doc_block_for(&lines, name)
+                .iter()
+                .any(|line| line.trim() == "/// # Safety");
+            if !has_safety {
+                issues.push(format!("{name} lacks # Safety doc"));
+            }
+        }
+        if src.contains("not_unsafe_ptr_arg_deref") {
+            issues.push("src/ffi.rs mentions not_unsafe_ptr_arg_deref".into());
+        }
+        if !src.contains("```compile_fail") {
+            issues.push("src/ffi.rs lacks compile_fail doctest for unsafe call".into());
+        }
+        issues
+    }
+    every_export_unsafe_and_documented(step())
+}
+
+/// A C-ABI function made as every `DRT_*` one is, whose work panics with
+/// `message` inside the runtime the library's calls block on.
+#[marshal(return_marshaler = BoolResultMarshaler)]
+fn DRT_test_panics(#[marshal(cffi::StrMarshaler)] message: &str) -> super::Result<bool> {
+    RT.block_on(async { panic!("{message}") })
+}
+
+fn panic_caught_and_host_continues(seen: serde_json::Value) -> Result<(), String> {
+    let want = json!({
+        "returned": 0,
+        "panic_error": "panicked: boom",
+        "run_error": null,
+        "bytes": "cba",
+    });
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("got {seen:#}, want {want:#}"))
+    }
+}
+
+// [spec:drt:req:ffi.panics/test]
+#[test]
+fn a_panicking_call_fails_and_the_host_continues() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        let mut error = None;
+        let returned =
+            unsafe { DRT_test_panics(slice("boom"), Some(keep_error), context(&mut error)) };
+        let panic_error = error.take();
+
+        let dir = reversing_bundle();
+        let path = slice(dir.path().to_str().unwrap());
+        let bundle = unsafe { DRT_Bundle_fromPath(path, Some(keep_error), context(&mut error)) };
+        assert!(!bundle.is_null(), "{error:?}");
+        let output = unsafe {
+            DRT_Bundle_runPipeline(
+                bundle,
+                slice("abc"),
+                slice("{}"),
+                Some(keep_error),
+                context(&mut error),
+            )
+        };
+        let bytes = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
+        unsafe { DRT_Bundle_drop(bundle) };
+        json!({
+            "returned": returned,
+            "panic_error": panic_error,
+            "run_error": error,
+            "bytes": String::from_utf8_lossy(&bytes),
+        })
+    }
+    panic_caught_and_host_continues(step())
+}
+
+fn only_wasm_aborts(panics: Vec<[String; 2]>) -> Result<(), String> {
+    let want = [
+        ["release".to_string(), "\"unwind\"".to_string()],
+        ["wasm-release".to_string(), "\"abort\"".to_string()],
+    ];
+    if panics == want {
+        Ok(())
+    } else {
+        Err(format!("got {panics:?}, want {want:?}"))
+    }
+}
+
+// [spec:drt:req:ffi.panics/test]
+/// The test harness unwinds whatever the profile says, so the test above
+/// shows what a release build does only while the release profile unwinds
+/// too.
+#[test]
+fn release_builds_unwind_and_only_wasm_aborts() -> Result<(), String> {
+    fn step() -> Vec<[String; 2]> {
+        let mut profile = "";
+        let mut panics = Vec::new();
+        for line in include_str!("../../Cargo.toml").lines() {
+            if line.starts_with('[') {
+                profile = line
+                    .strip_prefix("[profile.")
+                    .and_then(|rest| rest.strip_suffix(']'))
+                    .unwrap_or("");
+            } else if let Some(strategy) = line.strip_prefix("panic = ") {
+                panics.push([profile.to_string(), strategy.to_string()]);
+            }
+        }
+        panics
+    }
+    only_wasm_aborts(step())
 }
