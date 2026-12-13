@@ -136,28 +136,6 @@ async fn an_empty_config_does_not_trace() -> Result<(), String> {
     empty_config_does_not_trace(step().await)
 }
 
-// [spec:drt:req:cg3.vislcg3-config/test]
-#[test]
-fn every_vislcg3_config_field_is_optional_in_typescript() -> Result<(), String> {
-    fn step() -> Vec<String> {
-        let dir = tempfile::tempdir().unwrap();
-        divvun_runtime::ts::generate(dir.path()).unwrap();
-        let ts = std::fs::read_to_string(dir.path().join("cg3.ts")).unwrap();
-        let fields = ts
-            .split("export interface Vislcg3Config {")
-            .nth(1)
-            .and_then(|rest| rest.split("\n}").next())
-            .expect("cg3.ts declares Vislcg3Config");
-        fields
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with("/**"))
-            .map(str::to_string)
-            .collect()
-    }
-    vislcg3_config_fields_are_optional(step())
-}
-
 fn empty_config_does_not_trace(seen: Vec<String>) -> Result<(), String> {
     let [output, traced, direct] = seen.as_slice() else {
         return Err(format!("{seen:?}"));
@@ -170,14 +148,6 @@ fn empty_config_does_not_trace(seen: Vec<String>) -> Result<(), String> {
         return Err(traced.clone());
     }
     Ok(())
-}
-
-fn vislcg3_config_fields_are_optional(declared: Vec<String>) -> Result<(), String> {
-    if declared == ["trace?: boolean;"] {
-        Ok(())
-    } else {
-        Err(format!("{declared:?}"))
-    }
 }
 
 fn traces_only_when_configured(seen: Vec<String>) -> Result<(), String> {

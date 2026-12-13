@@ -249,9 +249,9 @@ fn fails_the_input(values: Vec<String>) -> Result<(), String> {
 }
 
 // [spec:drt:req:runtime.forward.output/test]
-#[test]
-fn forward_declares_what_the_other_pipeline_gives() -> Result<(), String> {
-    fn step() -> Vec<String> {
+#[tokio::test(flavor = "multi_thread")]
+async fn forward_declares_what_the_other_pipeline_gives() -> Result<(), String> {
+    async fn step() -> Vec<String> {
         let forward = get_modules()
             .iter()
             .filter(|module| module.name == "runtime")
@@ -261,13 +261,52 @@ fn forward_declares_what_the_other_pipeline_gives() -> Result<(), String> {
         let dir = tempfile::tempdir().unwrap();
         divvun_runtime::ts::generate(dir.path()).unwrap();
         let ts = std::fs::read_to_string(dir.path().join("runtime.ts")).unwrap();
-        vec![forward.returns.as_dr_type().into_owned(), ts]
+
+        let bundle_dir = dir.path().join("bundle");
+        std::fs::create_dir_all(bundle_dir.join("assets")).unwrap();
+        let json_inner = json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "j" },
+            "commands": {
+                "j": {
+                    "module": "cg3",
+                    "command": "to_json",
+                    "args": {},
+                    "input": { "ref": "#/entry" },
+                    "returns": "json"
+                }
+            }
+        });
+        drb(
+            &bundle_dir.join("assets/to_json.drb"),
+            &[("pipeline.json", serde_json::to_vec(&json_inner).unwrap())],
+        )
+        .await;
+        std::fs::write(
+            bundle_dir.join("pipeline.json"),
+            outer_pipeline("to_json.drb", false),
+        )
+        .unwrap();
+        let bundle = Bundle::from_path(&bundle_dir).await.expect("it loads");
+        let cmd = Forward::new(Arc::clone(bundle.context()), forward_args("to_json.drb"))
+            .await
+            .expect("it builds");
+        let cg = "\"<Hi>\"\n\t\"hi\" N\n";
+        let values = cmd
+            .forward(PipelineValue::String(cg.into()), Arc::new(json!({})))
+            .await
+            .expect("it forwards non-string output");
+        let forwarded = match values.0.into_iter().next().expect("a value") {
+            PipelineValue::Json(v) => format!("json:{}", v.is_array()),
+            other => format!("{other}"),
+        };
+        vec![forward.returns.as_dr_type().into_owned(), ts, forwarded]
     }
-    declares_any_return(step())
+    declares_any_return(step().await)
 }
 
 fn declares_any_return(seen: Vec<String>) -> Result<(), String> {
-    let [returns, ts] = seen.as_slice() else {
+    let [returns, ts, forwarded] = seen.as_slice() else {
         return Err(format!("{seen:?}"));
     };
     if returns != "any" {
@@ -275,6 +314,9 @@ fn declares_any_return(seen: Vec<String>) -> Result<(), String> {
     }
     if !ts.contains("        returns: \"any\",\n") {
         return Err(ts.clone());
+    }
+    if forwarded != "json:true" {
+        return Err(format!("forwarded value was {forwarded:?}"));
     }
     Ok(())
 }

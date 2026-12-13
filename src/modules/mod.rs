@@ -1343,6 +1343,7 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
 });
 
 // [spec:drt:def:module]
+// [spec:drt:req:module.register+2]
 /// Every module of commands in this build, sorted by name, gathered on the
 /// first call from the commands `#[rt_command]` registered.
 pub fn get_modules() -> &'static Vec<Module> {

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{GRAMMAR_CACHE, Vislcg3};
+use super::{GRAMMAR_CACHE, Vislcg3, Vislcg3Config};
 use crate::ast;
 use crate::modules::{Context, DataRef};
 use crate::util::asset_cache::cache_peek;
@@ -118,5 +118,39 @@ fn the_edit_loads_it_again(seen: Vec<String>) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("got {seen:?}, want {want:?}"))
+    }
+}
+
+// [spec:drt:req:cg3.vislcg3-config/test]
+#[test]
+fn every_vislcg3_config_field_is_optional_in_typescript() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let empty: Vislcg3Config = serde_json::from_str("{}").expect("empty object parses");
+        let dir = tempfile::tempdir().unwrap();
+        crate::ts::generate(dir.path()).unwrap();
+        let ts = std::fs::read_to_string(dir.path().join("cg3.ts")).unwrap();
+        let fields = ts
+            .split("export interface Vislcg3Config {")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}").next())
+            .expect("cg3.ts declares Vislcg3Config");
+        let mut seen = vec![format!("trace: {}", empty.trace)];
+        seen.extend(
+            fields
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with("/**"))
+                .map(str::to_string),
+        );
+        seen
+    }
+    vislcg3_config_fields_are_optional(step())
+}
+
+fn vislcg3_config_fields_are_optional(seen: Vec<String>) -> Result<(), String> {
+    if seen == ["trace: false", "trace?: boolean;"] {
+        Ok(())
+    } else {
+        Err(format!("{seen:?}"))
     }
 }

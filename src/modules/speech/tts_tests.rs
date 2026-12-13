@@ -268,3 +268,68 @@ fn refuses_each_bad_argument(seen: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+
+// [spec:drt:req:speech.tts-config/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn tts_config_is_optional_and_documented_unused() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let tts = crate::modules::get_modules()
+            .iter()
+            .filter(|module| module.name == "speech")
+            .flat_map(|module| module.commands)
+            .find(|command| command.name == "tts")
+            .expect("speech.tts is registered");
+        let config = tts
+            .args
+            .iter()
+            .find(|arg| arg.name == "config")
+            .expect("it takes a config");
+
+        let (_dir, context) = context_with(|_| {}).await;
+        let without_config = Tts::new(context, serde_json::from_value(tts_args()).unwrap())
+            .await
+            .err()
+            .map(described)
+            .unwrap_or_default();
+
+        let dir = tempfile::tempdir().unwrap();
+        crate::ts::generate(dir.path()).unwrap();
+        let ts = std::fs::read_to_string(dir.path().join("speech.ts")).unwrap();
+        let options = ts
+            .split("export interface TtsOptions {")
+            .nth(1)
+            .and_then(|rest| rest.split('}').next())
+            .expect("speech.ts declares TtsOptions");
+        vec![
+            format!("optional: {}", config.optional),
+            without_config,
+            options.to_string(),
+        ]
+    }
+    config_is_optional_and_unused(step().await)
+}
+
+fn config_is_optional_and_unused(seen: Vec<String>) -> Result<(), String> {
+    let [optional, without_config, options] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if optional != "optional: true" {
+        return Err("config is declared required".into());
+    }
+    if !without_config.contains("voice.pte") {
+        return Err(format!(
+            "leaving config out did not get past argument parsing: {without_config}"
+        ));
+    }
+    let Some((doc, declaration)) = options.split_once("    config?: any;") else {
+        return Err(format!("TtsOptions declares config optional: {options}"));
+    };
+    let doc = doc.lines().last().unwrap_or_default();
+    if !doc.contains("unused") {
+        return Err(format!("config's JSDoc is {doc:?}"));
+    }
+    if declaration.contains("config") {
+        return Err(options.clone());
+    }
+    Ok(())
+}
