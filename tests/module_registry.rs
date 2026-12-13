@@ -9,7 +9,9 @@ use async_trait::async_trait;
 use divvun_runtime::{
     ast::{self, PipelineBundle},
     bundle::Bundle,
-    modules::{CommandDef, CommandRunner, Error, PipelineValue, Ty, get_modules, get_structs},
+    modules::{
+        CommandDef, CommandRunner, Error, InitFn, PipelineValue, Ty, get_modules, get_structs,
+    },
 };
 use futures_util::StreamExt;
 use miette::Diagnostic;
@@ -123,116 +125,114 @@ fn modules_are_sorted_and_hold_their_commands() -> Result<(), String> {
 
 // [spec:drt:req:module.features/test]
 #[tokio::test]
-async fn a_build_has_the_modules_of_its_features() {
-    let features = [
-        ("cg3", cfg!(feature = "mod-cg3")),
-        ("debug", true),
-        ("divvun", cfg!(feature = "mod-divvun")),
-        ("example", true),
-        ("hfst", cfg!(feature = "mod-hfst")),
-        ("jq", cfg!(feature = "mod-jq")),
-        ("probe", true),
-        ("runtime", cfg!(feature = "fs")),
-        ("speech", cfg!(feature = "mod-speech")),
-        ("spell", true),
-        ("ssml", cfg!(feature = "mod-ssml")),
-    ];
-    let expected: Vec<_> = features
-        .iter()
-        .filter(|(_, on)| *on)
-        .map(|(name, _)| *name)
-        .collect();
-    let names: Vec<_> = get_modules().iter().map(|m| m.name).collect();
-    assert_eq!(names, expected);
-
-    let error = load(json!({ "c": step("nope", "reverse", json!({})) }))
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(error.to_string(), "Module nope not found");
-    let error = load(json!({ "c": step("example", "nope", json!({})) }))
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(error.to_string(), "Module example, command nope not found");
+async fn a_build_has_the_modules_of_its_features() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let names: Vec<_> = get_modules().iter().map(|m| m.name).collect();
+        let missing_module = load(json!({ "c": step("nope", "reverse", json!({})) }))
+            .await
+            .err()
+            .unwrap();
+        let missing_command = load(json!({ "c": step("example", "nope", json!({})) }))
+            .await
+            .err()
+            .unwrap();
+        vec![
+            names.join(","),
+            missing_module.to_string(),
+            missing_command.to_string(),
+        ]
+    }
+    matches_feature_modules(seen().await)
 }
 
 // [spec:drt:def:module.command+1/test]
 // [spec:drt:req:module.register+2/test]
 #[cfg(feature = "mod-divvun")]
 #[tokio::test]
-async fn a_registered_command_records_what_it_declares() {
-    let suggest = command("divvun", "suggest");
-    assert_eq!((suggest.module, suggest.name), ("divvun", "suggest"));
-    assert_eq!(suggest.returns.as_dr_type(), "json");
-    assert_eq!(suggest.kind, Some("suggest"));
-    assert_eq!(suggest.schema, Some("GrammarOutput"));
-    assert_eq!(suggest.config, Some("SuggestConfig"));
-    assert!(suggest.shape.is_some() && suggest.config_shape.is_some());
-    let args: Vec<_> = suggest.args.iter().map(|a| a.name).collect();
-    assert_eq!(args, ["model_path"]);
+async fn a_registered_command_records_what_it_declares() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let suggest = command("divvun", "suggest");
+        let suggest_args: Vec<_> = suggest.args.iter().map(|a| a.name).collect();
+        let reverse = command("example", "reverse");
 
-    let reverse = command("example", "reverse");
-    assert_eq!(
-        (reverse.kind, reverse.schema, reverse.config),
-        (None, None, None)
-    );
-    assert!(reverse.shape.is_some() && reverse.config_shape.is_none());
-    assert!(reverse.args.is_empty());
-
-    let streamcmd = |kind: Option<&str>| {
-        let mut command = step(
-            "cg3",
-            "streamcmd",
-            json!({ "key": { "type": "string", "value": "FLUSH" } }),
-        );
-        if let Some(kind) = kind {
-            command["kind"] = json!(kind);
-        }
-        command
-    };
-    let bundle = load(json!({ "a": streamcmd(Some("mine")), "b": streamcmd(None) }))
-        .await
-        .unwrap();
-    let defn = bundle.definition();
-    assert_eq!(defn.commands["a"].kind.as_deref(), Some("mine"));
-    assert_eq!(defn.commands["b"].kind.as_deref(), Some("cg3"));
+        let streamcmd = |kind: Option<&str>| {
+            let mut command = step(
+                "cg3",
+                "streamcmd",
+                json!({ "key": { "type": "string", "value": "FLUSH" } }),
+            );
+            if let Some(kind) = kind {
+                command["kind"] = json!(kind);
+            }
+            command
+        };
+        let bundle = load(json!({ "a": streamcmd(Some("mine")), "b": streamcmd(None) }))
+            .await
+            .unwrap();
+        let defn = bundle.definition();
+        vec![
+            format!("{}.{}", suggest.module, suggest.name),
+            suggest.returns.as_dr_type().into_owned(),
+            format!("{:?}", suggest.kind),
+            format!("{:?}", suggest.schema),
+            format!("{:?}", suggest.config),
+            format!(
+                "shapes:{}:{}",
+                suggest.shape.is_some(),
+                suggest.config_shape.is_some()
+            ),
+            suggest_args.join(","),
+            format!(
+                "{:?}:{:?}:{:?}",
+                reverse.kind, reverse.schema, reverse.config
+            ),
+            format!(
+                "reverse shapes:{}:{}",
+                reverse.shape.is_some(),
+                reverse.config_shape.is_some()
+            ),
+            format!("reverse args empty:{}", reverse.args.is_empty()),
+            format!("{:?}", defn.commands["a"].kind),
+            format!("{:?}", defn.commands["b"].kind),
+        ]
+    }
+    records_command_declaration(seen().await)
 }
 
 // [spec:drt:def:module.arg+2/test]
 #[cfg(feature = "mod-divvun")]
 #[tokio::test]
-async fn arguments_are_declared_but_not_checked() {
-    let declared = |module: &str, name: &str| -> Vec<(&str, String, bool)> {
-        let args = command(module, name).args;
-        args.iter()
-            .map(|a| (a.name, a.ty.as_dr_type().into_owned(), a.optional))
-            .collect()
-    };
-    assert_eq!(
-        declared("divvun", "cgspell"),
-        [
-            ("err_model_path", "path".into(), false),
-            ("acc_model_path", "path".into(), false),
-            ("config", "SpellerConfig".into(), true),
+async fn arguments_are_declared_but_not_checked() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let declared = |module: &str, name: &str| -> String {
+            let args: &[divvun_runtime::modules::Arg] = command(module, name).args;
+            args.iter()
+                .map(|a| format!("{}:{}:{}", a.name, a.ty.as_dr_type(), a.optional))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let speller_config = matches!(
+            command("divvun", "cgspell").args[2].ty,
+            Ty::Struct("SpellerConfig")
+        );
+        let undeclared = json!({ "nobody": { "type": "int", "value": 1 } });
+        let bundle = load(json!({ "c": step("example", "reverse", undeclared) }))
+            .await
+            .expect("an argument no command declares is ignored");
+        let handle = bundle.create(json!({})).await.unwrap();
+        let mut stream = handle.forward(PipelineValue::String("ab".into())).await;
+        let reversed = match stream.next().await {
+            Some(Ok(PipelineValue::String(s))) => s,
+            other => format!("{other:?}"),
+        };
+        vec![
+            declared("divvun", "cgspell"),
+            format!("speller_config:{speller_config}"),
+            declared("cg3", "sentences"),
+            reversed,
         ]
-    );
-    assert!(matches!(
-        command("divvun", "cgspell").args[2].ty,
-        Ty::Struct("SpellerConfig")
-    ));
-    assert_eq!(
-        declared("cg3", "sentences"),
-        [("mode", "string".into(), true)]
-    );
-
-    let undeclared = json!({ "nobody": { "type": "int", "value": 1 } });
-    let bundle = load(json!({ "c": step("example", "reverse", undeclared) }))
-        .await
-        .expect("an argument no command declares is ignored");
-    let handle = bundle.create(json!({})).await.unwrap();
-    let mut stream = handle.forward(PipelineValue::String("ab".into())).await;
-    assert!(matches!(stream.next().await, Some(Ok(PipelineValue::String(s))) if s == "ba"));
+    }
+    declares_without_checking_args(seen().await)
 }
 
 // [spec:drt:def:module.ty+2/test]
@@ -349,25 +349,151 @@ async fn a_build_error_is_located_at_its_command() -> Result<(), String> {
 
 // [spec:drt:req:module.init/test]
 #[tokio::test]
-async fn commands_are_built_once_from_their_arguments() {
-    let tag = |t: &str| json!({ "type": "string", "value": t });
-    let commands = json!({
-        "a": step("probe", "count", json!({ "tag": tag("init"), "x": tag("1") })),
-        "b": step("probe", "count", json!({ "tag": tag("init") }))
-    });
-    let bundle = load(commands).await.unwrap();
-    assert_eq!(built("init"), [vec!["tag", "x"], vec!["tag"]]);
+async fn commands_are_built_once_from_their_arguments() -> Result<(), String> {
+    async fn seen() -> Vec<String> {
+        let tag = |t: &str| json!({ "type": "string", "value": t });
+        let commands = json!({
+            "a": step("probe", "count", json!({ "tag": tag("init"), "x": tag("1") })),
+            "b": step("probe", "count", json!({ "tag": tag("init") }))
+        });
+        let bundle = load(commands).await.unwrap();
+        let mut seen = vec![format!("{:?}", built("init"))];
+        for _ in 0..2 {
+            let handle = bundle.create(json!({})).await.unwrap();
+            let mut stream = handle.forward(PipelineValue::String("v".into())).await;
+            seen.push(match stream.next().await {
+                Some(Ok(PipelineValue::String(s))) => s,
+                other => format!("{other:?}"),
+            });
+        }
+        seen.push(format!("count:{}", built("init").len()));
 
-    for _ in 0..2 {
-        let handle = bundle.create(json!({})).await.unwrap();
-        let mut stream = handle.forward(PipelineValue::String("v".into())).await;
-        assert!(matches!(stream.next().await, Some(Ok(PipelineValue::String(s))) if s == "v"));
+        let init: InitFn = command("probe", "count").init;
+        let args = serde_json::from_value(json!({ "tag": tag("direct") })).unwrap();
+        let direct = init(Arc::clone(bundle.context()), args).await.unwrap();
+        seen.push(direct.name().to_string());
+        seen.push(format!("{:?}", built("direct")));
+        seen
     }
-    assert_eq!(
-        built("init").len(),
-        2,
-        "every handle shares the built commands"
-    );
+    builds_commands_once(seen().await)
+}
+
+fn matches_feature_modules(seen: Vec<String>) -> Result<(), String> {
+    let features = [
+        ("cg3", cfg!(feature = "mod-cg3")),
+        ("debug", true),
+        ("divvun", cfg!(feature = "mod-divvun")),
+        ("example", true),
+        ("hfst", cfg!(feature = "mod-hfst")),
+        ("jq", cfg!(feature = "mod-jq")),
+        ("probe", true),
+        ("runtime", cfg!(feature = "fs")),
+        ("speech", cfg!(feature = "mod-speech")),
+        ("spell", true),
+        ("ssml", cfg!(feature = "mod-ssml")),
+    ];
+    let expected: Vec<_> = features
+        .iter()
+        .filter(|(_, on)| *on)
+        .map(|(name, _)| *name)
+        .collect();
+    let want = [
+        expected.join(","),
+        "Module nope not found".to_string(),
+        "Module example, command nope not found".to_string(),
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:#?}"))
+    }
+}
+
+#[cfg(feature = "mod-divvun")]
+fn records_command_declaration(seen: Vec<String>) -> Result<(), String> {
+    let [
+        suggest_name,
+        returns,
+        kind,
+        schema,
+        config,
+        shapes,
+        args,
+        rev_meta,
+        rev_shapes,
+        rev_empty,
+        a_kind,
+        b_kind,
+    ] = seen.as_slice()
+    else {
+        return Err(format!("{seen:?}"));
+    };
+    if (suggest_name.as_str(), returns.as_str(), args.as_str())
+        != ("divvun.suggest", "json", "model_path")
+    {
+        return Err(format!("suggest: {suggest_name} -> {returns} ({args})"));
+    }
+    if (
+        kind.as_str(),
+        schema.as_str(),
+        config.as_str(),
+        shapes.as_str(),
+    ) != (
+        "Some(\"suggest\")",
+        "Some(\"GrammarOutput\")",
+        "Some(\"SuggestConfig\")",
+        "shapes:true:true",
+    ) {
+        return Err(format!(
+            "suggest metadata: {kind} {schema} {config} {shapes}"
+        ));
+    }
+    if (rev_meta.as_str(), rev_shapes.as_str(), rev_empty.as_str())
+        != (
+            "None:None:None",
+            "reverse shapes:true:false",
+            "reverse args empty:true",
+        )
+    {
+        return Err(format!("reverse: {rev_meta} {rev_shapes} {rev_empty}"));
+    }
+    if (a_kind.as_str(), b_kind.as_str()) != ("Some(\"mine\")", "Some(\"cg3\")") {
+        return Err(format!("streamcmd kinds: {a_kind} {b_kind}"));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "mod-divvun")]
+fn declares_without_checking_args(seen: Vec<String>) -> Result<(), String> {
+    let [cgspell, speller_config, sentences, reversed] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if cgspell != "err_model_path:path:false,acc_model_path:path:false,config:SpellerConfig:true" {
+        return Err(format!("cgspell args: {cgspell}"));
+    }
+    if speller_config != "speller_config:true" || sentences != "mode:string:true" {
+        return Err(format!("{speller_config} / {sentences}"));
+    }
+    if reversed != "ba" {
+        return Err(format!("reverse gave {reversed:?}"));
+    }
+    Ok(())
+}
+
+fn builds_commands_once(seen: Vec<String>) -> Result<(), String> {
+    let [initial, first, second, count, direct_name, direct_built] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if initial != "[[\"tag\", \"x\"], [\"tag\"]]" || count != "count:2" {
+        return Err(format!("built: {initial}, {count}"));
+    }
+    if first != "v" || second != "v" {
+        return Err(format!("handles gave {first:?} and {second:?}"));
+    }
+    if direct_name != "probe::count" || direct_built != "[[\"tag\"]]" {
+        return Err(format!("direct init: {direct_name} {direct_built}"));
+    }
+    Ok(())
 }
 
 fn sorted_and_holding_their_commands(seen: Vec<String>) -> Result<(), String> {

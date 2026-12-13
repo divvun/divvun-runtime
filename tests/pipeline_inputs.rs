@@ -172,28 +172,29 @@ async fn cancel_ends_the_inputs_in_flight_and_the_pipeline_runs_on() -> Result<(
 
 // [spec:drt:sem:pipeline.handle.failure/test]
 #[tokio::test(flavor = "multi_thread")]
-async fn an_input_that_fails_leaves_the_pipeline_running() {
-    let (_bundle, handle) = trickle_taking("json", 3, 1).await;
-    let mut stream = handle
-        .forward(PipelineValue::Json(json!({ "not": "a string" })))
-        .await;
-    let error = stream.next().await.expect("an item");
-    assert!(error.is_err(), "a JSON input to a string command fails");
-    assert!(
-        stream.next().await.is_none(),
-        "the failed input's stream ends"
-    );
-    let mut stream = handle
-        .forward(PipelineValue::Json(json!({ "still": "running" })))
-        .await;
-    let error = match stream.next().await.expect("an item") {
-        Ok(value) => panic!("trickle took JSON and gave {value}"),
-        Err(error) => error.to_string(),
-    };
-    assert!(
-        error.contains("Could not convert input to string"),
-        "the next input reaches the command, not a stopped pipeline: {error}"
-    );
+async fn an_input_that_fails_leaves_the_pipeline_running() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let (_bundle, handle) = trickle_taking("json", 3, 1).await;
+        let mut stream = handle
+            .forward(PipelineValue::Json(json!({ "not": "a string" })))
+            .await;
+        let first_err = stream.next().await.expect("an item").is_err();
+        let ended = stream.next().await.is_none();
+
+        let mut stream = handle
+            .forward(PipelineValue::Json(json!({ "still": "running" })))
+            .await;
+        let second = match stream.next().await.expect("an item") {
+            Ok(value) => format!("ok: {value}"),
+            Err(error) => error.to_string(),
+        };
+        vec![
+            format!("first err: {first_err}"),
+            format!("ended: {ended}"),
+            second,
+        ]
+    }
+    leaves_the_pipeline_running(step().await)
 }
 
 // [spec:drt:req:pipeline.handle.in-flight+1/test]
@@ -397,6 +398,24 @@ fn cancel_ends_the_queued_soon(
     }
     if next != values("after", 100) {
         return Err(format!("the pipeline did not run on: {next:?}"));
+    }
+    Ok(())
+}
+
+fn leaves_the_pipeline_running(seen: Vec<String>) -> Result<(), String> {
+    let [first_err, ended, second] = seen.as_slice() else {
+        return Err(format!("{seen:?}"));
+    };
+    if first_err != "first err: true" {
+        return Err("a JSON input to a string command should fail".into());
+    }
+    if ended != "ended: true" {
+        return Err("the failed input's stream should end".into());
+    }
+    if !second.contains("Could not convert input to string") {
+        return Err(format!(
+            "the next input reaches the command, not a stopped pipeline: {second}"
+        ));
     }
     Ok(())
 }

@@ -3160,6 +3160,22 @@ children (
                     {
                         id tests.shape.round2-tests
                         title "Shape the last integration test sites that the fixed check 8 lets stay in tests/"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T16:19:14.148296Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-13T19:41:14.409241Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
                     }
                 )
             }
