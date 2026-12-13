@@ -2,9 +2,15 @@
 
 #![cfg(all(feature = "fs", feature = "mod-hfst", feature = "mod-cg3"))]
 
+use std::sync::Arc;
+
 use divvun_runtime_test_fixtures as common;
 
-use divvun_runtime::{ast::PipelineBundle, bundle::Bundle, modules::PipelineValue};
+use divvun_runtime::{
+    ast::PipelineBundle,
+    bundle::Bundle,
+    modules::{PipelineValue, hfst::Tokenize},
+};
 use futures_util::StreamExt;
 use miette::Diagnostic;
 use serde_json::json;
@@ -73,17 +79,34 @@ fn cohorts_of_weighted_analyses(gave: Vec<String>) -> Result<(), String> {
 /// The message and help of each failure to build, with no `model_path`,
 /// a file that is not there, and a file that is no tokenizer.
 fn each_failure_names_the_model(failures: Vec<[String; 2]>) -> Result<(), String> {
-    let [[_, missing], [m1, h1], [not_tokenizer, _]] = &failures[..] else {
+    let [
+        [_, missing],
+        [_, missing_direct],
+        [m1, h1],
+        [m1d, h1d],
+        [not_tokenizer, _],
+        [not_tokenizer_direct, _],
+    ] = &failures[..]
+    else {
         return Err(format!("failed with {failures:?}"));
     };
     if missing != "at pipeline.json:/commands/tok/args/model_path" {
         return Err(format!("no model_path is located at {missing:?}"));
     }
-    if !format!("{m1} {h1}").contains("nowhere.pmhfst") {
-        return Err(format!("{m1} {h1}"));
+    if missing_direct != "at pipeline.json:/args/model_path" {
+        return Err(format!(
+            "direct no model_path is located at {missing_direct:?}"
+        ));
     }
-    if !not_tokenizer.contains("not.pmhfst") {
-        return Err(not_tokenizer.clone());
+    for (m, h) in [(m1, h1), (m1d, h1d)] {
+        if !format!("{m} {h}").contains("nowhere.pmhfst") {
+            return Err(format!("{m} {h}"));
+        }
+    }
+    for msg in [not_tokenizer, not_tokenizer_direct] {
+        if !msg.contains("not.pmhfst") {
+            return Err(msg.clone());
+        }
     }
     Ok(())
 }
@@ -120,12 +143,20 @@ async fn tokens_become_cohorts_of_weighted_analyses() -> Result<(), String> {
 #[tokio::test(flavor = "multi_thread")]
 async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
     async fn step() -> Vec<[String; 2]> {
+        let (_dir, good) = load("string", model("tok.pmhfst")).await;
+        let context = Arc::clone(good.unwrap().context());
         let mut failures = Vec::new();
         for args in [json!({}), model("nowhere.pmhfst"), model("not.pmhfst")] {
-            let (_dir, result) = load("string", args).await;
+            let (_dir, result) = load("string", args.clone()).await;
             let error = result.err().expect("building fails");
             let help = error.help().map(|h| h.to_string()).unwrap_or_default();
             failures.push([error.to_string(), help]);
+            let direct = Tokenize::new(Arc::clone(&context), serde_json::from_value(args).unwrap())
+                .await
+                .err()
+                .expect("Tokenize::new fails");
+            let direct_help = direct.help().map(|h| h.to_string()).unwrap_or_default();
+            failures.push([direct.to_string(), direct_help]);
         }
         failures
     }

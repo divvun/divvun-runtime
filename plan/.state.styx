@@ -475,7 +475,7 @@ assertions (
     {id tests.shape.modules, kind @complete, author "brendan@necessary.nu", at 2026-12-12T14:50:41.525788Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
     {id tests.shape.private-api, kind @complete, author "brendan@necessary.nu", at 2026-12-12T15:27:57.678127Z}
-    {id tests.shape.round2-crate, kind @doing, author "brendan@necessary.nu", at 2026-12-12T16:19:19.614178Z}
+    {id tests.shape.round2-crate, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:42:58.817046Z}
 )
 
 impl_evidence (

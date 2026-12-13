@@ -3155,12 +3155,20 @@ children (
                     {
                         id tests.shape.round2-crate
                         title "Shape the last src/ test sites and the integration tests that reach commands only through the registry"
+                        sealed true
                         log (
                             {
                                 at 2026-12-12T16:19:19.614178Z
                                 author "brendan@necessary.nu"
                                 kind @status
                                 text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-13T19:42:58.817046Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
                             }
                         )
                     }

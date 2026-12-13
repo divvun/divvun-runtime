@@ -3,9 +3,13 @@
 //! A grammar's `INCLUDE`s, read from its bundle's assets and nowhere else.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
-use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
+use divvun_runtime::{
+    bundle::Bundle,
+    modules::{PipelineValue, cg3::Vislcg3},
+};
 use futures_util::StreamExt;
 use serde_json::json;
 
@@ -330,13 +334,101 @@ async fn a_rebuilt_archive_is_read_on_reload() -> Result<(), String> {
 const EXTERNAL: &str =
     "DELIMITERS = \"<.>\" ;\nSECTION\nEXTERNAL ONCE /nonexistent/cg3-external (*) ;\n";
 
+/// A bundle of `example.reverse` holding `assets`, so `Vislcg3::new` can load
+/// `main.cg3` directly from each bundle kind's `Context`.
+async fn external_outcomes(
+    dir: &Path,
+    grammar: &str,
+    assets: &[(&str, impl AsRef<[u8]>)],
+) -> Vec<Outcome> {
+    let mut all = outcomes(dir, grammar, assets).await;
+    let host_dir = tempfile::tempdir().unwrap();
+    let reverse = serde_json::to_vec(&json!({
+        "entry": { "value_type": "string" },
+        "output": { "ref": "r" },
+        "commands": {
+            "r": {
+                "module": "example",
+                "command": "reverse",
+                "args": {},
+                "input": { "ref": "#/entry" },
+                "returns": "string"
+            }
+        }
+    }))
+    .unwrap();
+    for (name, bytes) in assets {
+        let path = host_dir.path().join("assets").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    std::fs::write(host_dir.path().join("pipeline.json"), &reverse).unwrap();
+    let drb = host_dir.path().join("host.drb");
+    let mut writer = BoxFileWriter::create_with_alignment(&drb, 16)
+        .await
+        .unwrap();
+    let mut files = vec![("pipeline.json".to_string(), reverse)];
+    files.extend(
+        assets
+            .iter()
+            .map(|(name, bytes)| (name.to_string(), bytes.as_ref().to_vec())),
+    );
+    for (name, bytes) in files {
+        let box_path = BoxPath::new(&name).unwrap();
+        if let Some(parent) = box_path.parent() {
+            writer
+                .mkdir_all(parent.into_owned(), Default::default())
+                .unwrap();
+        }
+        writer
+            .insert(
+                &CompressionConfig::new(Compression::Stored),
+                box_path,
+                &mut std::io::Cursor::new(bytes),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+    }
+    writer.finish().await.unwrap();
+    let args = json!({ "model_path": { "type": "path", "value": "main.cg3" } });
+    let hosts = [
+        (
+            Bundle::from_path(host_dir.path()).await.unwrap(),
+            "directory",
+        ),
+        (Bundle::from_bundle(&drb).await.unwrap(), "file"),
+        (
+            Bundle::from_bytes(std::fs::read(&drb).unwrap())
+                .await
+                .unwrap(),
+            "memory",
+        ),
+    ];
+    for (bundle, kind) in hosts {
+        let gave = Vislcg3::new(
+            Arc::clone(bundle.context()),
+            serde_json::from_value(args.clone()).unwrap(),
+        )
+        .await
+        .map(|_| String::new())
+        .map_err(|e| format!("{e}"));
+        all.push(Outcome {
+            grammar: grammar.to_string(),
+            kind,
+            gave,
+        });
+    }
+    all
+}
+
 // [spec:drt:req:cg3.vislcg3.external/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_external_rule_is_refused_at_load() -> Result<(), String> {
     async fn step() -> Vec<Outcome> {
         let text = [("main.cg3", EXTERNAL.as_bytes().to_vec())];
         let dir = tempfile::tempdir().unwrap();
-        let mut refused = outcomes(dir.path(), "main.cg3", &text).await;
+        let mut refused = external_outcomes(dir.path(), "main.cg3", &text).await;
 
         let included = [
             (
@@ -349,7 +441,7 @@ async fn an_external_rule_is_refused_at_load() -> Result<(), String> {
             ),
         ];
         let dir = tempfile::tempdir().unwrap();
-        refused.extend(outcomes(dir.path(), "cg/external.cg3", &included).await);
+        refused.extend(external_outcomes(dir.path(), "cg/external.cg3", &included).await);
         refused
     }
     each_external_refused(step().await)
@@ -371,7 +463,7 @@ async fn a_compiled_external_rule_is_refused_at_load() -> Result<(), String> {
                 .to_cg3b()
                 .unwrap();
         let dir = tempfile::tempdir().unwrap();
-        outcomes(dir.path(), "main.cg3b", &[("main.cg3", cg3b)]).await
+        external_outcomes(dir.path(), "main.cg3b", &[("main.cg3", cg3b)]).await
     }
     each_external_refused(step().await)
 }

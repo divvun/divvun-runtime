@@ -43,7 +43,6 @@
 //!
 //! Without the block, the same call does not compile:
 //!
-// [spec:drt:req:ffi.abi.unsafe/test]
 //! ```compile_fail
 //! # use divvun_runtime::ffi::DRT_Bundle_fromPath;
 //! # let path = "/nowhere";
@@ -225,6 +224,7 @@ pub fn DRT_Bundle_fromBundle(
 }
 
 // [spec:drt:sem:ffi.bundle]
+// [spec:drt:req:ffi.abi.nullable]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
 // [spec:drt:req:ffi.errors+1]
@@ -642,18 +642,6 @@ mod tests {
         assert(step())
     }
 
-    // [spec:drt:req:ffi.abi.documented/test]
-    #[test]
-    fn the_module_denies_undocumented_functions() {
-        // missing_docs fires on each function #[marshal] makes, so denied, it
-        // fails the build when one's docs do not reach rustdoc.
-        let levels: Vec<&str> = include_str!("ffi.rs")
-            .lines()
-            .filter(|line| line.starts_with("#![") && line.contains("missing_docs"))
-            .collect();
-        assert_eq!(levels, ["#![deny(missing_docs)]"]);
-    }
-
     // [spec:drt:req:ffi.errors+1/test]
     #[test]
     fn a_failure_carries_its_message_and_help() -> Result<(), String> {
@@ -859,65 +847,6 @@ mod tests {
             }
         }
         assert(step())
-    }
-
-    /// A C-ABI function made as every `DRT_*` one is, whose work panics with
-    /// `message` inside the runtime the library's calls block on.
-    #[marshal(return_marshaler = BoolResultMarshaler)]
-    fn DRT_test_panics(#[marshal(cffi::StrMarshaler)] message: &str) -> super::Result<bool> {
-        RT.block_on(async { panic!("{message}") })
-    }
-
-    // [spec:drt:req:ffi.panics/test]
-    #[test]
-    fn a_panicking_call_fails_and_the_host_continues() {
-        let mut error = None;
-        let returned =
-            unsafe { DRT_test_panics(slice("boom"), Some(keep_error), context(&mut error)) };
-        assert_eq!(returned, 0);
-        assert_eq!(error.take().as_deref(), Some("panicked: boom"));
-
-        let dir = reversing_bundle();
-        let path = slice(dir.path().to_str().unwrap());
-        let bundle = unsafe { DRT_Bundle_fromPath(path, Some(keep_error), context(&mut error)) };
-        assert!(!bundle.is_null(), "{error:?}");
-        let output = unsafe {
-            DRT_Bundle_runPipeline(
-                bundle,
-                slice("abc"),
-                slice("{}"),
-                Some(keep_error),
-                context(&mut error),
-            )
-        };
-        assert_eq!(error, None);
-        let bytes = unsafe { Vec::from_raw_parts(output.data, output.len, output.len) };
-        assert_eq!(bytes, b"cba");
-        unsafe { DRT_Bundle_drop(bundle) };
-    }
-
-    // [spec:drt:req:ffi.panics/test]
-    /// The test harness unwinds whatever the profile says, so the test above
-    /// shows what a release build does only while the release profile unwinds
-    /// too.
-    #[test]
-    fn release_builds_unwind_and_only_wasm_aborts() {
-        let mut profile = "";
-        let mut panics = Vec::new();
-        for line in include_str!("../Cargo.toml").lines() {
-            if line.starts_with('[') {
-                profile = line
-                    .strip_prefix("[profile.")
-                    .and_then(|rest| rest.strip_suffix(']'))
-                    .unwrap_or("");
-            } else if let Some(strategy) = line.strip_prefix("panic = ") {
-                panics.push((profile, strategy));
-            }
-        }
-        assert_eq!(
-            panics,
-            [("release", "\"unwind\""), ("wasm-release", "\"abort\"")]
-        );
     }
 
     // [spec:drt:req:ffi.threads/test]

@@ -2,9 +2,12 @@
 
 #![cfg(all(feature = "fs", feature = "mod-divvun"))]
 
+use std::sync::Arc;
+
 use divvun_runtime_test_fixtures as common;
 
-use divvun_runtime::modules::PipelineValue;
+use divvun_runtime::modules::{PipelineValue, divvun::Blanktag};
+use miette::Diagnostic;
 use serde_json::json;
 
 const BOS: &str = "__DIVVUN_BOS__";
@@ -34,18 +37,36 @@ async fn blanktag(lookups: &[(&str, Vec<(&'static str, f32)>)], stream: &str) ->
         .map(|(text, results)| (symbols(text), results.clone()))
         .collect();
     let att = common::att(&paths);
+    let args = model("ws.hfstol");
     let (_dir, bundle) =
-        common::load_with_assets("string", "divvun.blanktag", model("ws.hfstol"), |assets| {
+        common::load_with_assets("string", "divvun.blanktag", args.clone(), |assets| {
             common::hfstol(&assets.join("ws.hfstol"), &att)
         })
         .await;
-    let values = common::run(&bundle.unwrap(), PipelineValue::String(stream.into()))
+    let bundle = bundle.unwrap();
+    let values = common::run(&bundle, PipelineValue::String(stream.into()))
         .await
         .unwrap();
-    match &values[..] {
+    let through_bundle = match &values[..] {
         [PipelineValue::String(s)] => s.clone(),
         other => panic!("one string, not {other:?}"),
-    }
+    };
+    let built = Blanktag::new(
+        Arc::clone(bundle.context()),
+        serde_json::from_value(args).unwrap(),
+    )
+    .await
+    .unwrap();
+    let direct = built
+        .forward(PipelineValue::String(stream.into()), Arc::new(json!(null)))
+        .await
+        .unwrap();
+    let through_new = match &direct.0[..] {
+        [PipelineValue::String(s)] => s.clone(),
+        other => panic!("one string, not {other:?}"),
+    };
+    assert_eq!(through_bundle, through_new);
+    through_bundle
 }
 
 fn model(path: &str) -> serde_json::Value {
@@ -86,13 +107,34 @@ fn kept_in_place(outputs: Vec<String>) -> Result<(), String> {
 /// transducer.
 fn each_failure_located(failures: Vec<[String; 2]>) -> Result<(), String> {
     let located = "at pipeline.json:/commands/c/args/model_path";
-    let [[_, missing], [_, number], [m1, h1], [m2, h2]] = &failures[..] else {
+    let direct_located = "at pipeline.json:/args/model_path";
+    let [
+        [_, missing],
+        [_, missing_direct],
+        [_, number],
+        [_, number_direct],
+        [m1, h1],
+        [m1d, h1d],
+        [m2, h2],
+        [m2d, h2d],
+    ] = &failures[..]
+    else {
         return Err(format!("failed with {failures:?}"));
     };
     if [missing, number] != [located, located] {
         return Err(format!("located at {missing:?} and {number:?}"));
     }
-    for (file, failure) in [("nowhere.hfstol", [m1, h1]), ("not.hfstol", [m2, h2])] {
+    if [missing_direct, number_direct] != [direct_located, direct_located] {
+        return Err(format!(
+            "direct located at {missing_direct:?} and {number_direct:?}"
+        ));
+    }
+    for (file, failure) in [
+        ("nowhere.hfstol", [m1, h1]),
+        ("nowhere.hfstol", [m1d, h1d]),
+        ("not.hfstol", [m2, h2]),
+        ("not.hfstol", [m2d, h2d]),
+    ] {
         let [message, help] = failure;
         if !format!("{message} {help}").contains(file) {
             return Err(format!("{file}: {message} {help}"));
@@ -142,6 +184,9 @@ async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
     async fn step() -> Vec<[String; 2]> {
         let write =
             |assets: &std::path::Path| std::fs::write(assets.join("not.hfstol"), "no").unwrap();
+        let (_dir, host) =
+            common::load_with_assets("string", "example.reverse", json!({}), write).await;
+        let context = Arc::clone(host.unwrap().context());
         let mut failures = Vec::new();
         for args in [
             json!({}),
@@ -150,9 +195,15 @@ async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
             model("not.hfstol"),
         ] {
             let (_dir, bundle) =
-                common::load_with_assets("string", "divvun.blanktag", args, write).await;
+                common::load_with_assets("string", "divvun.blanktag", args.clone(), write).await;
             let (message, help) = common::load_error(bundle);
             failures.push([message, help]);
+            let direct = Blanktag::new(Arc::clone(&context), serde_json::from_value(args).unwrap())
+                .await
+                .err()
+                .expect("Blanktag::new fails");
+            let direct_help = direct.help().map(|h| h.to_string()).unwrap_or_default();
+            failures.push([direct.to_string(), direct_help]);
         }
         failures
     }
