@@ -22,39 +22,55 @@ fn normalize() -> Normalize {
     }
 }
 
-// [spec:drt:req:speech.normalize.drt-tags/test]
-#[test]
-fn an_expanded_reading_keeps_its_drt_tags() {
-    let stream = concat!(
+fn keeps_expanded_drt_tags(out: String) -> Result<(), String> {
+    let want = concat!(
         "\"<12>\"\n",
-        "\t\"12\" Num Sg <DRT-BREAK-BEFORE:200> <DRT-PROSODY-RATE:slow> <DRT-BREAK-AFTER:500>\n",
+        "\t\"tolv\" Num Sg <DRT-BREAK-BEFORE:200> <DRT-PROSODY-RATE:slow> ",
+        "<DRT-BREAK-AFTER:500> \"tolv\"phon \"12\"oldlemma\n",
     );
-
-    assert_eq!(
-        normalize().process_cg3(stream),
-        concat!(
-            "\"<12>\"\n",
-            "\t\"tolv\" Num Sg <DRT-BREAK-BEFORE:200> <DRT-PROSODY-RATE:slow> ",
-            "<DRT-BREAK-AFTER:500> \"tolv\"phon \"12\"oldlemma\n",
-        )
-    );
+    if out == want {
+        Ok(())
+    } else {
+        Err(format!("got {out:?}, want {want:?}"))
+    }
 }
 
 // [spec:drt:req:speech.normalize.drt-tags/test]
 #[test]
-fn compound_parts_keep_their_own_drt_tags() {
-    let stream = concat!(
-        "\"<12x>\"\n",
-        "\t\"x\" N Sg <DRT-LANG:se>\n",
-        "\t\t\"12\" Num <DRT-LANG:nb> <DRT-PROSODY-RATE:fast>\n",
-    );
+fn an_expanded_reading_keeps_its_drt_tags() -> Result<(), String> {
+    fn step() -> String {
+        let stream = concat!(
+            "\"<12>\"\n",
+            "\t\"12\" Num Sg <DRT-BREAK-BEFORE:200> <DRT-PROSODY-RATE:slow> <DRT-BREAK-AFTER:500>\n",
+        );
+        normalize().process_cg3(stream)
+    }
+    keeps_expanded_drt_tags(step())
+}
 
-    assert_eq!(
-        normalize().process_cg3(stream),
-        concat!(
-            "\"<12x>\"\n",
-            "\t\"x\" N Sg <DRT-LANG:se> \"tolvx\"phon \"x\"oldlemma\n",
-            "\t\t\"12\" Num <DRT-LANG:nb> <DRT-PROSODY-RATE:fast> \"tolvx\"phon \"12\"oldlemma\n",
-        )
+fn keeps_compound_drt_tags(out: String) -> Result<(), String> {
+    let want = concat!(
+        "\"<12x>\"\n",
+        "\t\"x\" N Sg <DRT-LANG:se> \"tolvx\"phon \"x\"oldlemma\n",
+        "\t\t\"12\" Num <DRT-LANG:nb> <DRT-PROSODY-RATE:fast> \"tolvx\"phon \"12\"oldlemma\n",
     );
+    if out == want {
+        Ok(())
+    } else {
+        Err(format!("got {out:?}, want {want:?}"))
+    }
+}
+
+// [spec:drt:req:speech.normalize.drt-tags/test]
+#[test]
+fn compound_parts_keep_their_own_drt_tags() -> Result<(), String> {
+    fn step() -> String {
+        let stream = concat!(
+            "\"<12x>\"\n",
+            "\t\"x\" N Sg <DRT-LANG:se>\n",
+            "\t\t\"12\" Num <DRT-LANG:nb> <DRT-PROSODY-RATE:fast>\n",
+        );
+        normalize().process_cg3(stream)
+    }
+    keeps_compound_drt_tags(step())
 }

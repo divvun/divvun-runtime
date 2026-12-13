@@ -4,25 +4,37 @@
 use super::test_support::{no_messages, plain_report, plain_suggester, spans};
 use super::{FlushOn, GrammarErr, expand_errs};
 
+fn keeps_unchanged_cohorts(seen: Vec<Vec<Vec<String>>>) -> Result<(), String> {
+    let want = vec![
+        vec![vec!["ja ja viesut".to_string()]],
+        vec![vec!["ja a viesut".to_string()]],
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("suggestions {seen:?}, want {want:?}"))
+    }
+}
+
 // [spec:drt:req:divvun.suggest-span-cohorts/test]
 #[tokio::test]
-async fn unchanged_cohorts_keep_their_place_in_suggestions() {
-    // The error on the first cohort spans to the third, which alone changes;
-    // the second's form occurs in the first's, whole or as a substring.
-    for (second, suggestion) in [("ja", "ja ja viesut"), ("a", "ja a viesut")] {
-        let text = format!(
-            "\"<ja>\"\n\t\"ja\" CC &err R:RIGHT:3 ID:1\n: \n\
-             \"<{second}>\"\n\t\"{second}\" CC ID:2\n: \n\
-             \"<viessu>\"\n\t\"viessu\" N co&err SUGGESTWF \"viesut\"S ID:3\n"
-        );
-        let output = plain_report(&text, None).await;
-        let suggestions: Vec<&[String]> = output
-            .errors
-            .iter()
-            .map(|e| e.suggestions.as_slice())
-            .collect();
-        assert_eq!(suggestions, [[suggestion.to_string()]], "{second:?}");
+async fn unchanged_cohorts_keep_their_place_in_suggestions() -> Result<(), String> {
+    async fn step() -> Vec<Vec<Vec<String>>> {
+        let mut out = Vec::new();
+        // The error on the first cohort spans to the third, which alone changes;
+        // the second's form occurs in the first's, whole or as a substring.
+        for second in ["ja", "a"] {
+            let text = format!(
+                "\"<ja>\"\n\t\"ja\" CC &err R:RIGHT:3 ID:1\n: \n\
+                 \"<{second}>\"\n\t\"{second}\" CC ID:2\n: \n\
+                 \"<viessu>\"\n\t\"viessu\" N co&err SUGGESTWF \"viesut\"S ID:3\n"
+            );
+            let output = plain_report(&text, None).await;
+            out.push(output.errors.into_iter().map(|e| e.suggestions).collect());
+        }
+        out
     }
+    keeps_unchanged_cohorts(step().await)
 }
 
 /// The errors the suggester finds in `text`, as each cohort holds them

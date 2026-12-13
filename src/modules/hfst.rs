@@ -688,23 +688,31 @@ fn inject_break_after_tag(fragment: &str, ms: u32) -> String {
 #[cfg(feature = "mod-ssml")]
 mod ssml_tests;
 
-#[cfg(all(test, feature = "mod-ssml"))]
+#[cfg(test)]
+#[cfg(feature = "mod-ssml")]
 mod tests {
     use super::*;
 
+    fn encodes_prosody_contour(out: String) -> Result<(), String> {
+        if out.contains("<DRT-PROSODY-CONTOUR:(0%25,+20Hz)%20(50%25,+30Hz)>") {
+            Ok(())
+        } else {
+            Err(format!("got: {out}"))
+        }
+    }
+
     // [spec:drt:req:hfst.tokenize.ssml.escape/test]
     #[test]
-    fn inject_opts_encodes_problematic_values() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
-        let frame = SsmlFrame {
-            prosody_contour: Some("(0%,+20Hz) (50%,+30Hz)".to_string()),
-            ..Default::default()
-        };
-        let out = inject_opts_tags(frag, &frame);
-        assert!(
-            out.contains("<DRT-PROSODY-CONTOUR:(0%25,+20Hz)%20(50%25,+30Hz)>"),
-            "got: {out}"
-        );
+    fn inject_opts_encodes_problematic_values() -> Result<(), String> {
+        fn step() -> String {
+            let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
+            let frame = SsmlFrame {
+                prosody_contour: Some("(0%,+20Hz) (50%,+30Hz)".to_string()),
+                ..Default::default()
+            };
+            inject_opts_tags(frag, &frame)
+        }
+        encodes_prosody_contour(step())
     }
 }
 

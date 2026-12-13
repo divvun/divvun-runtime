@@ -13,17 +13,28 @@ fn weighted(extra: &str) -> String {
     )
 }
 
+fn ordered_by_speller_weights_only(seen: Vec<Vec<Vec<String>>>) -> Result<(), String> {
+    let want = vec![
+        vec![vec!["viessu".to_string(), "viesut".to_string()]],
+        vec![vec!["viesut".to_string(), "viessu".to_string()]],
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("got {seen:?}, want {want:?}"))
+    }
+}
+
 // [spec:drt:req:divvun.suggest.weights/test]
 #[tokio::test]
-async fn only_the_spellers_weights_order_suggestions() {
-    for (extra, order) in [
-        ("<WA:1.0> <spelled>", ["viessu", "viesut"]),
-        ("@N", ["viesut", "viessu"]),
-    ] {
-        let report = plain_report(&weighted(extra), None).await;
-        let [error] = report.errors.as_slice() else {
-            panic!("one error, not {:?}", report.errors);
-        };
-        assert_eq!(error.suggestions, order, "{extra}");
+async fn only_the_spellers_weights_order_suggestions() -> Result<(), String> {
+    async fn step() -> Vec<Vec<Vec<String>>> {
+        let mut out = Vec::new();
+        for extra in ["<WA:1.0> <spelled>", "@N"] {
+            let report = plain_report(&weighted(extra), None).await;
+            out.push(report.errors.into_iter().map(|e| e.suggestions).collect());
+        }
+        out
     }
+    ordered_by_speller_weights_only(step().await)
 }

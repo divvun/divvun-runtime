@@ -151,6 +151,7 @@ impl TagSymbols {
 // which is what the values are actually deserialized into. This mirror only
 // exists to generate the TypeScript type, so a mismatch here does not fail:
 // serde fills the default and the setting is silently ignored.
+// [spec:drt:req:divvun.cgspell-config]
 #[rt_struct(module = "divvun")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -179,6 +180,8 @@ pub struct ReweightingConfig {
 // disagreed, every hyphenated option a pipeline set was dropped on the floor
 // -- `n-best` fell back to 10 where the pipeline asked for 100 -- and only
 // single-word keys like `beam` and `recase` ever took effect.
+// [spec:drt:req:divvun.cgspell-config]
+// [spec:drt:def:divvun.cgspell.config]
 #[rt_struct(module = "divvun")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -689,26 +692,44 @@ mod tests {
         assert(step())
     }
 
+    fn no_required_fields(required: Vec<String>) -> Result<(), String> {
+        if required.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("required fields: {required:?}"))
+        }
+    }
+
     // [spec:drt:req:divvun.cgspell-config/test]
     #[test]
-    fn every_generated_config_field_is_optional() {
-        let dir = tempfile::tempdir().unwrap();
-        crate::ts::generate(dir.path()).unwrap();
-        let ts = std::fs::read_to_string(dir.path().join("divvun.ts")).unwrap();
-        for name in ["SpellerConfig", "ReweightingConfig"] {
-            let fields = ts
-                .split(&format!("export interface {name} {{"))
-                .nth(1)
-                .and_then(|rest| rest.split("\n}").next())
-                .unwrap_or_else(|| panic!("divvun.ts declares {name}"));
-            let required: Vec<_> = fields
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty() && !line.starts_with("/**"))
-                .filter(|line| !line.split(':').next().unwrap_or("").ends_with('?'))
-                .collect();
-            assert!(required.is_empty(), "{name} requires {required:?}");
+    fn every_generated_config_field_is_optional() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let dir = tempfile::tempdir().expect("tempdir");
+            crate::ts::generate(dir.path()).expect("ts generate");
+            let ts = std::fs::read_to_string(dir.path().join("divvun.ts")).expect("read divvun.ts");
+            let names = [
+                <SpellerConfig as facet::Facet>::SHAPE.type_identifier,
+                <ReweightingConfig as facet::Facet>::SHAPE.type_identifier,
+            ];
+            names
+                .into_iter()
+                .flat_map(|name| {
+                    let fields = ts
+                        .split(&format!("export interface {name} {{"))
+                        .nth(1)
+                        .and_then(|rest| rest.split("\n}").next())
+                        .unwrap_or_else(|| panic!("divvun.ts declares {name}"));
+                    fields
+                        .lines()
+                        .map(str::trim)
+                        .filter(|line| !line.is_empty() && !line.starts_with("/**"))
+                        .filter(|line| !line.split(':').next().unwrap_or("").ends_with('?'))
+                        .map(move |line| format!("{name}: {line}"))
+                        .collect::<Vec<_>>()
+                })
+                .collect()
         }
+        no_required_fields(step())
     }
 
     /// A cohort whose `?` reading the grammar removed.
@@ -784,6 +805,14 @@ mod tests {
         assert(step())
     }
 
+    fn no_missing_config_keys(missing: Vec<String>) -> Result<(), String> {
+        if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("keys a pipeline could set and lose: {missing:?}"))
+        }
+    }
+
     // [spec:drt:def:divvun.cgspell.config/test]
     /// Every key the speller's own config carries must survive this mirror.
     ///
@@ -793,25 +822,25 @@ mod tests {
     /// and `boundary-edit-weight` was absent, so both were silently discarded
     /// from every grammar checker.
     #[test]
-    fn the_mirror_declares_every_speller_config_key() {
-        let real = serde_json::to_value(divvun_fst::speller::SpellerConfig::default())
-            .expect("the speller config serializes");
-        let real_keys = real.as_object().expect("a JSON object");
+    fn the_mirror_declares_every_speller_config_key() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let real = serde_json::to_value(divvun_fst::speller::SpellerConfig::default())
+                .expect("the speller config serializes");
+            let real_keys = real.as_object().expect("a JSON object");
 
-        let mirrored = serde_json::to_value(
-            SpellerConfig::try_from(divvun_fst::speller::SpellerConfig::default())
-                .expect("the mirror accepts the speller's own config"),
-        )
-        .expect("the mirror serializes");
-        let mirrored_keys = mirrored.as_object().expect("a JSON object");
+            let mirrored = serde_json::to_value(
+                SpellerConfig::try_from(divvun_fst::speller::SpellerConfig::default())
+                    .expect("the mirror accepts the speller's own config"),
+            )
+            .expect("the mirror serializes");
+            let mirrored_keys = mirrored.as_object().expect("a JSON object");
 
-        let missing: Vec<&String> = real_keys
-            .keys()
-            .filter(|k| *k != "verbose" && !mirrored_keys.contains_key(*k))
-            .collect();
-        assert!(
-            missing.is_empty(),
-            "keys a pipeline could set and lose: {missing:?}"
-        );
+            real_keys
+                .keys()
+                .filter(|k| *k != "verbose" && !mirrored_keys.contains_key(*k))
+                .cloned()
+                .collect()
+        }
+        no_missing_config_keys(step())
     }
 }

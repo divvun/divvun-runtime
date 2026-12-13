@@ -525,77 +525,106 @@ fn commands() -> (serde_json::Value, String) {
     (serde_json::from_str(&stdout).unwrap(), stderr)
 }
 
+#[cfg(all(feature = "deno", feature = "mod-divvun"))]
+fn are_pipeline_json(made: serde_json::Value) -> Result<(), String> {
+    let entry = serde_json::json!({ "type": "entry", "value_type": "string" });
+    ensure!(
+        made["entry"] == entry,
+        "entry was {}, want {entry}",
+        made["entry"]
+    );
+    let want_named = serde_json::json!({
+        "type": "command",
+        "module": "example",
+        "command": "reverse",
+        "input": entry,
+        "returns": "string"
+    });
+    ensure!(
+        made["named"] == want_named,
+        "named was {}, want {want_named}",
+        made["named"]
+    );
+    ensure!(
+        made["trickle"]["input"] == made["named"],
+        "trickle input was {}, want {}",
+        made["trickle"]["input"],
+        made["named"]
+    );
+    let want_args = serde_json::json!({
+        "count": { "type": "int", "value": 2 },
+        "delay_ms": { "type": "int", "value": 5 }
+    });
+    ensure!(
+        made["trickle"]["args"] == want_args,
+        "trickle args were {}, want {want_args}",
+        made["trickle"]["args"]
+    );
+    Ok(())
+}
+
 // [spec:drt:def:ts-api.core+1/test]
 #[cfg(all(feature = "deno", feature = "mod-divvun"))]
 #[test]
-fn commands_entries_and_args_are_pipeline_json() {
-    let (made, _) = commands();
-    let entry = serde_json::json!({ "type": "entry", "value_type": "string" });
-    assert_eq!(made["entry"], entry);
-    assert_eq!(
-        made["named"],
-        serde_json::json!({
-            "type": "command",
-            "module": "example",
-            "command": "reverse",
-            "input": entry,
-            "returns": "string"
-        })
+fn commands_entries_and_args_are_pipeline_json() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        commands().0
+    }
+    are_pipeline_json(step())
+}
+
+#[cfg(all(feature = "deno", feature = "mod-divvun"))]
+fn made_from_options(made: serde_json::Value) -> Result<(), String> {
+    let suggest = &made["suggest"];
+    ensure!(suggest["config"] == "SuggestConfig", "config: {suggest}");
+    ensure!(suggest["kind"] == "suggest", "kind: {suggest}");
+    ensure!(suggest["returns"] == "json", "returns: {suggest}");
+    let want_suggest_args =
+        serde_json::json!({ "model_path": { "type": "path", "value": "g.hfst" } });
+    ensure!(
+        suggest["args"] == want_suggest_args,
+        "suggest args: {}",
+        suggest["args"]
     );
-    assert_eq!(made["trickle"]["input"], made["named"]);
-    assert_eq!(
-        made["trickle"]["args"],
-        serde_json::json!({
-            "count": { "type": "int", "value": 2 },
-            "delay_ms": { "type": "int", "value": 5 }
-        })
+    let want_sentences_args = serde_json::json!({ "mode": { "type": "string" } });
+    ensure!(
+        made["sentences"]["args"] == want_sentences_args,
+        "options left out are {{}}, got {}",
+        made["sentences"]["args"]
     );
+    Ok(())
 }
 
 // [spec:drt:def:ts-api.command-fn+2/test]
 #[cfg(all(feature = "deno", feature = "mod-divvun"))]
 #[test]
-fn command_functions_make_commands_of_their_options() {
-    let (made, _) = commands();
-    let suggest = &made["suggest"];
-    assert_eq!(suggest["config"], "SuggestConfig");
-    assert_eq!(suggest["kind"], "suggest");
-    assert_eq!(suggest["returns"], "json");
-    assert_eq!(
-        suggest["args"],
-        serde_json::json!({ "model_path": { "type": "path", "value": "g.hfst" } })
-    );
-    assert_eq!(
-        made["sentences"]["args"],
-        serde_json::json!({ "mode": { "type": "string" } }),
-        "options left out are {{}}"
-    );
+fn command_functions_make_commands_of_their_options() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        commands().0
+    }
+    made_from_options(step())
 }
 
-// [spec:drt:req:ts-api.core.registry/test]
 #[cfg(all(feature = "deno", feature = "mod-divvun"))]
-#[test]
-fn commands_are_recorded_under_free_ids() {
-    let (made, stderr) = commands();
+fn recorded_under_free_ids([made, stderr]: [serde_json::Value; 2]) -> Result<(), String> {
+    let stderr = stderr.as_str().ok_or("stderr was not a string")?;
     let ids: Vec<&str> = made["ids"]
         .as_array()
-        .unwrap()
+        .ok_or("ids was not an array")?
         .iter()
-        .map(|id| id.as_str().unwrap())
-        .collect();
-    let (unnamed, blank) = (
-        made["unnamedId"].as_str().unwrap(),
-        made["blankId"].as_str().unwrap(),
-    );
-    assert_eq!(
-        ids,
-        ["rev", "rev_1", "rev_2", unnamed, blank, "t", "s", "sent"]
+        .map(|id| id.as_str().ok_or("id was not a string"))
+        .collect::<Result<_, _>>()?;
+    let unnamed = made["unnamedId"].as_str().ok_or("unnamedId missing")?;
+    let blank = made["blankId"].as_str().ok_or("blankId missing")?;
+    ensure!(
+        ids == ["rev", "rev_1", "rev_2", unnamed, blank, "t", "s", "sent"],
+        "ids: {ids:?}"
     );
     let hex = |id: &str| !id.is_empty() && id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
-    assert!(hex(unnamed) && hex(blank), "{ids:?}");
+    ensure!(hex(unnamed) && hex(blank), "{ids:?}");
     for renamed in ["rev_1", "rev_2"] {
         let warning = format!("duplicate pipeline ID \"rev\" renamed to \"{renamed}\"");
-        assert!(stderr.contains(&warning), "{stderr}");
+        ensure!(stderr.contains(&warning), "{stderr}");
     }
 
     let kept = |name: &str| {
@@ -607,44 +636,99 @@ fn commands_are_recorded_under_free_ids() {
             .collect::<Vec<_>>()
     };
     for key in ["config", "args", "kind", "schema"] {
-        assert!(
+        ensure!(
             !kept("named").contains(&key.to_string()),
             "named keeps {key}"
         );
     }
-    assert!(kept("suggest").contains(&"config".to_string()));
-    assert!(
+    ensure!(
+        kept("suggest").contains(&"config".to_string()),
+        "suggest lacks config"
+    );
+    ensure!(
         !kept("suggest").contains(&"schema".to_string()),
         "schema is never kept"
     );
+    Ok(())
+}
+
+// [spec:drt:req:ts-api.core.registry/test]
+#[cfg(all(feature = "deno", feature = "mod-divvun"))]
+#[test]
+fn commands_are_recorded_under_free_ids() -> Result<(), String> {
+    fn step() -> [serde_json::Value; 2] {
+        let (made, stderr) = commands();
+        [made, serde_json::Value::String(stderr)]
+    }
+    recorded_under_free_ids(step())
+}
+
+#[cfg(all(feature = "deno", feature = "mod-divvun"))]
+fn refs_match(made: serde_json::Value) -> Result<(), String> {
+    let to = |id: &str| serde_json::json!({ "type": "ref", "ref": id });
+    ensure!(
+        made["refs"]["command"] == to("t"),
+        "command ref: {}",
+        made["refs"]
+    );
+    ensure!(
+        made["refs"]["ref"] == to("t"),
+        "ref to ref: {}",
+        made["refs"]
+    );
+    ensure!(
+        made["refs"]["entry"] == to("#/entry"),
+        "entry ref: {}",
+        made["refs"]
+    );
+    let stray = made["stray"]
+        .as_str()
+        .ok_or("a Ref to an unrecorded command throws")?;
+    ensure!(
+        stray.starts_with("Command not found in pipeline registry"),
+        "{stray}"
+    );
+    Ok(())
 }
 
 // [spec:drt:def:ts-api.core.ref/test]
 #[cfg(all(feature = "deno", feature = "mod-divvun"))]
 #[test]
-fn refs_name_commands_refs_and_the_entry() {
-    let (made, _) = commands();
-    let to = |id: &str| serde_json::json!({ "type": "ref", "ref": id });
-    assert_eq!(made["refs"]["command"], to("t"));
-    assert_eq!(made["refs"]["ref"], to("t"));
-    assert_eq!(made["refs"]["entry"], to("#/entry"));
-    let stray = made["stray"]
-        .as_str()
-        .expect("a Ref to an unrecorded command throws");
-    assert!(
-        stray.starts_with("Command not found in pipeline registry"),
-        "{stray}"
-    );
+fn refs_name_commands_refs_and_the_entry() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        commands().0
+    }
+    refs_match(step())
+}
+
+#[cfg(feature = "deno")]
+fn starts_empty_registry(definition: serde_json::Value) -> Result<(), String> {
+    let ids = |name: &str| -> Result<Vec<String>, String> {
+        let mut ids: Vec<String> = definition["pipelines"][name]["commands"]
+            .as_object()
+            .ok_or_else(|| format!("missing commands for {name}"))?
+            .keys()
+            .cloned()
+            .collect();
+        ids.sort();
+        Ok(ids)
+    };
+    let first = ids("first")?;
+    let second = ids("second")?;
+    ensure!(first == ["rev"], "first ids: {first:?}");
+    ensure!(second == ["other", "rev"], "second ids: {second:?}");
+    Ok(())
 }
 
 // [spec:drt:def:ts-api.core+1/test]
 #[cfg(feature = "deno")]
 #[test]
-fn each_pipeline_function_starts_an_empty_registry() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("pipeline.ts"),
-        r#"import * as example from "./.divvun-rt/example.ts";
+fn each_pipeline_function_starts_an_empty_registry() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("pipeline.ts"),
+            r#"import * as example from "./.divvun-rt/example.ts";
 import { Command, StringEntry } from "./.divvun-rt/mod.ts";
 
 export default function first(entry: StringEntry): Command {
@@ -655,29 +739,28 @@ export function second(entry: StringEntry): Command {
   return example.upper("rev", example.reverse("other", entry));
 }
 "#,
-    )
-    .unwrap();
+        )
+        .expect("write pipeline.ts");
 
-    let definition = super::pipeline::dump_ast(dir.path()).unwrap();
-    let ids = |name: &str| {
-        let mut ids: Vec<String> = definition["pipelines"][name]["commands"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect();
-        ids.sort();
-        ids
-    };
-    assert_eq!(ids("first"), ["rev"]);
-    assert_eq!(ids("second"), ["other", "rev"]);
+        super::pipeline::dump_ast(dir.path()).expect("dump_ast")
+    }
+    starts_empty_registry(step())
+}
+
+#[cfg(all(feature = "deno", feature = "mod-cg3"))]
+fn type_checked(error: Option<String>) -> Result<(), String> {
+    match error {
+        None => Ok(()),
+        Some(output) => Err(output),
+    }
 }
 
 // [spec:drt:def:ts-api.command-fn+2/test]
 #[cfg(all(feature = "deno", feature = "mod-cg3"))]
 #[test]
-fn overloads_type_check_with_and_without_an_id() {
-    let script = r#"
+fn overloads_type_check_with_and_without_an_id() -> Result<(), String> {
+    fn step() -> Option<String> {
+        let script = r#"
 import { Command, StringEntry } from "./.divvun-rt/mod.ts";
 import * as cg3 from "./.divvun-rt/cg3.ts";
 import * as debug from "./.divvun-rt/debug.ts";
@@ -703,6 +786,12 @@ cg3.sentences(entry, { mode: 1 });
 example.reverse(entry, {});
 console.log(made.length);
 "#;
-    let (checked, stdout, stderr) = deno("check", script);
-    assert!(checked, "{stdout}{stderr}");
+        let (checked, stdout, stderr) = deno("check", script);
+        if checked {
+            None
+        } else {
+            Some(format!("{stdout}{stderr}"))
+        }
+    }
+    type_checked(step())
 }
