@@ -37,6 +37,7 @@ impl Pipeline {
         }
     }
 
+    // [spec:drt:sem:wasm.output]
     fn forward(&self, input: PipelineValue) -> Result<Output, GlueError> {
         let loaded = Arc::clone(
             self.loaded
@@ -71,6 +72,7 @@ impl Pipeline {
     }
 }
 
+// [spec:drt:req:wasm.runtime-thread]
 impl Drop for Pipeline {
     fn drop(&mut self) {
         if let Some(loaded) = self.loaded.take() {
@@ -110,6 +112,7 @@ enum Value {
     Json(String),
 }
 
+// [spec:drt:sem:wasm.output]
 impl TryFrom<PipelineValue> for Value {
     type Error = GlueError;
 
@@ -140,6 +143,7 @@ impl From<Value> for JsValue {
     }
 }
 
+// [spec:drt:sem:wasm.output]
 /// The values the pipeline gives for one input, in the order it gives them.
 /// Dropping it before they run out cancels the input.
 #[wasm_bindgen]
@@ -149,6 +153,7 @@ pub struct Output {
 
 #[wasm_bindgen]
 impl Output {
+    // [spec:drt:sem:wasm.output]
     /// Resolves to the next value, as `{ type, value }`, or to `undefined`
     /// once there are no more. Rejects with the pipeline's error, after which
     /// there are no more.

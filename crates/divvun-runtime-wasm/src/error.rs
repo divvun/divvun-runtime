@@ -2,6 +2,7 @@
 
 use wasm_bindgen::JsValue;
 
+// [spec:drt:def:wasm.errors]
 /// The codes of the errors the module raises itself. The wrapper raises the
 /// rest of `DivvunRuntimeErrorCode` in `js/runtime/errors.ts`, which
 /// documents them all.
@@ -33,6 +34,8 @@ impl Code {
         Code::Internal,
     ];
 
+    // [spec:drt:def:wasm.errors]
+    /// The code as the wrapper and JavaScript know it.
     pub fn name(self) -> &'static str {
         match self {
             Code::InvalidArgument => "invalid-argument",
@@ -45,6 +48,7 @@ impl Code {
     }
 }
 
+// [spec:drt:def:wasm.errors]
 /// An error for the wrapper: a stable code and the message. Every export that
 /// can fail returns it, and it reaches JavaScript as a plain object with
 /// `code` and `message`, which the wrapper rethrows as a
@@ -63,6 +67,7 @@ impl GlueError {
         }
     }
 
+    // [spec:drt:def:wasm.errors]
     /// An error of the runtime's, with its message and where it points.
     pub fn from_runtime(code: Code, error: &dyn miette::Diagnostic) -> Self {
         let message = match error.help() {
@@ -73,6 +78,7 @@ impl GlueError {
     }
 }
 
+// [spec:drt:def:wasm.errors]
 impl From<GlueError> for JsValue {
     fn from(error: GlueError) -> Self {
         let object = js_sys::Object::new();
@@ -91,31 +97,48 @@ pub fn set(object: &js_sys::Object, key: &str, value: &JsValue) {
 mod tests {
     use super::*;
 
+    // [spec:drt:def:wasm.errors/test]
     #[test]
-    fn the_wrapper_documents_every_code() {
-        let errors_ts = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../js/runtime/errors.ts"
-        ))
-        .expect("js/runtime/errors.ts is in the repository");
-        for code in Code::ALL {
-            assert!(
-                errors_ts.contains(&format!("\"{}\"", code.name())),
-                "js/runtime/errors.ts lists {}",
-                code.name()
-            );
+    fn the_wrapper_documents_every_code() -> Result<(), String> {
+        fn step() -> Vec<&'static str> {
+            Code::ALL.iter().map(|code| code.name()).collect()
         }
+        fn assert(names: Vec<&'static str>) -> Result<(), String> {
+            let errors_ts = std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../js/runtime/errors.ts"
+            ))
+            .map_err(|e| format!("js/runtime/errors.ts: {e}"))?;
+            let missing: Vec<&str> = (names.into_iter())
+                .filter(|name| !errors_ts.contains(&format!("\"{name}\"")))
+                .collect();
+            if missing.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("js/runtime/errors.ts does not list {missing:?}"))
+            }
+        }
+        assert(step())
     }
 
+    // [spec:drt:def:wasm.errors/test]
     #[test]
-    fn a_runtime_error_keeps_where_it_points() {
-        let error = divvun_runtime::modules::Error::msg("model_path missing")
-            .at("pipeline.json", "/args/model_path");
-        let glue = GlueError::from_runtime(Code::LoadFailed, &error);
-        assert_eq!(glue.code, Code::LoadFailed);
-        assert_eq!(
-            glue.message,
-            "model_path missing (at pipeline.json:/args/model_path)"
-        );
+    fn a_runtime_error_keeps_where_it_points() -> Result<(), String> {
+        /// The code of the error, as `Debug` gives it, then its message.
+        fn step() -> [String; 2] {
+            let error = divvun_runtime::modules::Error::msg("model_path missing")
+                .at("pipeline.json", "/args/model_path");
+            let glue = GlueError::from_runtime(Code::LoadFailed, &error);
+            [format!("{:?}", glue.code), glue.message]
+        }
+        fn assert([code, message]: [String; 2]) -> Result<(), String> {
+            let expected = "model_path missing (at pipeline.json:/args/model_path)";
+            if code == "LoadFailed" && message == expected {
+                Ok(())
+            } else {
+                Err(format!("{code}: {message:?}"))
+            }
+        }
+        assert(step())
     }
 }

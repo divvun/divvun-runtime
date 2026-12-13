@@ -12,6 +12,9 @@ description = "wasm-bindgen glue behind @divvun/runtime, Divvun Runtime for Web 
 # crate is never published.
 publish = false
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib"]
 
@@ -21,12 +24,21 @@ crate-type = ["cdylib"]
 # build writes outside the package directory.
 test-hooks = []
 
+# The error codes and the panic slots, which the host compiles to run their
+# unit tests, need only these.
 [dependencies]
+js-sys = "0.3.95"
+miette = { workspace = true }
+# The wasm-bindgen CLI that writes the JavaScript glue must be this exact
+# version, or it refuses the module.
+wasm-bindgen = "=0.2.118"
+
+# Only the module built for the web uses these: the runtime, the sink and the
+# exports are not compiled for the host, where its unit tests run.
+[target.'cfg(target_family = "wasm")'.dependencies]
 # Bundles load from their bytes: there is no file system in a Web Worker.
 divvun-runtime = { path = "../..", default-features = false, features = ["mod-hfst", "mod-cg3", "mod-divvun", "mod-ssml", "mod-jq"] }
 futures-util = { workspace = true }
-js-sys = "0.3.95"
-miette = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 tracing = { workspace = true }
@@ -34,13 +46,14 @@ tracing-core = "0.1.36"
 # The registry keeps the span bookkeeping that tracing asks of a subscriber;
 # the layer on it only filters and forwards events.
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
-# The wasm-bindgen CLI that writes the JavaScript glue must be this exact
-# version, or it refuses the module.
-wasm-bindgen = "=0.2.118"
 wasm-bindgen-futures = "0.4.68"
 
-[dev-dependencies]
 # The example that writes the suite's fixture bundles and the outputs the
-# native runtime gives for them, which the module must match.
+# native runtime gives for them, which the module must match, and the unit
+# tests, which read the package's manifest and convert the runtime's errors.
+[dev-dependencies]
 box-format = { workspace = true, features = ["writer"] }
+divvun-runtime = { path = "../..", default-features = false, features = ["mod-hfst", "mod-cg3", "mod-divvun", "mod-ssml", "mod-jq"] }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["full"] }

@@ -13,6 +13,22 @@ interface StepResult {
 
 type Report = { results: StepResult[] } | { error: string };
 
+// [spec:drt:req:wasm.host+1/test]
+// [spec:drt:req:wasm.host.worker/test]
+// [spec:drt:req:wasm.host.pool/test]
+// [spec:drt:req:wasm.sleep/test]
+// [spec:drt:req:wasm.runtime-thread/test]
+// [spec:drt:def:wasm.errors/test]
+// [spec:drt:sem:wasm.output/test]
+// [spec:drt:req:wasm.sink+1/test]
+// [spec:drt:req:wasm.sink.panics/test]
+// [spec:drt:def:wasm.package/test]
+// [spec:drt:req:wasm.package.init/test]
+// [spec:drt:def:wasm.package.errors/test]
+// [spec:drt:req:wasm.package.poison+1/test]
+// [spec:drt:req:wasm.package.free+1/test]
+// [spec:drt:sem:wasm.package.forward/test]
+// [spec:drt:req:wasm.package.logging/test]
 Deno.test({
   name: "the module runs the scenario in a Web Worker",
   // The worker's threads outlive the test, as a user's would outlive its page.

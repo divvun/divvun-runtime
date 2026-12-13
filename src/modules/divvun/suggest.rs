@@ -11,12 +11,12 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::hash::Hash;
-use std::ops::Deref;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
 };
 
+// [spec:drt:req:divvun.suggest.messages+1]
 /// Look up an error tag's Fluent message, tolerating both identifier
 /// conventions found in the wild.
 ///
@@ -44,6 +44,7 @@ fn localized_message(
     fluent_loader.get_message_localized(language_tags, &encoded, args)
 }
 
+// [spec:drt:req:divvun.suggest.messages+1]
 fn encode_unicode_identifier(s: &str) -> String {
     let mut result = String::new();
 
@@ -75,6 +76,7 @@ struct ErrorJsonEntry {
     re: Option<String>,
 }
 
+// [spec:drt:req:divvun.suggest.errors-json]
 async fn load_error_mappings(context: &Arc<Context>) -> Result<IndexMap<String, Vec<Id>>, Error> {
     let Some(content) = context.load_file_optional("errors.json").await? else {
         tracing::debug!("No errors.json found, using empty error mappings");
@@ -133,16 +135,8 @@ impl PartialEq for Id {
 
 impl Eq for Id {}
 
-impl Hash for Id {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        match self {
-            Id::Explicit(value) => value.hash(state),
-            Id::Regex(regex) => regex.as_str().hash(state),
-        }
-    }
-}
-
 impl Id {
+    // [spec:drt:req:divvun.suggest.errors-json]
     pub fn matches(&self, tag: &str) -> bool {
         match self {
             Id::Explicit(value) => value == tag,
@@ -151,23 +145,60 @@ impl Id {
     }
 }
 
-/// Configuration for the suggest command's forward() function
+// [spec:drt:def:divvun.suggest.config]
+/// The configuration `divvun.suggest` runs with, given under its command id
+/// when the pipeline runs. A configuration that does not parse is ignored
+/// entirely, as if none were given.
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SuggestConfig {
+    /// Locales to take the error messages from, most preferred first, as named
+    /// by the bundle's `errors-<locale>.ftl` files. A message none of them has
+    /// comes from `en`, then from the first, in sorted order, of the locales
+    /// that have it, and failing that is the error's id.
     #[serde(default)]
     pub locales: Option<Vec<String>>,
+    /// `"utf-16"` to give error positions in UTF-16 code units; anything else,
+    /// or nothing, gives them as byte offsets into the UTF-8 text. The
+    /// output's `encoding` names the unit they are in, `utf-16` or `utf-8`.
     #[serde(default)]
     pub encoding: Option<String>,
+    /// Keys of the bundle's `errors.json` whose errors to leave out. An error
+    /// is left out when its tag (the `name` of its `&name`), not its id,
+    /// equals one of the tags or matches one of the patterns listed under
+    /// those keys; a key `errors.json` lacks leaves nothing out.
     #[serde(default)]
     pub ignore: Option<Vec<String>>,
-    /// Output format: "json" (default, the error/suggestion JSON) or "cg"
-    /// (the VISL CG3 stream with generated suggestions appended, #29).
+    /// `"cg"` to output the input CG3 stream, with each `SUGGEST` analysis
+    /// followed by a line holding the analysis, a tab, and the forms generated
+    /// from it joined with `,`. Anything else, or nothing, outputs the JSON
+    /// report.
     #[serde(default)]
     pub format: Option<String>,
 }
 
-/// Grammar and spelling suggestion for text
+// [spec:drt:sem:divvun.suggest+3]
+/// Turns a grammar checker's CG3 stream, after its grammar has marked the
+/// errors, into a report of the errors with their messages and suggested
+/// corrections, and outputs it as JSON (a `GrammarOutput`).
+///
+/// Each error tag (`&tag`) on a cohort's readings gives an error over the
+/// cohort's word form, widened by `LEFT`, `RIGHT` and `DELETE` relations to
+/// the cohorts they point at. Its corrections come from readings tagged
+/// `SUGGEST`, generated from their analysis with the generator, and from
+/// readings tagged `SUGGESTWF`, taken from their `"form"S` tag; those the
+/// speller gave a weight, the `<W:...>` of a reading `cgspell` tagged
+/// `<spelled>`, go cheapest first. The error's id is the key the bundle's
+/// `errors.json` maps its tag to, or else the tag. Its title is that id's
+/// message in the bundle's `errors-<locale>.ftl` Fluent files and its
+/// description the message's `.desc` attribute, with `{$1}` filled in as the
+/// cohort's word form, `{$2}` and up as the forms of the cohorts that `$2`,
+/// `$3`... relations point at, and `€1`, `€2`... as the suggestions.
+///
+/// `model_path` names the generator, an HFST transducer in the bundle's
+/// assets. The configuration the pipeline runs with, a `SuggestConfig`, picks
+/// the message locales, the unit of error positions and errors to leave out,
+/// and can ask for CG3 output instead.
 #[derive(facet::Facet)]
 pub struct Suggest {
     #[facet(opaque)]
@@ -183,7 +214,6 @@ pub struct Suggest {
 #[rt_command(
     module = "divvun",
     name = "suggest",
-    input = [String],
     output = "Json",
     args = [model_path = "Path"],
     kind = "suggest",
@@ -195,6 +225,12 @@ pub struct Suggest {
     // ]
 )]
 impl Suggest {
+    /// Builds the command from its `model_path` argument, loading the generator
+    /// (or sharing one already loaded from the same file), the bundle's
+    /// `errors-*.ftl` message files, and its `errors.json` if it has one. Fails
+    /// if the argument is missing, the generator or a message file does not
+    /// load, or `errors.json` is not valid. A pattern in `errors.json` that is
+    /// not a valid regex is skipped, with an error logged.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -224,21 +260,24 @@ impl Suggest {
         }) as _)
     }
 
-    pub fn error_mappings(&self) -> &Arc<IndexMap<String, Vec<Id>>> {
-        &self.error_mappings
-    }
-
-    /// Locales the bundle has an errors-<lang>.ftl message file for, sorted.
+    // [spec:drt:req:divvun.suggest.preferences]
+    /// Locales the bundle has an `errors-<lang>.ftl` message file for, sorted.
     pub fn message_locales(&self) -> Vec<String> {
         self.fluent_loader.locales()
     }
 
+    // [spec:drt:req:divvun.suggest.preferences]
+    /// Pairs each error id in `errors.json`, in file order, with its title in
+    /// the first of `language_tags` that has one, then in `en`, then in any
+    /// locale that has one; an id no locale has a message for is its own
+    /// title.
     pub fn error_preferences(&self, language_tags: &[&str]) -> IndexMap<String, String> {
         let mut prefs = IndexMap::new();
 
         for key in self.error_mappings.keys() {
             // Message lookup falls back across `language_tags`, then the default
-            // locale, then any loaded bundle, before finally using the raw key.
+            // locale, then every loaded locale in sorted order, before finally
+            // using the raw key.
             let title = localized_message(&self.fluent_loader, language_tags, key, None)
                 .map(|(title, _)| title)
                 .unwrap_or_else(|| key.clone());
@@ -249,6 +288,10 @@ impl Suggest {
     }
 }
 
+// [spec:drt:sem:divvun.suggest+3]
+// [spec:drt:def:divvun.suggest.config]
+// [spec:drt:req:module.blocking-errors]
+// [spec:drt:req:divvun.suggest-ignore]
 #[async_trait]
 impl CommandRunner for Suggest {
     async fn forward(
@@ -262,7 +305,8 @@ impl CommandRunner for Suggest {
         let config: SuggestConfig = serde_json::from_value((*config).clone()).unwrap_or_default();
 
         // Requested locales in priority order; message lookup falls back across
-        // these, then the default locale, then any loaded bundle.
+        // these, then the default locale, then every loaded locale in sorted
+        // order.
         let locales = config.locales.clone().unwrap_or_default();
 
         let fluent_loader = self.fluent_loader.clone();
@@ -272,13 +316,13 @@ impl CommandRunner for Suggest {
         let ignore_tags = config.ignore.clone();
         let cg_output = config.format.as_deref() == Some("cg");
 
-        let output = crate::util::spawn_blocking(move || {
+        let output = crate::util::spawn_blocking_for("divvun::suggest", move || {
             let ignores = if let Some(ignore_list) = ignore_tags {
                 let ignore_tags = ignore_list
                     .iter()
                     .filter_map(|s| error_mappings.get(s.as_str()))
                     .flat_map(|ids| ids.clone())
-                    .collect::<HashSet<Id>>();
+                    .collect::<Vec<Id>>();
                 Some(ignore_tags)
             } else {
                 None
@@ -291,7 +335,6 @@ impl CommandRunner for Suggest {
                 &fluent_loader,
                 error_mappings,
                 ignores.map(IdSet),
-                None,
             );
 
             if cg_output {
@@ -300,8 +343,7 @@ impl CommandRunner for Suggest {
                 SuggestOutput::Json(suggester.run(&input, encoding.as_deref()))
             }
         })
-        .await
-        .unwrap();
+        .await?;
 
         match output {
             SuggestOutput::Cg(s) => Ok(s.into()),
@@ -326,6 +368,7 @@ static LEFT_RIGHT_DELETE_REL: Lazy<Regex> =
 // $1 is always the error cohort's own form.
 static MSG_TEMPLATE_REL: Lazy<Regex> = Lazy::new(|| Regex::new(r#"^\$[0-9]+$"#).unwrap());
 
+// [spec:drt:req:divvun.suggest.relations-multi]
 #[derive(Debug, Default, Clone)]
 struct Reading {
     suggest: bool,
@@ -333,19 +376,19 @@ struct Reading {
     errtypes: HashSet<String>,   // the error tag(s) (without leading ampersand)
     coerrtypes: HashSet<String>, // the COERROR error tag(s) (without leading ampersand)
     sforms: Vec<String>,
-    rels: HashMap<String, u32>, // rels[relname] = target.id
-    id: u32,                    // id is 0 if unset, otherwise the relation id of this word
-    wf: String,                 // tag of type "wordform"S for use with &SUGGESTWF
+    // (relname, target.id), each pair once: a name can have several targets.
+    rels: Vec<(String, u32)>,
+    id: u32,    // id is 0 if unset, otherwise the relation id of this word
+    wf: String, // tag of type "wordform"S for use with &SUGGESTWF
     suggestwf: bool,
     coerror: bool, // cohorts that are not the "core" of the underline never become Err's; message template offsets refer to the cohort of the Err
     added: AddedStatus,
     fixedcase: bool,      // don't change casing on suggestions if we have this tag
     drop_pre_blank: bool, // whether to drop the pre-blank of this cohort
     line: String,         // The (unchanged) input lines which created this Reading
-    // <W:...>, the speller's total weight for this suggestion, written by
-    // cgspell. None for readings that carry no weight -- &SUGGEST forms come
-    // from the generator and &SUGGESTWF ones are literal word-forms, and
-    // neither is on the speller's scale.
+    // <W:...>, the speller's total weight for this suggestion, on a reading
+    // cgspell tagged <spelled>. None for any other reading: an analyser puts
+    // a <W:> on every reading, on a scale that is not the speller's.
     weight: Option<f64>,
 }
 
@@ -358,7 +401,7 @@ struct Cohort {
     errtypes: HashSet<String>, // the error tag(s) of all readings (without leading ampersand)
     coerrtypes: HashSet<String>, // the COERROR error tag(s) of all readings (without leading ampersand)
     added: AddedStatus,
-    raw_pre_blank: String, // blank before cohort, in CG stream format (initial colon, brackets, escaped newlines)
+    pre_blank: String, // blank before cohort, each of its lines unescaped by clean_blank
     errs: Vec<GrammarErr>,
 }
 
@@ -376,6 +419,9 @@ enum AddedStatus {
     AddedBeforeBlank,
 }
 
+// [spec:drt:def:divvun.suggest.error-tags+1]
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.weights]
 fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Reading {
     let mut r = Reading::default();
     tracing::debug!("Subreading: {:?}", reading);
@@ -413,17 +459,17 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
         } else if *tag == "DELETE" {
             // Shorthand: the tag DELETE means R:DELETE:id_of_this_cohort
             delete_self = true;
-        } else if tag.starts_with("ID:") {
-            if let Ok(id) = tag[3..].parse::<u32>() {
+        } else if let Some(id) = tag.strip_prefix("ID:") {
+            if let Ok(id) = id.parse::<u32>() {
                 r.id = id;
             } else {
                 tracing::warn!("Couldn't parse ID integer: {}", tag);
             }
-        } else if tag.starts_with("R:") {
-            let parts: Vec<&str> = tag[2..].split(':').collect();
+        } else if let Some(rel) = tag.strip_prefix("R:") {
+            let parts: Vec<&str> = rel.split(':').collect();
             if parts.len() >= 2 {
                 if let Ok(target) = parts[1].parse::<u32>() {
-                    r.rels.insert(parts[0].to_string(), target);
+                    r.rels.push((parts[0].to_string(), target));
                 } else {
                     tracing::warn!("Couldn't parse relation target integer: {}", tag);
                 }
@@ -448,9 +494,9 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
         {
             // COERROR errtype (case insensitive)
             r.coerrtypes.insert(tag[3..].to_string());
-        } else if tag.starts_with("&") {
+        } else if let Some(errtype) = tag.strip_prefix('&') {
             // Regular errtype
-            r.errtypes.insert(tag[1..].to_string());
+            r.errtypes.insert(errtype.to_string());
         } else if tag.starts_with("#")
             || tag.starts_with("@")
             || tag.starts_with("Sem/")
@@ -498,8 +544,10 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
     }
 
     if delete_self {
-        r.rels.insert("DELETE".to_string(), r.id);
+        r.rels.push(("DELETE".to_string(), r.id));
     }
+    let spelled = reading.tags.contains(&"<spelled>");
+    r.weight = r.weight.filter(|_| spelled);
 
     let tagsplus = gentags.join("+");
     r.ana = format!("{}+{}", reading.base_form, tagsplus);
@@ -511,85 +559,69 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
     r
 }
 
+// [spec:drt:def:divvun.suggest.error-tags+1]
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.per-reading]
+// [spec:drt:req:divvun.suggest.relations-multi]
+// [spec:drt:req:divvun.suggest.weights]
+/// One analysis of a cohort, the readings `group` indexes (a depth-1 reading
+/// and its compound parts, `subs` holding what each says), as one `Reading`
+/// with the tags and forms of the parts that are kept, deepest first, and the
+/// generator's forms when one of them is tagged `SUGGEST`. `None` when the
+/// grammar removed them all.
 fn proc_reading(
     generator: &AnyTransducer,
     cohort: &cg3::Cohort,
-    generate_all_readings: bool,
-) -> Reading {
-    let mut subs = Vec::new();
-    for reading in &cohort.readings {
-        subs.push(proc_subreading(reading, generate_all_readings));
-    }
-
-    let mut r = Reading::default();
-
-    // `subs` stays index-parallel with `cohort.readings` so group indices keep
-    // working, but a --trace removed reading must not contribute errtypes,
-    // relations or suggestions: the grammar just threw it away.
-    let kept: Vec<usize> = (0..subs.len())
+    subs: &[Reading],
+    group: &[usize],
+) -> Option<Reading> {
+    let mut parts: Vec<usize> = group
+        .iter()
+        .copied()
         .filter(|&i| !cohort.readings[i].removed)
         .collect();
-    let n_subs = kept.len();
-
-    for (n, &i) in kept.iter().enumerate() {
+    parts.sort_by(|&a, &b| cohort.readings[b].depth.cmp(&cohort.readings[a].depth));
+    let mut r = Reading::default();
+    for &i in &parts {
         let sub = &subs[i];
-        r.ana += &sub.ana;
-        if n + 1 != n_subs {
-            r.ana.push('#');
+        r.errtypes.extend(sub.errtypes.iter().cloned());
+        r.coerrtypes.extend(sub.coerrtypes.iter().cloned());
+        for rel in &sub.rels {
+            if !r.rels.contains(rel) {
+                r.rels.push(rel.clone());
+            }
         }
-        r.errtypes.extend(sub.errtypes.clone());
-        r.coerrtypes.extend(sub.coerrtypes.clone());
-        r.rels.extend(sub.rels.clone());
-        // higher sub can override id if set; doesn't seem like cg3 puts ids on them though
         if r.id == 0 {
             r.id = sub.id;
         }
-        r.suggest = r.suggest || sub.suggest || generate_all_readings;
-        r.suggestwf = r.suggestwf || sub.suggestwf;
-        r.coerror = r.coerror || sub.coerror;
-        r.added = if r.added == AddedStatus::NotAdded {
-            sub.added
-        } else {
-            r.added
-        };
-        r.sforms.extend(sub.sforms.clone());
+        r.suggest |= sub.suggest;
+        r.suggestwf |= sub.suggestwf;
+        r.coerror |= sub.coerror;
+        if r.added == AddedStatus::NotAdded {
+            r.added = sub.added;
+        }
+        r.sforms.extend(sub.sforms.iter().cloned());
         if r.wf.is_empty() {
             r.wf = sub.wf.clone();
         }
         r.fixedcase |= sub.fixedcase;
         r.drop_pre_blank |= sub.drop_pre_blank;
+        r.weight = r.weight.or(sub.weight);
     }
-
-    // HashMap naturally deduplicates by key, so no explicit dedupe needed
-
-    // Generate suggestions from each analysis group that carries suggest=true.
-    // Grouping + compound assembly (#31) is shared with the CG output via
-    // `group_readings` / `generate_group`.
-    for group in group_readings(cohort) {
-        if !group
-            .iter()
-            .any(|&i| !cohort.readings[i].removed && subs[i].suggest)
-        {
-            continue;
-        }
-        let (ana, paths) = generate_group(generator, cohort, &subs, &group);
-        tracing::debug!(
-            "Generating suggestions for analysis {}: {} path(s)",
-            ana,
-            paths.len()
-        );
-        for path in paths {
-            r.sforms.push(path);
-        }
+    let first = *parts.last()?;
+    r.line = cohort.readings[first].to_string();
+    if r.suggest {
+        let (ana, forms) = generate_group(generator, cohort, subs, group);
+        tracing::debug!("Generated {} form(s) for analysis {}", forms.len(), ana);
+        r.ana = ana;
+        r.sforms.extend(forms);
     }
-
-    // Deduplicate suggestions
     dedup_keep_first(&mut r.sforms);
-    tracing::debug!("Total suggestions after deduplication: {}", r.sforms.len());
-
-    r
+    Some(r)
 }
 
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.cg-format]
 /// Group a cohort's flat, depth-tagged readings into analyses: a depth-1
 /// reading starts a new analysis, deeper readings are its compound parts.
 /// Returns indices into `cohort.readings` (parallel to the `subs` vector).
@@ -607,6 +639,8 @@ fn group_readings(cohort: &cg3::Cohort) -> Vec<Vec<usize>> {
     groups
 }
 
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.cg-format]
 /// Build a group's full (possibly compound) analysis — innermost compound part
 /// first, head last, joined with '#' — and generate its surface forms. Returns
 /// the analysis string and the generated forms (#31).
@@ -627,27 +661,41 @@ fn generate_group(
 
     // If the analysis contains "?" (unknown), fall back to the base form only.
     let mut paths = crate::modules::hfst::lookup_tags(generator, &ana, false);
-    if paths.is_empty() && ana.contains("+?") {
-        if let Some(pos) = ana.find('+') {
-            paths = crate::modules::hfst::lookup_tags(generator, &ana[..pos], false);
-        }
+    if paths.is_empty()
+        && ana.contains("+?")
+        && let Some(pos) = ana.find('+')
+    {
+        paths = crate::modules::hfst::lookup_tags(generator, &ana[..pos], false);
     }
     (ana, paths)
 }
-/// Output structure for JSON serialization with position encoding support
+// [spec:drt:def:divvun.suggest.report]
+/// An error `divvun.suggest` found: where it is in the text, its messages, and
+/// the corrections it suggests.
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarErr {
+    /// The text the error covers.
     pub form: String,
+    /// Where the error starts in the text: an offset in UTF-16 code units if
+    /// the output's `encoding` is `utf-16`, and in bytes otherwise.
     pub start: usize,
+    /// Where the error ends in the text, exclusive, in the same units as
+    /// `start`.
     pub end: usize,
+    /// The key the bundle's `errors.json` maps the error's tag to, or else the
+    /// tag.
     pub error_id: String,
+    /// The error's message, or its id if no locale has one.
     pub title: String,
+    /// The message's `.desc` attribute, or the title if it has none.
     pub description: String,
+    /// Replacements for `form`, with any that would not change it left out.
     pub suggestions: Vec<String>,
 }
 
 impl GrammarErr {
+    // [spec:drt:def:divvun.suggest.report]
     /// Create GrammarErr with UTF-16 positions
     fn into_utf16(mut self, text: &str) -> Self {
         self.start = byte_to_utf16_offset(text, self.start);
@@ -662,7 +710,6 @@ struct Sentence {
     ids_cohorts: HashMap<u32, usize>, // mapping from cohort relation id's to their position in Sentence.cohort vector
     text: String,
     // runstate: RunState,
-    raw_final_blank: String, // blank after last cohort, in CG stream format (initial colon, brackets, escaped newlines)
     errs: Vec<GrammarErr>,
 }
 
@@ -677,7 +724,7 @@ fn default_delimiters() -> HashSet<String> {
     crate::modules::cg3_util::default_sentence_breakers()
 }
 
-fn rel_on_match<F>(rels: &HashMap<String, u32>, name: &Regex, sentence: &Sentence, mut fn_: F)
+fn rel_on_match<F>(rels: &[(String, u32)], name: &Regex, sentence: &Sentence, mut fn_: F)
 where
     F: FnMut(&str, usize, &Cohort),
 {
@@ -704,11 +751,12 @@ where
     }
 }
 
+// [spec:drt:req:divvun.suggest.span+3]
 /**
  * Calculate the left/right bounds of the error underline, as indices into sentence.
  */
 fn squiggle_bounds(
-    rels: &HashMap<String, u32>,
+    rels: &[(String, u32)],
     sentence: &Sentence,
     i_fallback: usize,
 ) -> (usize, usize) {
@@ -741,6 +789,7 @@ fn squiggle_bounds(
     (left, right)
 }
 
+// [spec:drt:req:divvun.suggest.span.alternatives]
 /**
  * Return the readings of Cohort trg that have ErrId err_id and apply
  * some change; fallback to all the readings if no match.
@@ -774,6 +823,7 @@ fn readings_with_errtype(trg: &Cohort, err_id: &str, applies_deletion: bool) -> 
     }
 }
 
+// [spec:drt:req:divvun.suggest.span.alternatives]
 /**
  * CG relations unfortunately go from Cohort to Cohort. But we may
  * have several readings on one cohort with different error tags, only
@@ -811,10 +861,10 @@ fn do_delete(
         .collect();
     if errtypes_isect.is_empty() {
         // No matching err types at all on trg, we can't filter on errtype, allow deletion
-        return true;
+        true
     } else {
         // Not found with this errtype, but there is another possible match, don't allow deletion:
-        return false;
+        false
     }
 }
 
@@ -826,6 +876,7 @@ enum Casing {
     Mixed,
 }
 
+// [spec:drt:req:divvun.suggest.suggestions+1]
 fn get_casing(input: &str) -> Casing {
     if input.is_empty() {
         return Casing::Mixed;
@@ -863,6 +914,8 @@ fn get_casing(input: &str) -> Casing {
     }
 }
 
+// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.span.tidy]
 /// Drop repeated suggestions, keeping the first occurrence in place.
 ///
 /// `Vec::dedup` collapses only *consecutive* repeats, which is not what these
@@ -876,6 +929,7 @@ fn dedup_keep_first(items: &mut Vec<String>) {
     items.retain(|item| seen.insert(item.clone()));
 }
 
+// [spec:drt:req:divvun.suggest.weights]
 /// Put suggestions in ascending weight order, cheapest first.
 ///
 /// cgspell writes each speller suggestion's total weight as `<W:...>`, and a CG
@@ -885,16 +939,16 @@ fn dedup_keep_first(items: &mut Vec<String>) {
 /// drop it.
 ///
 /// Entries with no weight are left exactly where they are. `&SUGGEST` forms
-/// come from the generator and `&SUGGESTWF` ones are literal word-forms; they
-/// are not on the speller's scale, so sorting them against it would be
-/// comparing nothing to nothing. Only weighted entries move, and only among
-/// themselves.
-fn order_by_weight(items: &mut [(Option<f64>, String)]) {
+/// come from the generator, and `&SUGGESTWF` ones the speller did not give
+/// are literal word-forms; they are not on the speller's scale, so sorting
+/// them against it would be comparing nothing to nothing. Only weighted
+/// entries move, and only among themselves.
+fn order_by_weight<T: Clone>(items: &mut [(Option<f64>, T)]) {
     let slots: Vec<usize> = (0..items.len()).filter(|&i| items[i].0.is_some()).collect();
     if slots.len() < 2 {
         return;
     }
-    let mut picked: Vec<(Option<f64>, String)> = slots.iter().map(|&i| items[i].clone()).collect();
+    let mut picked: Vec<(Option<f64>, T)> = slots.iter().map(|&i| items[i].clone()).collect();
     // Stable, so equal weights keep the order cgspell emitted them in.
     picked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     for (slot, val) in slots.into_iter().zip(picked) {
@@ -902,6 +956,7 @@ fn order_by_weight(items: &mut [(Option<f64>, String)]) {
     }
 }
 
+// [spec:drt:req:divvun.suggest.suggestions+1]
 fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     if fixedcase {
         return input.to_string();
@@ -918,24 +973,26 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
             chars.into_iter().collect()
         }
         Casing::Upper => input.to_uppercase(),
-        Casing::Lower => input.to_lowercase(),
-        Casing::Mixed => input.to_string(),
+        Casing::Lower | Casing::Mixed => input.to_string(),
     }
 }
 
+// [spec:drt:req:divvun.suggest.span+3]
+// [spec:drt:req:divvun.suggest.span.alternatives]
+// [spec:drt:req:divvun.suggest.span.blanks]
+// [spec:drt:req:divvun.suggest.span.tidy]
+// [spec:drt:req:divvun.suggest-span-cohorts]
+// [spec:drt:req:divvun.suggest.suggestwf-span+2]
+// [spec:drt:req:divvun.suggest.blank-lines+1]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
     i_c: usize,
     src: &Cohort,
     sentence: &Sentence,
-    orig_beg: usize,
-    orig_end: usize,
-    i_left: usize,
-    i_right: usize,
+    (mut beg, mut end): (usize, usize),
+    (i_left, i_right): (usize, usize),
 ) -> Option<((usize, usize), Vec<String>)> {
-    let mut beg = orig_beg;
-    let mut end = orig_end;
     let mut deletions = HashSet::new();
     let mut src_applies_deletion = false;
     rel_on_match(&r.rels, &DELETE_REL, sentence, |_relname, _i_t, trg| {
@@ -954,6 +1011,9 @@ fn build_squiggle_replacement(
     tracing::trace!("right=\t{}", i_right);
 
     let mut reps = vec![String::new()];
+    // The SUGGESTWF forms of the error's own cohort, each a correction of the
+    // whole span: when there are any, they are the suggestions, not `reps`.
+    let mut reps_suggestwf = vec![];
     let mut prev_added_before_blank = String::new();
     for i in i_left..=i_right {
         let trg = &sentence.cohorts[i];
@@ -963,7 +1023,7 @@ fn build_squiggle_replacement(
         tracing::trace!("i=\t{}", i);
         tracing::trace!("trg.form=\t'{}'", trg.form);
         tracing::trace!("trg.id=\t{}", trg.id);
-        tracing::trace!("trg.raw_pre_blank=\t'{}'", trg.raw_pre_blank);
+        tracing::trace!("trg.pre_blank=\t'{}'", trg.pre_blank);
 
         let mut rep_this_trg = vec![];
         let del = do_delete(trg, err_id, &src.errtypes, &deletions);
@@ -976,8 +1036,8 @@ fn build_squiggle_replacement(
         let mut trg_beg = trg.pos;
         let mut trg_end = trg.pos + trg.form.len();
         // Collected with their reading's <W:> so the list can be put in weight
-        // order below; see order_by_weight.
-        let mut weighted: Vec<(Option<f64>, String)> = vec![];
+        // order below (see order_by_weight), and whether it is SUGGESTWF's.
+        let mut weighted: Vec<(Option<f64>, (String, bool))> = vec![];
         for tr in readings_with_errtype(trg, err_id, applies_deletion) {
             tracing::trace!("tr.line=\t{}", tr.line);
 
@@ -1013,17 +1073,23 @@ fn build_squiggle_replacement(
                     // already authoritative (e.g. a speller correction that only
                     // changes initial case, keskitalo -> Keskitalo); don't re-case
                     // them back to match the input, or the case-only fix is lost (#44).
-                    let form_with_casing =
-                        with_casing(tr.fixedcase || tr.suggestwf, casing.clone(), sf);
+                    let form_with_casing = with_casing(tr.fixedcase || tr.suggestwf, casing, sf);
                     tracing::debug!("After casing: '{}'", form_with_casing);
-                    weighted.push((tr.weight, form_with_casing));
+                    weighted.push((tr.weight, (form_with_casing, tr.suggestwf)));
 
                     tracing::trace!("\t\tsform=\t'{}'", sf);
                 }
             }
         }
         order_by_weight(&mut weighted);
-        rep_this_trg.extend(weighted.into_iter().map(|(_, form)| form));
+        for (_, (form, suggestwf)) in weighted {
+            if suggestwf && i == i_c {
+                reps_suggestwf.push(form.clone());
+            } else if suggestwf {
+                tracing::warn!("Saw SUGGESTWF on non-central (co-)cohort, ignoring");
+            }
+            rep_this_trg.push(form);
+        }
         beg = std::cmp::min(beg, trg_beg);
         end = std::cmp::max(end, trg_end);
         let mut reps_next = vec![];
@@ -1032,43 +1098,24 @@ fn build_squiggle_replacement(
             let pre_blank = if i == i_left || added_before_blank {
                 String::new()
             } else {
-                clean_blank(&format!("{}{}", prev_added_before_blank, trg.raw_pre_blank))
+                format!("{}{}", prev_added_before_blank, trg.pre_blank)
             };
             if rep_this_trg.is_empty() {
-                // Check if the current rep already contains this form to avoid duplication
-                let would_append =
-                    format!("{}{}{}", rep, pre_blank, trg.form.trim_end_matches('"'));
-                tracing::debug!(
-                    "Trg form: '{}', Would append: '{}'",
-                    trg.form.trim_end_matches('"'),
-                    would_append
-                );
-
-                let already_contains = rep.contains(&trg.form.trim_end_matches('"'));
-
-                if !already_contains {
-                    reps_next.push(would_append);
-                } else {
-                    reps_next.push(rep.clone());
-                }
+                reps_next.push(format!(
+                    "{}{}{}",
+                    rep,
+                    pre_blank,
+                    trg.form.trim_end_matches('"')
+                ));
             } else {
                 for form in &rep_this_trg {
-                    // Check if the suggestion already starts with the accumulated text
-                    // This happens when SUGGESTWF provides a complete correction
-                    let rep_normalized = rep.trim();
-                    if !rep_normalized.is_empty() && form.starts_with(rep_normalized) {
-                        // The suggestion already contains the accumulated text, use it as-is
-                        reps_next.push(form.clone());
-                    } else {
-                        // Normal case: concatenate accumulated text with the suggestion
-                        reps_next.push(format!("{}{}{}", rep, pre_blank, form));
-                    }
+                    reps_next.push(format!("{}{}{}", rep, pre_blank, form));
                 }
             }
         }
         reps = reps_next;
         prev_added_before_blank = if added_before_blank {
-            trg.raw_pre_blank.clone()
+            trg.pre_blank.clone()
         } else {
             String::new()
         };
@@ -1085,9 +1132,17 @@ fn build_squiggle_replacement(
     for sf in &reps {
         tracing::debug!("reps sf=\t'{}'\t{},{}", sf, beg, end);
     }
-    Some(((beg, end), reps))
+    if reps_suggestwf.is_empty() {
+        Some(((beg, end), reps))
+    } else {
+        Some(((beg, end), reps_suggestwf))
+    }
 }
 
+// [spec:drt:req:divvun.suggest.blank-lines+1]
+/// The text of one blank line, given its text after the `:` that begins it,
+/// unescaped as libdivvun's `clean_blank` unescapes it. A blank of several
+/// lines is each of its lines unescaped on its own, put together.
 fn clean_blank(raw: &str) -> String {
     let mut escaped = false;
     let mut bol = true; // at beginning of line
@@ -1115,6 +1170,7 @@ fn clean_blank(raw: &str) -> String {
     text
 }
 
+// [spec:drt:def:divvun.suggest.error-tags+1]
 fn demote_error_to_coerror(
     source: &Cohort,
     target_errtypes: &mut HashSet<String>,
@@ -1127,7 +1183,8 @@ fn demote_error_to_coerror(
     }
 }
 
-fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
+// [spec:drt:req:divvun.suggest.overlap]
+fn expand_errs(errs: &mut [GrammarErr], text: &str) {
     if errs.len() < 2 {
         return;
     }
@@ -1137,7 +1194,7 @@ fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
         let (left, right) = errs.split_at_mut(i);
         let e = &mut right[0];
         for f in left.iter().rev() {
-            if f.start < e.start && f.end >= e.start {
+            if f.start < e.start && f.end > e.start {
                 let len = e.start - f.start;
                 let add = &text[f.start..e.start];
                 e.form = format!("{}{}", add, e.form);
@@ -1154,7 +1211,7 @@ fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
         let (left, right) = errs.split_at_mut(i + 1);
         let e = &mut left[i];
         for f in right.iter() {
-            if f.end > e.end && f.start <= e.end {
+            if f.end > e.end && f.start < e.end {
                 let len = f.end - e.end;
                 let add = &text[e.end..f.end];
                 e.form = format!("{}{}", e.form, add);
@@ -1167,6 +1224,7 @@ fn expand_errs(errs: &mut Vec<GrammarErr>, text: &str) {
     }
 }
 
+// [spec:drt:def:divvun.suggest.report]
 /// Convert a byte offset to a UTF-16 code unit offset
 fn byte_to_utf16_offset(text: &str, byte_offset: usize) -> usize {
     text[..byte_offset].encode_utf16().count()
@@ -1174,15 +1232,7 @@ fn byte_to_utf16_offset(text: &str, byte_offset: usize) -> usize {
 
 #[repr(transparent)]
 #[derive(Default)]
-struct IdSet(pub HashSet<Id>);
-
-impl Deref for IdSet {
-    type Target = HashSet<Id>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
+struct IdSet(pub Vec<Id>);
 
 impl IdSet {
     fn matches(&self, id_str: &str) -> bool {
@@ -1197,17 +1247,27 @@ struct Suggester<'a> {
     generator: Arc<AnyTransducer>,
     error_mappings: Arc<IndexMap<String, Vec<Id>>>,
     ignores: IdSet,
-    includes: IdSet,
     delimiters: HashSet<String>, // run_sentence(NulAndDelimiters) will return after seeing a cohort with one of these forms
     hard_limit: usize, // run_sentence(NulAndDelimiters) will always flush after seeing this many cohorts
     generate_all_readings: bool,
 }
 
+// [spec:drt:def:divvun.suggest.report]
+/// What `divvun.suggest` outputs: the text it checked and the errors it found
+/// in it.
 #[rt_struct(module = "divvun")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GrammarOutput {
+    /// The text, rebuilt from the stream's word forms and the blanks before,
+    /// between and after them, leaving out the forms of cohorts tagged as
+    /// added (`&ADDED` and its variants) but not the blanks after them.
     pub text: String,
+    /// The errors found. Errors that overlap are each widened to cover the
+    /// other, with their suggestions widened to match.
     pub errors: Vec<GrammarErr>,
+    /// The unit of the errors' positions: `utf-16` for UTF-16 code units, as
+    /// a configured `encoding` of `utf-16` asks for, and `utf-8` for byte
+    /// offsets into the UTF-8 text, whatever else was configured.
     pub encoding: String,
 }
 
@@ -1225,7 +1285,6 @@ impl<'a> Suggester<'a> {
         fluent_loader: &'a FluentLoader,
         error_mappings: Arc<IndexMap<String, Vec<Id>>>,
         ignores: Option<IdSet>,
-        includes: Option<IdSet>,
     ) -> Self {
         Suggester {
             locales,
@@ -1235,11 +1294,11 @@ impl<'a> Suggester<'a> {
             generate_all_readings,
             hard_limit: 1000,
             ignores: ignores.unwrap_or_default(),
-            includes: includes.unwrap_or_default(),
             fluent_loader,
         }
     }
 
+    // [spec:drt:req:divvun.suggest.errors-json]
     fn find_error_id_for_tag(&self, tag: &str) -> Option<&str> {
         for (error_id, ids) in self.error_mappings.iter() {
             for id in ids {
@@ -1251,6 +1310,8 @@ impl<'a> Suggester<'a> {
         None
     }
 
+    // [spec:drt:def:divvun.suggest.report]
+    // [spec:drt:req:divvun.suggest-encoding]
     fn run(&self, text: &str, encoding: Option<&str>) -> GrammarOutput {
         tracing::debug!("run with input: {:?}", text);
         let sentence = self.run_sentence(text, FlushOn::Nul);
@@ -1262,7 +1323,8 @@ impl<'a> Suggester<'a> {
             sentence.errs.len()
         );
 
-        let output_errs: Vec<GrammarErr> = if encoding == Some("utf-16") {
+        let utf16 = encoding == Some("utf-16");
+        let output_errs: Vec<GrammarErr> = if utf16 {
             sentence
                 .errs
                 .into_iter()
@@ -1275,14 +1337,15 @@ impl<'a> Suggester<'a> {
         GrammarOutput {
             text: sentence.text,
             errors: output_errs,
-            encoding: encoding.unwrap_or("utf-8").to_string(),
+            encoding: if utf16 { "utf-16" } else { "utf-8" }.to_string(),
         }
     }
 
+    // [spec:drt:req:divvun.suggest.cg-format]
     /// Re-emit the input CG3 stream with generated suggestions appended to each
     /// cohort, for linguist-readable output (#29). The stream is round-tripped
     /// through cg3-rs (so readings and blanks are preserved verbatim); the
-    /// suggestions are generated with the same `proc_reading` path as the JSON
+    /// suggestions are generated with the same `generate_group` path as the JSON
     /// output, so the dynamic-compound handling from #31 applies here too.
     fn run_cg(&self, text: &str) -> String {
         use std::fmt::Write as _;
@@ -1325,6 +1388,10 @@ impl<'a> Suggester<'a> {
         out
     }
 
+    // [spec:drt:req:divvun.suggest.messages+1]
+    // [spec:drt:req:divvun.suggest.span+3]
+    // [spec:drt:req:divvun.suggest.span.tidy]
+    // [spec:drt:req:divvun.suggest-ignore]
     fn cohort_errs(
         &self,
         err_id: &str,
@@ -1340,11 +1407,8 @@ impl<'a> Suggester<'a> {
                 c.added,
                 AddedStatus::AddedAfterBlank | AddedStatus::AddedBeforeBlank
             )
+            || self.ignores.matches(cg3_tag)
         {
-            return None;
-        } else if self.ignores.matches(err_id) {
-            return None;
-        } else if !self.includes.is_empty() && !self.includes.matches(err_id) {
             return None;
         }
 
@@ -1352,13 +1416,13 @@ impl<'a> Suggester<'a> {
         //   {$1}  -> the error cohort's own form
         //   {$2}+ -> wordform(s) of cohorts related via a relation named "$N"
         //           (matched by MSG_TEMPLATE_REL), multiple targets joined with
-        //           ", ", across the readings carrying this error tag.
+        //           ", ", across the readings carrying this error tag or none.
         let mut args = FluentArgs::new();
         args.set("1", c.form.as_str());
 
         let mut template_args: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for r in &c.readings {
-            if !r.errtypes.contains(cg3_tag) {
+            if !r.errtypes.is_empty() && !r.errtypes.contains(cg3_tag) {
                 continue;
             }
             for (rel_name, target_id) in &r.rels {
@@ -1402,9 +1466,9 @@ impl<'a> Suggester<'a> {
             // If there are LEFT/RIGHT added relations, add suggestions with those concatenated to our form
             // TODO: What about our current suggestions of the same error tag? Currently just using wordform
             let squiggle = squiggle_bounds(&r.rels, sentence, i_c);
-            if let Some((bounds, sforms)) = build_squiggle_replacement(
-                r, cg3_tag, i_c, c, sentence, start, end, squiggle.0, squiggle.1,
-            ) {
+            if let Some((bounds, sforms)) =
+                build_squiggle_replacement(r, cg3_tag, i_c, c, sentence, (start, end), squiggle)
+            {
                 start = bounds.0;
                 end = bounds.1;
                 suggestions.extend(sforms);
@@ -1433,6 +1497,9 @@ impl<'a> Suggester<'a> {
         })
     }
 
+    // [spec:drt:def:divvun.suggest.error-tags+1]
+    // [spec:drt:req:divvun.suggest.errors-json]
+    // [spec:drt:req:divvun.suggest.per-reading]
     fn mk_errs(&self, sentence: &mut Sentence) {
         tracing::debug!("mk_errs {:?}", sentence.text);
         let text = &sentence.text;
@@ -1446,13 +1513,13 @@ impl<'a> Suggester<'a> {
         let mut targets_to_demote = Vec::new();
         for i_c in 0..sentence.cohorts.len() {
             for reading in &sentence.cohorts[i_c].readings {
-                for (rel_name, &target_id) in &reading.rels {
-                    if LEFT_RIGHT_DELETE_REL.is_match(rel_name) {
-                        if let Some(&i_t) = sentence.ids_cohorts.get(&target_id) {
-                            if i_t < sentence.cohorts.len() && i_t != i_c {
-                                targets_to_demote.push((i_t, i_c));
-                            }
-                        }
+                for (rel_name, target_id) in &reading.rels {
+                    if LEFT_RIGHT_DELETE_REL.is_match(rel_name)
+                        && let Some(&i_t) = sentence.ids_cohorts.get(target_id)
+                        && i_t < sentence.cohorts.len()
+                        && i_t != i_c
+                    {
+                        targets_to_demote.push((i_t, i_c));
                     }
                 }
             }
@@ -1511,14 +1578,18 @@ impl<'a> Suggester<'a> {
         }
         sentence.errs.extend(errs);
         // Postprocessing for overlapping errors:
-        expand_errs(&mut sentence.errs, &text);
+        expand_errs(&mut sentence.errs, text);
     }
 
+    // [spec:drt:sem:divvun.suggest+3]
+    // [spec:drt:req:divvun.suggest.libdivvun-parity+1]
+    // [spec:drt:req:divvun.suggest.blank-lines+1]
+    // [spec:drt:req:divvun.suggest.added-blank]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
-        let input = cg3::Output::new(reader.trim());
+        let input = cg3::Output::new(reader);
         let mut sentence = Sentence::default();
         let mut pos = 0;
-        let mut raw_blank = String::new(); // Accumulated blank for next cohort
+        let mut blank = String::new(); // Accumulated blank for next cohort, unescaped
         let mut current_cohort: Option<Cohort> = None; // Current cohort being built (delayed save pattern)
 
         tracing::debug!("run_sentence with reader length: {}", reader.len());
@@ -1536,20 +1607,24 @@ impl<'a> Suggester<'a> {
                 cg3::Block::Cohort(cg_cohort) => {
                     tracing::debug!("Processing cohort: {:?}", cg_cohort.word_form);
 
+                    if current_cohort.is_none() {
+                        // The blank before the first cohort is text too, so
+                        // that positions count from the start of the input.
+                        sentence.text.push_str(&blank);
+                        pos += blank.len();
+                    }
                     // Save the previous cohort if we have one (delayed save pattern)
                     if let Some(mut cohort) = current_cohort.take() {
                         cohort.pos = pos;
 
-                        // Add cohort form to text and update position
+                        // An added cohort's form is not in the text, but
+                        // the blank after it is, as in libdivvun.
                         if cohort.added == AddedStatus::NotAdded {
                             sentence.text.push_str(&cohort.form);
                             pos += cohort.form.len();
-
-                            // Add to sentence text and update position
-                            let clean = clean_blank(&raw_blank);
-                            sentence.text.push_str(&clean);
-                            pos += clean.len();
                         }
+                        sentence.text.push_str(&blank);
+                        pos += blank.len();
 
                         // Track ID mapping before pushing
                         if cohort.id != 0 {
@@ -1561,8 +1636,8 @@ impl<'a> Suggester<'a> {
                     }
 
                     // The accumulated blank belongs *before* the cohort we're about to
-                    // build (raw_pre_blank), not after the one we just saved.
-                    let pre_blank = std::mem::take(&mut raw_blank);
+                    // build (pre_blank), not after the one we just saved.
+                    let pre_blank = std::mem::take(&mut blank);
                     current_cohort = Some(self.process_cohort(&cg_cohort, pos, pre_blank));
 
                     // Check for flushing conditions
@@ -1593,19 +1668,17 @@ impl<'a> Suggester<'a> {
                 }
                 cg3::Block::Escaped(escaped) => {
                     tracing::debug!("Accumulating escaped block: {:?}", escaped);
-                    raw_blank.push_str(&escaped);
+                    blank.push_str(&clean_blank(escaped));
                 }
             }
         }
 
-        // Save final cohort if we have one (matching C++ end-of-input handling)
+        // The blank still accumulated here trails the last cohort, or is all
+        // the input when it has no cohort.
         if let Some(mut cohort) = current_cohort {
             cohort.pos = pos;
 
-            // Its raw_pre_blank was already set when the cohort was created; the
-            // blank still accumulated here trails the last cohort (raw_final_blank).
-
-            // Add cohort form to text. Nothing follows it, so unlike the loop
+            // Nothing is positioned after the last cohort, so unlike the loop
             // above this does not advance `pos`.
             if cohort.added == AddedStatus::NotAdded {
                 sentence.text.push_str(&cohort.form);
@@ -1619,39 +1692,40 @@ impl<'a> Suggester<'a> {
             }
             sentence.cohorts.push(cohort);
         }
-
-        // Store any remaining blank as final blank
-        sentence.raw_final_blank = raw_blank;
+        sentence.text.push_str(&blank);
 
         self.mk_errs(&mut sentence);
         sentence
     }
 
-    fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, raw_pre_blank: String) -> Cohort {
+    // [spec:drt:def:divvun.suggest.error-tags+1]
+    // [spec:drt:req:divvun.suggest.per-reading]
+    fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, pre_blank: String) -> Cohort {
         let mut cohort = Cohort {
             form: cg_cohort.word_form.to_string(),
             pos,
-            raw_pre_blank,
+            pre_blank,
             ..Default::default()
         };
-
-        // Process the cohort as a whole to get a single reading
-        let reading = proc_reading(&self.generator, cg_cohort, self.generate_all_readings);
-
-        // Accumulate error types from the reading
-        cohort.errtypes.extend(reading.errtypes.iter().cloned());
-        cohort.coerrtypes.extend(reading.coerrtypes.iter().cloned());
-
-        // Use reading ID if cohort doesn't have one
-        if reading.id != 0 {
-            cohort.id = reading.id;
+        let subs: Vec<Reading> = cg_cohort
+            .readings
+            .iter()
+            .map(|r| proc_subreading(r, self.generate_all_readings))
+            .collect();
+        for group in group_readings(cg_cohort) {
+            let Some(reading) = proc_reading(&self.generator, cg_cohort, &subs, &group) else {
+                continue;
+            };
+            cohort.errtypes.extend(reading.errtypes.iter().cloned());
+            cohort.coerrtypes.extend(reading.coerrtypes.iter().cloned());
+            if reading.id != 0 {
+                cohort.id = reading.id;
+            }
+            if reading.added != AddedStatus::NotAdded {
+                cohort.added = reading.added;
+            }
+            cohort.readings.push(reading);
         }
-
-        // Use reading added status
-        cohort.added = reading.added;
-
-        cohort.readings.push(reading);
-
         cohort
     }
 }
@@ -1713,33 +1787,29 @@ mod order_by_weight_tests {
 }
 
 #[cfg(test)]
-mod dedup_tests {
-    use super::dedup_keep_first;
+mod dedup_tests;
 
-    fn v(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| s.to_string()).collect()
-    }
+#[cfg(test)]
+mod blank_tests;
 
-    #[test]
-    fn drops_non_adjacent_repeats() {
-        // The real shape: two analysis groups of one lemma generate the same
-        // form with a third form between them. Vec::dedup keeps both.
-        let mut items = v(&["háliidat", "háliidit", "háliidedjet", "háliidit"]);
-        dedup_keep_first(&mut items);
-        assert_eq!(items, v(&["háliidat", "háliidit", "háliidedjet"]));
-    }
+#[cfg(test)]
+mod encoding_tests;
 
-    #[test]
-    fn keeps_first_occurrence_position() {
-        let mut items = v(&["b", "a", "b", "c"]);
-        dedup_keep_first(&mut items);
-        assert_eq!(items, v(&["b", "a", "c"]));
-    }
+#[cfg(test)]
+#[cfg(feature = "fs")]
+pub(crate) mod fixture_tests;
 
-    #[test]
-    fn leaves_a_list_without_repeats_alone() {
-        let mut items = v(&["a", "b", "c"]);
-        dedup_keep_first(&mut items);
-        assert_eq!(items, v(&["a", "b", "c"]));
-    }
-}
+#[cfg(test)]
+mod ignore_tests;
+
+#[cfg(test)]
+mod relations_tests;
+
+#[cfg(test)]
+mod span_tests;
+
+#[cfg(test)]
+mod test_support;
+
+#[cfg(test)]
+mod weights_tests;

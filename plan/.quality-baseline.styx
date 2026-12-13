@@ -1,0 +1,477 @@
+generated_at 2026-11-20T17:22:52.591817Z
+
+seal 1decb6be75dcf2e2
+
+files (
+    {path BOOK.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path BOOK_STATUS.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path CLAUDE.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path Cargo.toml, code_loc 166, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/Package.swift, code_loc 23, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/Sources/DivvunRuntime/SwiftBridgeCore.swift, code_loc 1099, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/Sources/DivvunRuntime/divvun-runtime.swift, code_loc 131, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/Sources/SwiftBridgeCore.h, code_loc 142, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/Sources/divvun-runtime.h, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/example/Package.swift, code_loc 14, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path DivvunRuntime/example/Sources/Example/main.swift, code_loc 2, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path PIPELINES.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path TODO.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path badjel.txt, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/c/divvun_runtime.h, code_loc 38, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/deno/deno.jsonc, code_loc 15, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/deno/mod.ts, code_loc 244, function_count 19, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/deno/test/mod.ts, code_loc 18, function_count 3, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/example/test.ts, code_loc 13, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/fixtures/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/fixtures/cg3/pipeline.json, code_loc 19, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/fixtures/trickle/pipeline.json, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/Module.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/build.gradle.kts, code_loc 47, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/gradle/libs.versions.toml, code_loc 13, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/gradlew, code_loc 103, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/gradlew.bat, code_loc 64, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/settings.gradle.kts, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/Bundle.java, code_loc 78, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/Calls.java, code_loc 64, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/DivvunRuntimeException.java, code_loc 10, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/DivvunRuntimeLibrary.java, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/ErrorCallback.java, code_loc 7, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/Handle.java, code_loc 53, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/PipelineHandle.java, code_loc 27, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/PipelineResponse.java, code_loc 25, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/internal/RustSlice.java, code_loc 32, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/internal/SizeT.java, code_loc 12, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/internal/package-info.java, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/package-info.java, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/java/src/test/java/no/divvun/runtime/BundleTest.java, code_loc 179, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/python/__init__.py, code_loc 34, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/python/divvun_runtime.py, code_loc 191, function_count 27, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/python/example.py, code_loc 54, function_count 3, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Package.swift, code_loc 30, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Sources/DivvunRuntime/Bundle.swift, code_loc 75, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Sources/DivvunRuntime/Calls.swift, code_loc 59, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Sources/DivvunRuntime/DivvunRuntime.docc/DivvunRuntime.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Sources/DivvunRuntime/DivvunRuntimeError.swift, code_loc 13, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Sources/DivvunRuntime/PipelineHandle.swift, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Sources/DivvunRuntime/PipelineResponse.swift, code_loc 16, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path bindings/swift/Tests/DivvunRuntimeTests/DivvunRuntimeTests.swift, code_loc 135, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path blanktag.cpp, code_loc 175, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path book/src/grammar/error-system.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path build.rs, code_loc 80, function_count 4, max_cyclomatic 7, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/Cargo.toml, code_loc 51, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/build.rs, code_loc 26, function_count 1, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/exported_symbols.txt, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/cli.rs, code_loc 95, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/bundle.rs, code_loc 189, function_count 3, max_cyclomatic 17, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/init.rs, code_loc 33, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/list.rs, code_loc 105, function_count 1, max_cyclomatic 18, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/mod.rs, code_loc 8, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/playground.rs, code_loc 45, function_count 2, max_cyclomatic 7, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/run.rs, code_loc 661, function_count 12, max_cyclomatic 53, duplicate_memberships 2, trivial_function_count 0}
+    {path cli/src/command/sync.rs, code_loc 48, function_count 1, max_cyclomatic 6, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/test.rs, code_loc 72, function_count 2, max_cyclomatic 11, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/command/utils.rs, code_loc 57, function_count 1, max_cyclomatic 10, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/deno_rt.rs, code_loc 146, function_count 3, max_cyclomatic 8, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/lib.rs, code_loc 61, function_count 1, max_cyclomatic 16, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/main.rs, code_loc 24, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path cli/src/shell.rs, code_loc 560, function_count 48, max_cyclomatic 9, duplicate_memberships 21, trivial_function_count 0}
+    {path crates/divvun-runtime-ffi/Cargo.toml, code_loc 20, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/divvun-runtime-ffi/src/lib.rs, code_loc 2, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/Cargo.toml, code_loc 27, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/examples/js_fixtures.rs, code_loc 172, function_count 8, max_cyclomatic 4, duplicate_memberships 2, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/bundle.rs, code_loc 66, function_count 4, max_cyclomatic 2, duplicate_memberships 2, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/error.rs, code_loc 92, function_count 7, max_cyclomatic 7, duplicate_memberships 1, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/lib.rs, code_loc 37, function_count 2, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/pipeline.rs, code_loc 131, function_count 9, max_cyclomatic 5, duplicate_memberships 2, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/runtime.rs, code_loc 62, function_count 5, max_cyclomatic 3, duplicate_memberships 5, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/sink.js, code_loc 13, function_count 4, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/sink.rs, code_loc 153, function_count 15, max_cyclomatic 3, duplicate_memberships 4, trivial_function_count 0}
+    {path crates/divvun-runtime-wasm/src/test_hooks.rs, code_loc 30, function_count 5, max_cyclomatic 6, duplicate_memberships 2, trivial_function_count 1}
+    {path crates/syntax-highlight/Cargo.toml, code_loc 15, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/syntax-highlight/examples/html_demo.rs, code_loc 10, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/syntax-highlight/examples/terminal_demo.rs, code_loc 19, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/syntax-highlight/src/highlight.rs, code_loc 161, function_count 10, max_cyclomatic 4, duplicate_memberships 5, trivial_function_count 0}
+    {path crates/syntax-highlight/src/html.rs, code_loc 28, function_count 1, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/syntax-highlight/src/lib.rs, code_loc 24, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path crates/syntax-highlight/src/terminal.rs, code_loc 89, function_count 3, max_cyclomatic 14, duplicate_memberships 0, trivial_function_count 0}
+    {path derp2/pipeline.json, code_loc 20, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path derp2/pipeline.ts, code_loc 7, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/bundles.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/cli.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/embedding/index.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/embedding/java.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/embedding/javascript.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/embedding/rust.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/embedding/swift.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/grammar/config.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/grammar/error-system.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/grammar/example.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/grammar/index.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/index.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/installation.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/modules.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/pipelines.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/quick-start.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/reference/configuration.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/reference/index.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/reference/troubleshooting.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/tts/example.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/docs/tts/index.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path docs/mkdocs.yml, code_loc 68, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path errors-en.ftl, code_loc 31, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path errors-fo.ftl, code_loc 31, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path errors-sma.ftl, code_loc 31, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path errors-smj.ftl, code_loc 31, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path errors.json, code_loc 75, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path examples/binding_fixtures.rs, code_loc 36, function_count 1, max_cyclomatic 3, duplicate_memberships 0, trivial_function_count 0}
+    {path examples/cgspell_is_correct.rs, code_loc 17, function_count 1, max_cyclomatic 2, duplicate_memberships 0, trivial_function_count 0}
+    {path examples/core_cache_probe.rs, code_loc 51, function_count 2, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path examples/pipeline_api.rs, code_loc 8, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path examples/pmatch_residency.rs, code_loc 143, function_count 8, max_cyclomatic 7, duplicate_memberships 3, trivial_function_count 0}
+    {path examples/tokenize_fixture.rs, code_loc 29, function_count 1, max_cyclomatic 5, duplicate_memberships 0, trivial_function_count 0}
+    {path fieldbook.styx, code_loc 40, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path font/IosevkaTermSS14.css, code_loc 704, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path generated/SwiftBridgeCore.h, code_loc 142, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path generated/SwiftBridgeCore.swift, code_loc 1099, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path generated/divvun-runtime/divvun-runtime.h, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path generated/divvun-runtime/divvun-runtime.swift, code_loc 131, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/Cargo.toml, code_loc 15, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/FORMATS.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/bench.sh, code_loc 40, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/ack.jq, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/add.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/ball.jq, code_loc 14, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/ball.sh, code_loc 12, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/benches.json, code_loc 26, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/bf.jq, code_loc 35, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/cumsum-xy.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/cumsum.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/ex-implode.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/from.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/group-by.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/kv-entries.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/kv-update.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/kv.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/last.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/min-max.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/pyramid.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/range-prop.jq, code_loc 5, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/reduce-update.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/reduce.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/repeat.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/reverse.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/sort.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/to-fromjson.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/tree-contains.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/tree-flatten.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/tree-paths.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/tree-update.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/try-catch.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/examples/upto.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/Cargo.toml, code_loc 24, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/examples/parse.rs, code_loc 7, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/fuzz/Cargo.toml, code_loc 34, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/fuzz/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/fuzz/fuzz_targets/data.rs, code_loc 16, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/fuzz/fuzz_targets/load_and_compile.rs, code_loc 17, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/fuzz/fuzz_targets/parse_tokens.rs, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/fuzz/init_corpus.sh, code_loc 16, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/box_iter.rs, code_loc 56, function_count 7, max_cyclomatic 3, duplicate_memberships 4, trivial_function_count 1}
+    {path jaq/jaq-core/src/compile.rs, code_loc 671, function_count 51, max_cyclomatic 44, duplicate_memberships 4, trivial_function_count 0}
+    {path jaq/jaq-core/src/data.rs, code_loc 18, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/exn.rs, code_loc 116, function_count 13, max_cyclomatic 5, duplicate_memberships 3, trivial_function_count 2}
+    {path jaq/jaq-core/src/filter.rs, code_loc 604, function_count 36, max_cyclomatic 38, duplicate_memberships 6, trivial_function_count 1}
+    {path jaq/jaq-core/src/fold.rs, code_loc 48, function_count 1, max_cyclomatic 14, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/into_iter.rs, code_loc 52, function_count 5, max_cyclomatic 3, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq-core/src/lib.rs, code_loc 57, function_count 3, max_cyclomatic 3, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/load/arbitrary.rs, code_loc 28, function_count 2, max_cyclomatic 9, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/load/lex.rs, code_loc 280, function_count 21, max_cyclomatic 15, duplicate_memberships 1, trivial_function_count 0}
+    {path jaq/jaq-core/src/load/mod.rs, code_loc 309, function_count 19, max_cyclomatic 7, duplicate_memberships 8, trivial_function_count 1}
+    {path jaq/jaq-core/src/load/parse.rs, code_loc 654, function_count 44, max_cyclomatic 39, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq-core/src/load/prec_climb.rs, code_loc 69, function_count 6, max_cyclomatic 7, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/load/test.rs, code_loc 23, function_count 2, max_cyclomatic 2, duplicate_memberships 0, trivial_function_count 1}
+    {path jaq/jaq-core/src/ops.rs, code_loc 67, function_count 4, max_cyclomatic 7, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq-core/src/path.rs, code_loc 197, function_count 19, max_cyclomatic 6, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq-core/src/rc_lazy_list.rs, code_loc 46, function_count 5, max_cyclomatic 3, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/rc_list.rs, code_loc 85, function_count 12, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/src/stack.rs, code_loc 25, function_count 2, max_cyclomatic 6, duplicate_memberships 0, trivial_function_count 1}
+    {path jaq/jaq-core/src/val.rs, code_loc 57, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/tests/common/mod.rs, code_loc 29, function_count 4, max_cyclomatic 1, duplicate_memberships 3, trivial_function_count 2}
+    {path jaq/jaq-core/tests/path.rs, code_loc 131, function_count 9, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-core/tests/tests.rs, code_loc 404, function_count 13, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/Cargo.toml, code_loc 40, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/src/cbor.rs, code_loc 198, function_count 14, max_cyclomatic 18, duplicate_memberships 3, trivial_function_count 1}
+    {path jaq/jaq-json/src/defs.jq, code_loc 9, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/src/formats.rs, code_loc 115, function_count 11, max_cyclomatic 2, duplicate_memberships 30, trivial_function_count 0}
+    {path jaq/jaq-json/src/funs.rs, code_loc 126, function_count 9, max_cyclomatic 9, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq-json/src/json.rs, code_loc 98, function_count 7, max_cyclomatic 16, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/src/lib.rs, code_loc 597, function_count 60, max_cyclomatic 21, duplicate_memberships 17, trivial_function_count 2}
+    {path jaq/jaq-json/src/num.rs, code_loc 309, function_count 27, max_cyclomatic 13, duplicate_memberships 2, trivial_function_count 1}
+    {path jaq/jaq-json/src/serde_json.rs, code_loc 48, function_count 3, max_cyclomatic 10, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/src/toml.rs, code_loc 122, function_count 13, max_cyclomatic 9, duplicate_memberships 2, trivial_function_count 1}
+    {path jaq/jaq-json/src/write.rs, code_loc 103, function_count 3, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/src/xml.rs, code_loc 395, function_count 16, max_cyclomatic 29, duplicate_memberships 1, trivial_function_count 0}
+    {path jaq/jaq-json/src/yaml.rs, code_loc 230, function_count 23, max_cyclomatic 13, duplicate_memberships 5, trivial_function_count 0}
+    {path jaq/jaq-json/tests/common/mod.rs, code_loc 32, function_count 4, max_cyclomatic 1, duplicate_memberships 3, trivial_function_count 2}
+    {path jaq/jaq-json/tests/defs.rs, code_loc 113, function_count 5, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/tests/formats.rs, code_loc 98, function_count 6, max_cyclomatic 2, duplicate_memberships 0, trivial_function_count 1}
+    {path jaq/jaq-json/tests/funs.rs, code_loc 179, function_count 4, max_cyclomatic 1, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq-json/tests/toml/test.json, code_loc 33, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/tests/toml/test.toml, code_loc 14, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-json/tests/xml/test.json, code_loc 43, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/Cargo.toml, code_loc 29, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/github-mark-white.svg, code_loc 8, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/index.html, code_loc 84, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/jaq.svg, code_loc 14, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/src/lib.rs, code_loc 395, function_count 26, max_cyclomatic 12, duplicate_memberships 16, trivial_function_count 0}
+    {path jaq/jaq-play/src/main.js, code_loc 66, function_count 8, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/src/style.css, code_loc 134, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-play/src/worker.js, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/Cargo.toml, code_loc 32, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/src/defs.jq, code_loc 128, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/src/input.rs, code_loc 40, function_count 5, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 1}
+    {path jaq/jaq-std/src/lib.rs, code_loc 725, function_count 49, max_cyclomatic 6, duplicate_memberships 45, trivial_function_count 2}
+    {path jaq/jaq-std/src/math.rs, code_loc 87, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/src/regex.rs, code_loc 139, function_count 10, max_cyclomatic 11, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/src/time.rs, code_loc 93, function_count 10, max_cyclomatic 3, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/tests/common/mod.rs, code_loc 32, function_count 4, max_cyclomatic 1, duplicate_memberships 3, trivial_function_count 2}
+    {path jaq/jaq-std/tests/defs.rs, code_loc 310, function_count 12, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq-std/tests/funs.rs, code_loc 294, function_count 14, max_cyclomatic 1, duplicate_memberships 7, trivial_function_count 0}
+    {path jaq/jaq/Cargo.toml, code_loc 30, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/src/cli.rs, code_loc 235, function_count 14, max_cyclomatic 28, duplicate_memberships 2, trivial_function_count 0}
+    {path jaq/jaq/src/filter.rs, code_loc 199, function_count 11, max_cyclomatic 5, duplicate_memberships 7, trivial_function_count 0}
+    {path jaq/jaq/src/funs.rs, code_loc 97, function_count 7, max_cyclomatic 11, duplicate_memberships 1, trivial_function_count 0}
+    {path jaq/jaq/src/help.txt, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/src/main.rs, code_loc 238, function_count 10, max_cyclomatic 12, duplicate_memberships 4, trivial_function_count 0}
+    {path jaq/jaq/src/read.rs, code_loc 75, function_count 8, max_cyclomatic 8, duplicate_memberships 1, trivial_function_count 0}
+    {path jaq/jaq/src/style.rs, code_loc 41, function_count 4, max_cyclomatic 2, duplicate_memberships 1, trivial_function_count 0}
+    {path jaq/jaq/src/write.rs, code_loc 139, function_count 9, max_cyclomatic 12, duplicate_memberships 4, trivial_function_count 0}
+    {path jaq/jaq/tests/a.jq, code_loc 7, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/tests/b.jq, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/tests/data.json, code_loc 2, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/tests/golden.rs, code_loc 154, function_count 1, max_cyclomatic 2, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/tests/mods/c.jq, code_loc 4, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path jaq/jaq/tests/mods/d.jq, code_loc 2, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/build.mjs, code_loc 114, function_count 9, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/check.sh, code_loc 3, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/deno.json, code_loc 13, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/binding.ts, code_loc 9, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/bundle.ts, code_loc 50, function_count 5, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/core.test.ts, code_loc 116, function_count 5, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/core.ts, code_loc 201, function_count 20, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/errors.ts, code_loc 37, function_count 4, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/glue-stub.d.ts, code_loc 8, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/glue.ts, code_loc 34, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/handle.ts, code_loc 35, function_count 7, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/index.ts, code_loc 20, function_count 4, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/logging.ts, code_loc 36, function_count 3, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/package-core.ts, code_loc 10, function_count 2, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/package.json, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/pipeline.test.ts, code_loc 100, function_count 4, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/pipeline.ts, code_loc 66, function_count 8, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/testing.ts, code_loc 24, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/tsconfig.json, code_loc 19, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/runtime/tsconfig.test.json, code_loc 4, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/test/browser.mjs, code_loc 121, function_count 4, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/test/e2e.test.ts, code_loc 29, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/test/fake-glue.ts, code_loc 100, function_count 19, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/test/module-contents.ts, code_loc 134, function_count 10, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/test/runner.mjs, code_loc 9, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path js/test/scenario.mjs, code_loc 201, function_count 8, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path macros/Cargo.toml, code_loc 11, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path macros/src/lib.rs, code_loc 469, function_count 8, max_cyclomatic 46, duplicate_memberships 2, trivial_function_count 0}
+    {path mini-tts.c, code_loc 61, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path norm.cpp, code_loc 705, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path pipeline_description.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path plan/main.styx, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path play-sound.ps1, code_loc 4, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/PLAN.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/deno.json, code_loc 32, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/index.html, code_loc 13, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/public/fonts/iosevka/README.md, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/Cargo.toml, code_loc 34, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/build.rs, code_loc 4, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/capabilities/default.json, code_loc 15, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/Contents.json, code_loc 116, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/gen/apple/Assets.xcassets/Contents.json, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/gen/apple/Sources/divvun-rt-playground/bindings/bindings.h, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/gen/apple/Sources/divvun-rt-playground/main.mm, code_loc 5, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/gen/apple/project.yml, code_loc 88, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/src/commands.rs, code_loc 954, function_count 25, max_cyclomatic 14, duplicate_memberships 4, trivial_function_count 0}
+    {path playground/src-tauri/src/lib.rs, code_loc 153, function_count 3, max_cyclomatic 9, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/src/main.rs, code_loc 4, function_count 1, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 1}
+    {path playground/src-tauri/src/state.rs, code_loc 69, function_count 5, max_cyclomatic 1, duplicate_memberships 2, trivial_function_count 0}
+    {path playground/src-tauri/src/syntax.rs, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src-tauri/tauri.conf.json, code_loc 41, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/App.css, code_loc 891, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/App.tsx, code_loc 35, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/ConfigEditor.tsx, code_loc 149, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/FluentTester.tsx, code_loc 254, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/InputEditor.tsx, code_loc 32, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/InteractiveOutput.tsx, code_loc 35, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/PipelineOutput.tsx, code_loc 252, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/TabBar.tsx, code_loc 50, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/components/TabContent.tsx, code_loc 248, function_count 7, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/contexts/TabContext.tsx, code_loc 25, function_count 2, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/contexts/WindowContext.tsx, code_loc 133, function_count 3, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/main.tsx, code_loc 3, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/src/types.ts, code_loc 69, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path playground/vite.config.ts, code_loc 22, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path src/ast/mod.rs, code_loc 649, function_count 26, max_cyclomatic 15, duplicate_memberships 8, trivial_function_count 0}
+    {path src/bundle.rs, code_loc 203, function_count 22, max_cyclomatic 2, duplicate_memberships 10, trivial_function_count 4}
+    {path src/ffi.rs, code_loc 235, function_count 22, max_cyclomatic 7, duplicate_memberships 7, trivial_function_count 1}
+    {path src/init.ts, code_loc 120, function_count 8, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path src/lib.rs, code_loc 81, function_count 3, max_cyclomatic 2, duplicate_memberships 0, trivial_function_count 0}
+    {path src/modules/cg3.rs, code_loc 1462, function_count 72, max_cyclomatic 17, duplicate_memberships 13, trivial_function_count 1}
+    {path src/modules/cg3_util.rs, code_loc 56, function_count 8, max_cyclomatic 3, duplicate_memberships 8, trivial_function_count 0}
+    {path src/modules/debug.rs, code_loc 208, function_count 6, max_cyclomatic 12, duplicate_memberships 0, trivial_function_count 0}
+    {path src/modules/divvun/blanktag.rs, code_loc 196, function_count 6, max_cyclomatic 11, duplicate_memberships 2, trivial_function_count 0}
+    {path src/modules/divvun/cgspell.rs, code_loc 570, function_count 31, max_cyclomatic 10, duplicate_memberships 6, trivial_function_count 0}
+    {path src/modules/divvun/mod.rs, code_loc 6, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path src/modules/divvun/suggest.rs, code_loc 1548, function_count 52, max_cyclomatic 80, duplicate_memberships 17, trivial_function_count 2}
+    {path src/modules/example.rs, code_loc 67, function_count 6, max_cyclomatic 1, duplicate_memberships 2, trivial_function_count 0}
+    {path src/modules/hfst.rs, code_loc 717, function_count 33, max_cyclomatic 41, duplicate_memberships 15, trivial_function_count 0}
+    {path src/modules/jq.rs, code_loc 74, function_count 3, max_cyclomatic 6, duplicate_memberships 1, trivial_function_count 0}
+    {path src/modules/mod.rs, code_loc 1239, function_count 61, max_cyclomatic 16, duplicate_memberships 10, trivial_function_count 1}
+    {path src/modules/runtime.rs, code_loc 50, function_count 3, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path src/modules/speech.rs, code_loc 1190, function_count 37, max_cyclomatic 18, duplicate_memberships 6, trivial_function_count 0}
+    {path src/modules/spell.rs, code_loc 87, function_count 3, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 0}
+    {path src/modules/ssml.rs, code_loc 43, function_count 3, max_cyclomatic 1, duplicate_memberships 1, trivial_function_count 0}
+    {path src/ts.rs, code_loc 412, function_count 9, max_cyclomatic 29, duplicate_memberships 0, trivial_function_count 0}
+    {path src/util/asset_cache.rs, code_loc 97, function_count 9, max_cyclomatic 2, duplicate_memberships 1, trivial_function_count 1}
+    {path src/util/fluent_loader.rs, code_loc 414, function_count 21, max_cyclomatic 9, duplicate_memberships 4, trivial_function_count 0}
+    {path src/util/mod.rs, code_loc 100, function_count 8, max_cyclomatic 6, duplicate_memberships 5, trivial_function_count 0}
+    {path src/util/thread/mod.rs, code_loc 67, function_count 6, max_cyclomatic 1, duplicate_memberships 0, trivial_function_count 1}
+    {path src/util/thread/pool.rs, code_loc 72, function_count 6, max_cyclomatic 3, duplicate_memberships 0, trivial_function_count 0}
+    {path src/util/thread/web.rs, code_loc 138, function_count 7, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path src/util/thread/worker.js, code_loc 21, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path src/util/time.rs, code_loc 11, function_count 3, max_cyclomatic 1, duplicate_memberships 2, trivial_function_count 1}
+    {path src/util/worker.rs, code_loc 181, function_count 11, max_cyclomatic 4, duplicate_memberships 4, trivial_function_count 0}
+    {path suggest.cpp, code_loc 1150, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 1}
+    {path test.ts, code_loc 24, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path test_ast.ts, code_loc 8, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path test_cg3_highlight.txt, code_loc 0, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path test_pipeline.ts, code_loc 7, function_count 1, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path tests/memory_bundle.rs, code_loc 78, function_count 4, max_cyclomatic 3, duplicate_memberships 0, trivial_function_count 0}
+    {path tests/pipeline_inputs.rs, code_loc 136, function_count 8, max_cyclomatic 4, duplicate_memberships 0, trivial_function_count 0}
+    {path x, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path x.ps1, code_loc 1, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path xml-conv/Cargo.toml, code_loc 16, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+    {path xml-conv/src/fluent.rs, code_loc 142, function_count 6, max_cyclomatic 8, duplicate_memberships 0, trivial_function_count 0}
+    {path xml-conv/src/kdl.rs, code_loc 77, function_count 5, max_cyclomatic 4, duplicate_memberships 1, trivial_function_count 0}
+    {path xml-conv/src/lib.rs, code_loc 372, function_count 19, max_cyclomatic 12, duplicate_memberships 8, trivial_function_count 0}
+    {path xml-conv/src/main.rs, code_loc 123, function_count 1, max_cyclomatic 15, duplicate_memberships 0, trivial_function_count 0}
+    {path xml-conv/src/mangle.rs, code_loc 141, function_count 4, max_cyclomatic 13, duplicate_memberships 1, trivial_function_count 0}
+    {path xml-conv/src/validate.rs, code_loc 71, function_count 4, max_cyclomatic 7, duplicate_memberships 1, trivial_function_count 0}
+    {path xml-conv/test.xml, code_loc 48, function_count 0, max_cyclomatic 0, duplicate_memberships 0, trivial_function_count 0}
+)
+
+directories (
+    {path "", test_ratio_milli 9}
+    {path DivvunRuntime, test_ratio_milli 0}
+    {path DivvunRuntime/Sources, test_ratio_milli 0}
+    {path DivvunRuntime/Sources/DivvunRuntime, test_ratio_milli 0}
+    {path DivvunRuntime/example, test_ratio_milli 0}
+    {path DivvunRuntime/example/Sources/Example, test_ratio_milli 0}
+    {path bindings/c, test_ratio_milli 0}
+    {path bindings/deno, test_ratio_milli 0}
+    {path bindings/deno/test, test_ratio_milli 0}
+    {path bindings/example, test_ratio_milli 0}
+    {path bindings/fixtures, test_ratio_milli 0}
+    {path bindings/fixtures/cg3, test_ratio_milli 0}
+    {path bindings/fixtures/trickle, test_ratio_milli 0}
+    {path bindings/java, test_ratio_milli 0}
+    {path bindings/java/gradle, test_ratio_milli 0}
+    {path bindings/java/src/main/java/no/divvun/runtime, test_ratio_milli 0}
+    {path bindings/java/src/main/java/no/divvun/runtime/internal, test_ratio_milli 0}
+    {path bindings/java/src/test/java/no/divvun/runtime, test_ratio_milli 0}
+    {path bindings/python, test_ratio_milli 0}
+    {path bindings/swift, test_ratio_milli 0}
+    {path bindings/swift/Sources/DivvunRuntime, test_ratio_milli 0}
+    {path bindings/swift/Sources/DivvunRuntime/DivvunRuntime.docc, test_ratio_milli 0}
+    {path bindings/swift/Tests/DivvunRuntimeTests, test_ratio_milli 0}
+    {path book/src/grammar, test_ratio_milli 0}
+    {path cli, test_ratio_milli 0}
+    {path cli/src, test_ratio_milli 0}
+    {path cli/src/command, test_ratio_milli 25}
+    {path crates/divvun-runtime-ffi, test_ratio_milli 0}
+    {path crates/divvun-runtime-ffi/src, test_ratio_milli 0}
+    {path crates/divvun-runtime-wasm, test_ratio_milli 0}
+    {path crates/divvun-runtime-wasm/examples, test_ratio_milli 0}
+    {path crates/divvun-runtime-wasm/src, test_ratio_milli 86}
+    {path crates/syntax-highlight, test_ratio_milli 0}
+    {path crates/syntax-highlight/examples, test_ratio_milli 0}
+    {path crates/syntax-highlight/src, test_ratio_milli 0}
+    {path derp2, test_ratio_milli 0}
+    {path docs, test_ratio_milli 0}
+    {path docs/docs, test_ratio_milli 0}
+    {path docs/docs/embedding, test_ratio_milli 0}
+    {path docs/docs/grammar, test_ratio_milli 0}
+    {path docs/docs/reference, test_ratio_milli 0}
+    {path docs/docs/tts, test_ratio_milli 0}
+    {path examples, test_ratio_milli 0}
+    {path font, test_ratio_milli 0}
+    {path generated, test_ratio_milli 0}
+    {path generated/divvun-runtime, test_ratio_milli 0}
+    {path jaq, test_ratio_milli 0}
+    {path jaq/examples, test_ratio_milli 0}
+    {path jaq/jaq, test_ratio_milli 0}
+    {path jaq/jaq-core, test_ratio_milli 0}
+    {path jaq/jaq-core/examples, test_ratio_milli 0}
+    {path jaq/jaq-core/fuzz, test_ratio_milli 0}
+    {path jaq/jaq-core/fuzz/fuzz_targets, test_ratio_milli 0}
+    {path jaq/jaq-core/src, test_ratio_milli 14}
+    {path jaq/jaq-core/src/load, test_ratio_milli 26}
+    {path jaq/jaq-core/tests, test_ratio_milli 0}
+    {path jaq/jaq-core/tests/common, test_ratio_milli 0}
+    {path jaq/jaq-json, test_ratio_milli 0}
+    {path jaq/jaq-json/src, test_ratio_milli 13}
+    {path jaq/jaq-json/tests, test_ratio_milli 0}
+    {path jaq/jaq-json/tests/common, test_ratio_milli 0}
+    {path jaq/jaq-json/tests/toml, test_ratio_milli 0}
+    {path jaq/jaq-json/tests/xml, test_ratio_milli 0}
+    {path jaq/jaq-play, test_ratio_milli 0}
+    {path jaq/jaq-play/src, test_ratio_milli 0}
+    {path jaq/jaq-std, test_ratio_milli 0}
+    {path jaq/jaq-std/src, test_ratio_milli 0}
+    {path jaq/jaq-std/tests, test_ratio_milli 0}
+    {path jaq/jaq-std/tests/common, test_ratio_milli 0}
+    {path jaq/jaq/src, test_ratio_milli 0}
+    {path jaq/jaq/tests, test_ratio_milli 19250}
+    {path jaq/jaq/tests/mods, test_ratio_milli 0}
+    {path js, test_ratio_milli 0}
+    {path js/runtime, test_ratio_milli 408}
+    {path js/test, test_ratio_milli 0}
+    {path macros, test_ratio_milli 0}
+    {path macros/src, test_ratio_milli 0}
+    {path plan, test_ratio_milli 0}
+    {path playground, test_ratio_milli 0}
+    {path playground/public/fonts/iosevka, test_ratio_milli 0}
+    {path playground/src, test_ratio_milli 0}
+    {path playground/src-tauri, test_ratio_milli 0}
+    {path playground/src-tauri/capabilities, test_ratio_milli 0}
+    {path playground/src-tauri/gen/apple, test_ratio_milli 0}
+    {path playground/src-tauri/gen/apple/Assets.xcassets, test_ratio_milli 0}
+    {path playground/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset, test_ratio_milli 0}
+    {path playground/src-tauri/gen/apple/Sources/divvun-rt-playground, test_ratio_milli 0}
+    {path playground/src-tauri/gen/apple/Sources/divvun-rt-playground/bindings, test_ratio_milli 0}
+    {path playground/src-tauri/src, test_ratio_milli 0}
+    {path playground/src/components, test_ratio_milli 0}
+    {path playground/src/contexts, test_ratio_milli 0}
+    {path src, test_ratio_milli 38}
+    {path src/ast, test_ratio_milli 0}
+    {path src/modules, test_ratio_milli 199}
+    {path src/modules/divvun, test_ratio_milli 129}
+    {path src/util, test_ratio_milli 1059}
+    {path src/util/thread, test_ratio_milli 0}
+    {path tests, test_ratio_milli 0}
+    {path xml-conv, test_ratio_milli 0}
+    {path xml-conv/src, test_ratio_milli 91}
+)

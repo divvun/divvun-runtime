@@ -1,3 +1,4 @@
+import type { Bundle } from "./bundle.ts";
 import type { Core } from "./core.ts";
 import { DivvunRuntimeError } from "./errors.ts";
 import type { GlueValue, OutputGlue, PipelineGlue } from "./glue.ts";
@@ -7,7 +8,8 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | { [key:
 
 /**
  * What a pipeline takes: a string, bytes, or any other value as JSON. Which
- * one a pipeline wants is its entry's `value_type`.
+ * one a pipeline wants is its entry's `value_type`; an input of another type
+ * fails with `run-failed`.
  */
 export type PipelineInput = string | Uint8Array | JsonValue;
 
@@ -17,6 +19,7 @@ export type PipelineInput = string | Uint8Array | JsonValue;
  */
 export type PipelineOutput = string | Uint8Array | JsonValue;
 
+// [spec:drt:sem:wasm.package.forward]
 /**
  * A pipeline loaded from a {@link Bundle}, with the state its commands keep
  * from one input to the next. Its work runs on the runtime's threads.
@@ -27,6 +30,7 @@ export class Pipeline extends Handle<PipelineGlue> {
     super(core, glue);
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   /**
    * Runs the pipeline on `input`, yielding each value it gives, in order.
    * Inputs may overlap, each yielding its own values, and the stages take
@@ -48,18 +52,26 @@ export class Pipeline extends Handle<PipelineGlue> {
   }
 }
 
+// [spec:drt:sem:wasm.package.forward]
+// [spec:drt:req:wasm.package.free+1]
 /**
  * The values a pipeline gives for one input, as an async iterator. It frees
  * itself when the values run out, when the input fails, and when a loop
- * leaves early, which cancels the input.
+ * leaves early, which cancels the input; `next()` then resolves to
+ * `{ done: true }` every time, but throws `freed` after a `free()` before then.
  */
 export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator<PipelineOutput> {
+  #ended = false;
+
   /** @internal Made by `Pipeline.forward`. */
   constructor(core: Core, glue: OutputGlue) {
     super(core, glue);
   }
 
+  // [spec:drt:sem:wasm.package.forward]
+  // [spec:drt:req:wasm.package.outputs-done]
   async next(): Promise<IteratorResult<PipelineOutput, undefined>> {
+    if (this.#ended) return { done: true, value: undefined };
     let value: GlueValue | undefined;
     try {
       value = await this.useAsync((glue) => glue.next());
@@ -74,6 +86,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
     return { done: false, value: fromGlue(value) };
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   async return(): Promise<IteratorResult<PipelineOutput, undefined>> {
     this.#end();
     return { done: true, value: undefined };
@@ -85,6 +98,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
 
   /** Frees the output, unless the module is poisoned, whose error the caller already has. */
   #end(): void {
+    this.#ended = true;
     try {
       this.free();
     } catch {
@@ -93,6 +107,7 @@ export class Outputs extends Handle<OutputGlue> implements AsyncIterableIterator
   }
 }
 
+// [spec:drt:sem:wasm.package.forward]
 function fromGlue(value: GlueValue): PipelineOutput {
   switch (value.type) {
     case "string":

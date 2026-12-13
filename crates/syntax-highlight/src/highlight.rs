@@ -8,6 +8,7 @@ use crate::CommandColors;
 // Re-export Color for use in CLI
 pub use syntect::highlighting::Color as ThemeColor;
 
+// [spec:drt:sem:cli.highlight]
 static CUSTOM_SYNTAX_SET: Lazy<SyntaxSet> = Lazy::new(|| {
     let mut builder = SyntaxSetBuilder::new();
     let cg3_syntax = include_str!("../syntaxes/cg3.sublime-syntax");
@@ -30,6 +31,7 @@ pub fn get_theme_by_name(theme_name: &str) -> Option<&'static Theme> {
     THEME_SET.themes.get(theme_name)
 }
 
+// [spec:drt:sem:cli.highlight]
 pub fn get_default_theme_for_background(is_dark: bool) -> &'static str {
     if is_dark {
         "base16-mocha.dark"
@@ -38,6 +40,7 @@ pub fn get_default_theme_for_background(is_dark: bool) -> &'static str {
     }
 }
 
+// [spec:drt:sem:cli.highlight]
 pub fn get_syntax_and_theme(
     syntax_name: &str,
     theme_name: Option<&str>,
@@ -66,12 +69,13 @@ pub fn get_syntax_and_theme(
 
 pub fn get_syntax_set(syntax_name: &str) -> &'static SyntaxSet {
     if syntax_name == "cg3" {
-        &*CUSTOM_SYNTAX_SET
+        &CUSTOM_SYNTAX_SET
     } else {
-        &*DEFAULT_SYNTAX_SET
+        &DEFAULT_SYNTAX_SET
     }
 }
 
+// [spec:drt:sem:cli.highlight]
 pub fn style_to_ansi(style: Style) -> String {
     let mut codes = String::new();
 
@@ -141,6 +145,7 @@ fn color_to_ansi_bg(color: Color) -> String {
     format!("\x1b[48;2;{};{};{}m", color.r, color.g, color.b)
 }
 
+// [spec:drt:sem:cli.repl+2]
 pub fn extract_command_colors(theme: &Theme) -> (CommandColors, Color) {
     let highlighter = Highlighter::new(theme);
 
@@ -150,7 +155,7 @@ pub fn extract_command_colors(theme: &Theme) -> (CommandColors, Color) {
         if let Ok(scope) = Scope::from_str(scope_str) {
             let mut stack = ScopeStack::new();
             stack.push(scope);
-            let style = highlighter.style_for_stack(&stack.as_slice());
+            let style = highlighter.style_for_stack(stack.as_slice());
             style.foreground
         } else {
             theme.settings.foreground.unwrap_or(Color {

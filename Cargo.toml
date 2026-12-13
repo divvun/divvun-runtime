@@ -5,6 +5,9 @@ edition = "2024"
 repository = "https://github.com/divvun/divvun-runtime"
 license = "MIT OR Apache-2.0"
 
+[lints]
+workspace = true
+
 [lib]
 name = "divvun_runtime"
 crate-type = ["lib", "staticlib"]
@@ -29,7 +32,6 @@ rayon = "1.8.1"
 regex = "1.11.3"
 serde = { version = "1.0.227", features = ["derive"] }
 serde_json = { version = "1.0.108", features = ["preserve_order"] }
-serde_path_to_error = "0.1.14"
 slab = "0.4.10"
 tempfile = "3.23.0"
 thiserror = "2.0.16"
@@ -38,19 +40,17 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 pathos = "0.3.0"
 cffi = { git = "https://github.com/cffi-rs/cffi", branch = "next" }
-heck = "0.5.0"
 mmap-io = { git = "https://github.com/necessary-nu/mmap-io" }
+memmap2 = "0.9.4"
 miette = { version = "7", features = ["derive"] }
 divvun-speech = { git = "https://github.com/divvun/divvun-speech-rs" }
 ssml-parser = { version = "0.1.4", features = ["async"] }
-bitmask-enum = "2.2.5"
 hound = "3.5.1"
 async-stream = "0.3.6"
 fluent = { git = "https://github.com/divvun/fluent-rs" }
 fluent-bundle = { git = "https://github.com/divvun/fluent-rs" }
 fluent-syntax = { git = "https://github.com/divvun/fluent-rs" }
 unic-langid = { version = "0.9.5", features = ["unic-langid-macros"] }
-glob = "0.3.1"
 jaq-core = "2.1.0"
 jaq-std = { version = "2.1.0", default-features = false, features = ["std", "math", "time"] }
 jaq-json = { version = "1.1.3", features = ["serde_json"] }
@@ -70,8 +70,10 @@ jaq-std = { workspace = true, optional = true }
 jaq-json = { workspace = true, optional = true }
 
 box-format = { workspace = true, optional = true }
-glob = { workspace = true, optional = true }
 mmap-io = { workspace = true, optional = true }
+# The maps divvun-fst's loaders take of a model in a bundle archive.
+memmap2 = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
 
 async-trait = { workspace = true }
 divvun-fst = { workspace = true }
@@ -80,11 +82,10 @@ indexmap = { workspace = true }
 inventory = { workspace = true }
 log = { workspace = true }
 once_cell = { workspace = true }
-rayon = { workspace = true }
-regex = { workspace = true }
+rayon = { workspace = true, optional = true }
+regex = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-serde_path_to_error = { workspace = true }
 slab = { workspace = true }
 thiserror = { workspace = true }
 # These are the features tokio supports on wasm32-unknown-unknown; `fs` and
@@ -92,10 +93,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing = { workspace = true }
 cffi = { workspace = true, optional = true }
-heck = { workspace = true }
 miette = { workspace = true }
-bitmask-enum = { workspace = true }
-hound = { workspace = true }
 async-stream = { workspace = true }
 fluent = { workspace = true }
 fluent-bundle = { workspace = true }
@@ -116,7 +114,10 @@ web-sys = { version = "0.3.95", features = ["Blob", "BlobPropertyBag", "ErrorEve
 [dev-dependencies]
 # Tests write the bundles they read from memory.
 box-format = { workspace = true, features = ["writer"] }
+# A test reads back the WAV an audio buffer writes.
+hound = { workspace = true }
 tempfile = { workspace = true }
+divvun-runtime-test-fixtures = { path = "crates/test-fixtures" }
 tokio = { workspace = true, features = ["full"] }
 tracing-subscriber = { workspace = true }
 
@@ -152,16 +153,21 @@ codegen-units = 1
 debug = "full"
 lto = true
 opt-level = 3
-panic = "abort"
+# The C ABI reports a panic through its error callback only when the panic
+# unwinds to the catch_unwind each function runs in; built to abort, a panic in
+# any call ends the host process, such as an iOS keyboard or a Java service.
+panic = "unwind"
 split-debuginfo = "packed"
 strip = false # "symbols"
 incremental = true
 rpath = true
 
-# The module behind @divvun/runtime, which js/build.mjs builds.
+# The module behind @divvun/runtime, which js/build.mjs builds. Its target
+# cannot unwind, and its std is built with panic_abort alone.
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
+panic = "abort"
 debug = false
 split-debuginfo = "off"
 incremental = false
@@ -172,18 +178,22 @@ all-mods = ["mod-hfst", "mod-cg3", "mod-divvun", "mod-speech", "mod-ssml", "mod-
 # Bundles on the host's file system: box archives and directories opened by
 # path, and models memory-mapped from them. Without it a bundle loads only
 # from its bytes in memory (`Bundle::from_bytes`), which is how a
-# wasm32-unknown-unknown build reads one.
+# wasm32-unknown-unknown build reads one. The test fixtures' helpers that load
+# a bundle from a directory are built only with it, so the fixtures, which
+# depend on this crate, never turn it on in a test build.
 fs = [
     "dep:box-format",
-    "dep:glob",
     "dep:mmap-io",
+    "dep:memmap2",
+    "dep:tempfile",
     "divvun-fst/fs",
     "tokio/fs",
     "tokio/io-util",
+    "divvun-runtime-test-fixtures/fs",
 ]
 mod-hfst = ["hfst"]
-mod-cg3 = ["cg3"]
-mod-divvun = ["mod-cg3", "mod-hfst"]
+mod-cg3 = ["cg3", "dep:regex"]
+mod-divvun = ["mod-cg3", "mod-hfst", "dep:rayon", "dep:regex"]
 # The synthesizer takes its models as memory maps, and is C besides.
 mod-speech = ["divvun-speech", "mod-hfst", "mod-cg3", "fs"]
 mod-ssml = ["ssml-parser"]
@@ -192,9 +202,19 @@ mod-jq = ["jaq-core", "jaq-std", "jaq-json"]
 # cg3/hfst dependencies) compiled in, on a multi-threaded runtime over bundles
 # opened by path.
 ffi = ["dep:cffi", "mod-divvun", "fs", "tokio/rt-multi-thread"]
+# Opening a TypeScript pipeline (`ts::pipeline`): its bindings written beside
+# it, then `deno check` and Deno itself run on it, so it needs the `deno`
+# executable when used. The CLI and the playground turn it on.
+deno = ["dep:tempfile"]
 
 [workspace]
-members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "playground/src-tauri"]
+members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "crates/test-fixtures", "playground/src-tauri"]
+
+# Unused code fails every build, not only clippy's, so a test that leaves a
+# value it was given unused does not compile.
+[workspace.lints.rust]
+dead_code = "deny"
+unused_variables = "deny"
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"

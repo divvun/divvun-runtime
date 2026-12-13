@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     io::{self, IsTerminal, Read, Write},
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -10,11 +11,11 @@ use std::{
 use miette::IntoDiagnostic;
 
 use divvun_runtime::{
-    ast::Command,
+    ast::{Command, ValueType},
     bundle::Bundle,
     modules::{PipelineEvent, PipelineValue, TapOutput},
 };
-use futures_util::{FutureExt, StreamExt};
+use futures_util::{FutureExt, StreamExt, future::BoxFuture};
 use pathos::AppDirs;
 use rustyline::{
     Helper,
@@ -22,6 +23,7 @@ use rustyline::{
     error::ReadlineError,
     highlight::{CmdKind, Highlighter},
     hint::Hinter,
+    history::DefaultHistory,
     validate::Validator,
 };
 use serde_json::Map;
@@ -36,6 +38,7 @@ use crate::{
 use super::utils;
 
 // Themed helper for rustyline that applies background/foreground colors
+// [spec:drt:sem:cli.repl+2]
 struct ThemedHelper {
     background: String,
     foreground: String,
@@ -95,6 +98,7 @@ impl Highlighter for ThemedHelper {
 
 impl Helper for ThemedHelper {}
 
+// [spec:drt:req:cli.run.print]
 fn format_input_highlighted(
     input: &PipelineValue,
     command: Option<&Command>,
@@ -130,7 +134,10 @@ fn format_input_highlighted(
     }
 }
 
-fn print_input_highlighted(
+// [spec:drt:req:cli.run.print]
+/// Prints `input` to `shell`'s standard output as a one-shot `run` prints
+/// each value, `command` being the command that gave it.
+pub fn print_input_highlighted(
     shell: &mut Shell,
     input: &PipelineValue,
     command: Option<&Command>,
@@ -152,7 +159,7 @@ fn print_input_highlighted(
 }
 
 pub fn dump_ast(shell: &mut Shell, args: DebugDumpAstArgs) -> miette::Result<()> {
-    let value = crate::deno_rt::dump_ast(&args.path)?;
+    let value = divvun_runtime::ts::pipeline::dump_ast(&args.path)?;
     let json = serde_json::to_string_pretty(&value).unwrap();
     shell
         .print_highlighted_stdout(&json, "json")
@@ -202,50 +209,51 @@ struct TapEvent {
     event: PipelineEvent,
 }
 
+// [spec:drt:req:cli.repl.save]
 #[derive(Clone)]
 struct PipelineRun {
     input: String,
     events: Vec<TapEvent>,
 }
 
-async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
-    let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
-    std::fs::create_dir_all(dirs.data_dir()).into_diagnostic()?;
-
-    let history_path = dirs.data_dir().join("repl_history");
-
-    // Extract command colors from theme BEFORE creating editor
-    let (cmd_colors, theme_bg) = shell
-        .theme()
-        .and_then(|theme_name| {
-            syntax_highlight::get_theme_by_name(theme_name)
-                .map(|theme| syntax_highlight::extract_command_colors(theme))
-        })
-        .map(|(colors, bg)| (Some(colors), Some(bg)))
-        .unwrap_or((None, None));
-
-    // Create themed editor
-    let helper = ThemedHelper::new(cmd_colors.as_ref());
-    let mut rl = rustyline::Editor::new().into_diagnostic()?;
-    rl.set_helper(Some(helper));
-    if rl.load_history(&history_path).is_err() {
-        // Do nothing
-    }
+// [spec:drt:sem:cli.repl+2]
+// [spec:drt:req:cli.repl.output]
+// [spec:drt:sem:cli.repl.commands+1]
+// [spec:drt:req:cli.repl.set]
+// [spec:drt:req:cli.repl.step]
+// [spec:drt:req:cli.repl.breakpoint]
+// [spec:drt:req:cli.repl.save]
+// [spec:drt:req:cli.repl.history-exit]
+// [spec:drt:req:cli.repl.help]
+// [spec:drt:req:cli.run.entry-type]
+/// Runs the REPL on the lines `io` reads, printing to `io.out` and to
+/// `shell`.
+pub async fn run_repl(
+    shell: &mut Shell,
+    bundle: &Bundle,
+    args: &RunArgs,
+    mut io: ReplIo,
+) -> miette::Result<()> {
+    let (cmd_colors, theme_bg) = command_colors(shell);
 
     let is_stepping = Arc::new(AtomicBool::new(false));
 
     // Print welcome message with theme background if available
     if let Some(ref colors) = cmd_colors {
-        println!(
+        writeln!(
+            io.out.lock().unwrap(),
             "{}Divvun Runtime v{} - type :help for commands\x1b[K\x1b[0m",
             colors.background,
             env!("CARGO_PKG_VERSION")
-        );
+        )
+        .expect(PRINTING);
     } else {
-        println!(
+        writeln!(
+            io.out.lock().unwrap(),
             "Divvun Runtime v{} - type :help for commands",
             env!("CARGO_PKG_VERSION")
-        );
+        )
+        .expect(PRINTING);
     }
 
     let mut config = parse_config(&args.config)?;
@@ -266,23 +274,29 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
     // Clone cmd_colors before it's moved into the tap closure
     let output_cmd_colors = cmd_colors.clone();
 
+    let tap_out = io.out.clone();
+    let tap_key = io.key.clone();
     let tap = Arc::new(move |key: &str, cmd: &Command, event: &PipelineEvent| {
         let current_events_clone = current_events_clone.clone();
         let tap_breakpoint = tap_breakpoint.clone();
         let tap_stepping = tap_stepping.clone();
         let cmd_colors_clone = cmd_colors.clone();
         let theme_bg_clone = theme_bg;
+        let out = tap_out.clone();
+        let read_key = tap_key.clone();
 
         // Print with theme colors applied to background
         if let Some(ref colors) = cmd_colors_clone {
-            println!(
+            writeln!(
+                out.lock().unwrap(),
                 "{}[{}] {}\x1b[K\x1b[0m",
                 colors.background,
                 key,
                 cmd.as_str(Some(colors))
-            );
+            )
+            .expect(PRINTING);
         } else {
-            println!("[{}] {}", key, cmd.as_str(None));
+            writeln!(out.lock().unwrap(), "[{}] {}", key, cmd.as_str(None)).expect(PRINTING);
         }
 
         match event {
@@ -290,14 +304,15 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
                 let formatted =
                     format_input_highlighted(input, Some(cmd), theme.as_deref(), theme_bg_clone);
                 // format_input_highlighted returns content with \x1b[K per line and final \x1b[0m
-                println!("{}", formatted);
+                writeln!(out.lock().unwrap(), "{}", formatted).expect(PRINTING);
             }
             _ => {
                 if let Some(ref colors) = cmd_colors_clone {
-                    print!("{}{:#}\x1b[K", colors.background, event);
-                    println!("\x1b[0m");
+                    let mut out = out.lock().unwrap();
+                    write!(out, "{}{:#}\x1b[K", colors.background, event).expect(PRINTING);
+                    writeln!(out, "\x1b[0m").expect(PRINTING);
                 } else {
-                    println!("{:#}", event);
+                    writeln!(out.lock().unwrap(), "{:#}", event).expect(PRINTING);
                 }
             }
         }
@@ -316,28 +331,37 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         async move {
             if tap_breakpoint.read().await.as_deref() == Some(&key) {
                 if let Some(ref colors) = cmd_colors_clone {
-                    println!(
+                    writeln!(
+                        out.lock().unwrap(),
                         "{}[{}] <-> [Breakpoint hit]\x1b[K\x1b[0m",
-                        colors.background, key
-                    );
+                        colors.background,
+                        key
+                    )
+                    .expect(PRINTING);
                 } else {
-                    println!("[{}] <-> [Breakpoint hit]", key);
+                    writeln!(out.lock().unwrap(), "[{}] <-> [Breakpoint hit]", key)
+                        .expect(PRINTING);
                 }
                 TapOutput::Stop
             } else if tap_stepping.load(Ordering::Relaxed) {
-                use crossterm::terminal;
                 if let Some(ref colors) = cmd_colors_clone {
-                    println!(
+                    writeln!(
+                        out.lock().unwrap(),
                         "{}[{}] <-> [Any to continue, Esc to stop]\x1b[K\x1b[0m",
-                        colors.background, key
-                    );
+                        colors.background,
+                        key
+                    )
+                    .expect(PRINTING);
                 } else {
-                    println!("[{}] <-> [Any to continue, Esc to stop]", key);
+                    writeln!(
+                        out.lock().unwrap(),
+                        "[{}] <-> [Any to continue, Esc to stop]",
+                        key
+                    )
+                    .expect(PRINTING);
                 }
 
-                terminal::enable_raw_mode().unwrap();
-                let buf = tokio::io::stdin().read_u8().await.unwrap();
-                terminal::disable_raw_mode().unwrap();
+                let buf = read_key().await;
 
                 if buf == 0x1B {
                     TapOutput::Stop
@@ -357,27 +381,24 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         .into_diagnostic()?;
 
     loop {
-        let readline = rl.readline(&prompt);
+        let readline = io.lines.readline(prompt);
         let line = match readline {
             Ok(line) => {
-                rl.add_history_entry(&line).into_diagnostic()?;
+                io.lines.add_history_entry(&line).into_diagnostic()?;
 
                 line
             }
             Err(ReadlineError::Interrupted) => {
-                print!("\x1b[0m");
-                std::io::stdout().flush().ok();
+                reset_colours(&io.out);
                 break;
             }
             Err(ReadlineError::Eof) => {
-                print!("\x1b[0m");
-                std::io::stdout().flush().ok();
+                reset_colours(&io.out);
                 break;
             }
             Err(err) => {
                 shell.error(err).into_diagnostic()?;
-                print!("\x1b[0m");
-                std::io::stdout().flush().ok();
+                reset_colours(&io.out);
                 break;
             }
         };
@@ -388,40 +409,46 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
 
             match command {
                 ":help" => {
-                    println!("Available commands:");
-                    println!(":help - Display this help message");
-                    println!(":list - List all available modules");
-                    println!(":step - Enable/disable stepping through pipeline");
-                    println!(":ast - Display the parsed AST");
-                    println!(":config - Display the current configuration");
-                    println!(":set [id] [value] - Set a configuration variable");
-                    println!(":breakpoint [command_id|clear] - Set/clear breakpoint at command");
-                    println!(":save [filename] - Export last run as markdown");
-                    println!(":exit - Exit the REPL");
-                    println!();
+                    let mut out = io.out.lock().unwrap();
+                    writeln!(out, "Available commands:").expect(PRINTING);
+                    writeln!(out, ":help - Display this help message").expect(PRINTING);
+                    writeln!(out, ":list - List the pipeline's commands").expect(PRINTING);
+                    writeln!(out, ":step - Enable/disable stepping through pipeline")
+                        .expect(PRINTING);
+                    writeln!(out, ":ast - Display the parsed AST").expect(PRINTING);
+                    writeln!(out, ":config - Display the current configuration").expect(PRINTING);
+                    writeln!(
+                        out,
+                        ":set <id> <value> - Set command <id>'s configuration to the JSON <value>"
+                    )
+                    .expect(PRINTING);
+                    writeln!(
+                        out,
+                        ":breakpoint [command_id|clear] - Set/clear breakpoint at command"
+                    )
+                    .expect(PRINTING);
+                    writeln!(out, ":save [filename] - Export last run as markdown")
+                        .expect(PRINTING);
+                    writeln!(out, ":exit - Exit the REPL").expect(PRINTING);
+                    writeln!(out).expect(PRINTING);
                 }
-                ":exit" => {
-                    print!("\x1b[0m");
-                    std::io::stdout().flush().ok();
-                    std::process::exit(0);
-                }
+                ":exit" => break,
                 ":list" => {
+                    let mut out = io.out.lock().unwrap();
                     for (id, command) in bundle.definition().commands.iter() {
-                        println!("{}: {}", id, command);
+                        writeln!(out, "{}: {}", id, command).expect(PRINTING);
                     }
-                    println!();
+                    writeln!(out).expect(PRINTING);
                 }
                 ":ast" => {
                     let json = serde_json::to_string_pretty(&**bundle.definition()).unwrap();
                     shell
                         .print_highlighted_stdout(&json, "json")
                         .into_diagnostic()?;
-                    println!();
+                    writeln!(io.out.lock().unwrap()).expect(PRINTING);
                 }
                 ":step" => {
-                    let cur = is_stepping
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(!v))
-                        .unwrap();
+                    let cur = is_stepping.fetch_xor(true, Ordering::Relaxed);
 
                     if !cur {
                         shell.status("Stepping", "enabled").into_diagnostic()?;
@@ -434,7 +461,7 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
                     shell
                         .print_highlighted_stdout(&json, "json")
                         .into_diagnostic()?;
-                    println!();
+                    writeln!(io.out.lock().unwrap()).expect(PRINTING);
                 }
                 ":save" => {
                     let filename = chunks.next().unwrap_or("pipeline_debug.md");
@@ -507,6 +534,15 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
             continue;
         }
 
+        let entry = bundle.definition().entry.value_type;
+        let input = match entry_value(entry, line.clone().into_bytes()) {
+            Ok(input) => input,
+            Err(e) => {
+                shell.error(e).into_diagnostic()?;
+                continue;
+            }
+        };
+
         // Clear the events for the new run
         if let Ok(mut events) = current_events.lock() {
             events.clear();
@@ -527,73 +563,36 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         //         .await
         //         .map_err(|e| Arc::new(e.into()))?
         // };
-        let mut stream = pipe.forward(PipelineValue::String(line.to_string())).await;
+        let mut stream = pipe.forward(input).await;
 
         let output_cmd = bundle.definition().output.resolve(bundle.definition());
 
         while let Some(input) = stream.next().await {
             match input {
                 Ok(input) => {
+                    let mut out = io.out.lock().unwrap();
                     if let Some(ref colors) = output_cmd_colors {
                         // Bold green [result] with themed background, newlines before and after
-                        println!(
+                        writeln!(
+                            out,
                             "{}\x1b[1;32m\x1b[0m{}\x1b[K",
                             colors.background, colors.background
-                        );
-                        println!(
+                        )
+                        .expect(PRINTING);
+                        writeln!(
+                            out,
                             "{}\x1b[1;32m[result]\x1b[0m{}\x1b[K",
                             colors.background, colors.background
-                        );
+                        )
+                        .expect(PRINTING);
                     } else {
-                        println!();
-                        println!("\x1b[1;32m[result]\x1b[0m");
+                        writeln!(out).expect(PRINTING);
+                        writeln!(out, "\x1b[1;32m[result]\x1b[0m").expect(PRINTING);
                     }
+                    drop(out);
                     print_input_highlighted(shell, &input, output_cmd)?;
-
-                    if let Some(path) = args.output_path.as_deref() {
-                        match input {
-                            PipelineValue::String(s) => {
-                                std::fs::write(path, s).into_diagnostic()?
-                            }
-                            PipelineValue::Bytes(b) => std::fs::write(path, b).into_diagnostic()?,
-                            PipelineValue::Json(j) => std::fs::write(
-                                path,
-                                serde_json::to_string_pretty(&j).into_diagnostic()?,
-                            )
-                            .into_diagnostic()?,
-                            PipelineValue::Audio(audio) => {
-                                std::fs::write(path, audio.to_wav_bytes().into_diagnostic()?)
-                                    .into_diagnostic()?
-                            }
-                        }
-
-                        if let Some(app) = args.command.as_deref() {
-                            shell
-                                .status_with_color(
-                                    "Running",
-                                    format!("{app} {}", path.display()),
-                                    Color::Cyan,
-                                )
-                                .into_diagnostic()?;
-                            if cfg!(windows) {
-                                std::process::Command::new("pwsh")
-                                    .arg("-c")
-                                    .arg(format!("{app} {}", path.display()))
-                                    .spawn()
-                                    .unwrap()
-                                    .wait()
-                                    .into_diagnostic()?;
-                            } else {
-                                std::process::Command::new("sh")
-                                    .arg("-c")
-                                    .arg(format!("{app} {}", path.display()))
-                                    .spawn()
-                                    .unwrap()
-                                    .wait()
-                                    .into_diagnostic()?;
-                            }
-                            shell.err_erase_line();
-                        }
+                    if let Some(output) = OutputFile::of(args) {
+                        output.write(shell, &input)?;
                     }
                 }
                 Err(e) => {
@@ -603,29 +602,152 @@ async fn run_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette:
         }
 
         // Save the completed run for potential export
-        if let Ok(events) = current_events.lock() {
-            if !events.is_empty() {
-                if let Ok(mut run) = last_run.lock() {
-                    *run = Some(PipelineRun {
-                        input: line.to_string(),
-                        events: events.clone(),
-                    });
-                }
-            }
+        if let Ok(events) = current_events.lock()
+            && !events.is_empty()
+            && let Ok(mut run) = last_run.lock()
+        {
+            *run = Some(PipelineRun {
+                input: line.to_string(),
+                events: events.clone(),
+            });
         }
 
         tracing::debug!("DONE");
     }
 
     // Reset terminal colors before exiting
-    print!("\x1b[0m");
-    std::io::stdout().flush().ok();
+    reset_colours(&io.out);
 
-    rl.save_history(&history_path).into_diagnostic()?;
+    io.lines.save_history().into_diagnostic()?;
 
     Ok(())
 }
 
+/// What a write to standard output that fails panics with, as `println!`
+/// does.
+const PRINTING: &str = "failed printing to stdout";
+
+/// Resets the terminal's colours, as the REPL does when it stops reading.
+fn reset_colours(out: &Mutex<dyn Write + Send>) {
+    let mut out = out.lock().unwrap();
+    write!(out, "\x1b[0m").expect(PRINTING);
+    out.flush().ok();
+}
+
+/// The colours the REPL prints commands in with the theme `shell` has, and
+/// the theme's background.
+fn command_colors(
+    shell: &Shell,
+) -> (
+    Option<syntax_highlight::CommandColors>,
+    Option<syntax_highlight::ThemeColor>,
+) {
+    shell
+        .theme()
+        .and_then(|theme_name| {
+            syntax_highlight::get_theme_by_name(theme_name)
+                .map(syntax_highlight::extract_command_colors)
+        })
+        .map(|(colors, bg)| (Some(colors), Some(bg)))
+        .unwrap_or((None, None))
+}
+
+/// Where the REPL reads its lines from, and keeps them as its history.
+pub trait Lines {
+    /// The next line typed at `prompt`; the end of the input, or an
+    /// interrupt, is an error, as rustyline gives it.
+    fn readline(&mut self, prompt: &str) -> Result<String, ReadlineError>;
+    fn add_history_entry(&mut self, line: &str) -> Result<(), ReadlineError>;
+    /// Keeps the history, for the next REPL to read.
+    fn save_history(&mut self) -> Result<(), ReadlineError>;
+}
+
+/// What the REPL reads and where it prints, beside its shell: the lines it
+/// runs, its output, and the key each step waits for while stepping.
+pub struct ReplIo {
+    pub lines: Box<dyn Lines>,
+    pub out: Arc<Mutex<dyn Write + Send>>,
+    pub key: Arc<dyn Fn() -> BoxFuture<'static, u8> + Send + Sync>,
+}
+
+/// rustyline's editor on the terminal, and the file its history is kept in.
+struct Terminal {
+    editor: rustyline::Editor<ThemedHelper, DefaultHistory>,
+    history: PathBuf,
+}
+
+impl Lines for Terminal {
+    fn readline(&mut self, prompt: &str) -> Result<String, ReadlineError> {
+        self.editor.readline(prompt)
+    }
+
+    fn add_history_entry(&mut self, line: &str) -> Result<(), ReadlineError> {
+        self.editor.add_history_entry(line).map(drop)
+    }
+
+    fn save_history(&mut self) -> Result<(), ReadlineError> {
+        self.editor.save_history(&self.history)
+    }
+}
+
+// [spec:drt:sem:cli.repl+2]
+// [spec:drt:req:cli.repl.step]
+/// Runs the REPL on the terminal: the lines typed at it, their history kept
+/// in `repl_history` in the user's data directory, which this creates, what
+/// it prints on standard output, and each key a step waits for read from
+/// standard input in raw mode.
+async fn start_repl(shell: &mut Shell, bundle: &Bundle, args: &RunArgs) -> miette::Result<()> {
+    let dirs = pathos::user::AppDirs::new("Divvun Runtime").into_diagnostic()?;
+    std::fs::create_dir_all(dirs.data_dir()).into_diagnostic()?;
+
+    let history = dirs.data_dir().join("repl_history");
+
+    let (cmd_colors, _) = command_colors(shell);
+    let mut editor = rustyline::Editor::new().into_diagnostic()?;
+    editor.set_helper(Some(ThemedHelper::new(cmd_colors.as_ref())));
+    if editor.load_history(&history).is_err() {
+        // A REPL with no history yet starts with none.
+    }
+
+    let key = || {
+        async {
+            use crossterm::terminal;
+
+            terminal::enable_raw_mode().unwrap();
+            let buf = tokio::io::stdin().read_u8().await.unwrap();
+            terminal::disable_raw_mode().unwrap();
+            buf
+        }
+        .boxed()
+    };
+    let io = ReplIo {
+        lines: Box::new(Terminal { editor, history }),
+        out: Arc::new(Mutex::new(io::stdout())),
+        key: Arc::new(key),
+    };
+    run_repl(shell, bundle, args, io).await
+}
+
+// [spec:drt:req:cli.run.entry-type]
+/// `input` as a value of the type `entry` takes: text, which must be UTF-8;
+/// the bytes as they are; or the JSON they hold.
+fn entry_value(entry: ValueType, input: Vec<u8>) -> miette::Result<PipelineValue> {
+    match entry {
+        ValueType::String => String::from_utf8(input)
+            .map(PipelineValue::String)
+            .map_err(|e| {
+                miette::miette!("the pipeline takes a string, but the input is not UTF-8: {e}")
+            }),
+        ValueType::Bytes => Ok(PipelineValue::Bytes(input)),
+        ValueType::Json => serde_json::from_slice(&input)
+            .map(PipelineValue::Json)
+            .map_err(|e| {
+                miette::miette!("the pipeline takes JSON, but the input is not JSON: {e}")
+            }),
+    }
+}
+
+// [spec:drt:req:cli.run.config]
 fn parse_config(config: &[String]) -> miette::Result<serde_json::Value> {
     tracing::debug!("Parsing config: {:?}", config);
     let map = config
@@ -647,6 +769,7 @@ fn parse_config(config: &[String]) -> miette::Result<serde_json::Value> {
     Ok(serde_json::Value::Object(map))
 }
 
+// [spec:drt:req:cli.repl.save]
 fn strip_ansi_codes(s: &str) -> String {
     // Simple ANSI escape sequence removal
     use regex::Regex;
@@ -654,17 +777,16 @@ fn strip_ansi_codes(s: &str) -> String {
     re.replace_all(s, "").to_string()
 }
 
+// [spec:drt:req:cli.repl.save]
 fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> miette::Result<()> {
     use std::fmt::Write;
 
-    let run = match last_run.lock() {
-        Ok(run) => run.clone(),
-        Err(_) => miette::bail!("Failed to acquire lock on pipeline run"),
-    };
-
-    let run = match run {
-        Some(run) => run,
-        None => miette::bail!("No pipeline run to export"),
+    let Some(run) = last_run
+        .lock()
+        .map_err(|_| miette::miette!("Failed to acquire lock on pipeline run"))?
+        .clone()
+    else {
+        miette::bail!("No pipeline run to export");
     };
 
     let mut markdown = String::new();
@@ -703,78 +825,83 @@ fn save_markdown(last_run: &Arc<Mutex<Option<PipelineRun>>>, filename: &str) -> 
     Ok(())
 }
 
-pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
-    let path = args
-        .path
-        .as_ref()
-        .cloned()
-        .unwrap_or_else(|| std::env::current_dir().unwrap());
-    // No `into_diagnostic()` on the bundle loads: it wraps the error as a plain
-    // one and throws away the `Diagnostic` impl, which is what carries the
-    // file:path of whatever in the pipeline failed to load.
-    let bundle = if path.extension().map(|x| x.as_encoded_bytes()) == Some(b"drb") {
-        if let Some(ref pipeline_name) = args.pipeline {
-            Bundle::from_bundle_named(&path, pipeline_name).await?
-        } else {
-            Bundle::from_bundle(&path).await?
+// [spec:drt:req:cli.repl.output]
+// [spec:drt:req:cli.run.output-command]
+/// `--output-path`, and the `--command` to run on it, if any.
+struct OutputFile<'a> {
+    path: &'a Path,
+    command: Option<&'a str>,
+}
+
+impl<'a> OutputFile<'a> {
+    fn of(args: &'a RunArgs) -> Option<Self> {
+        args.output_path.as_deref().map(|path| OutputFile {
+            path,
+            command: args.command.as_deref(),
+        })
+    }
+
+    // [spec:drt:req:cli.repl.output]
+    // [spec:drt:req:cli.run.output-command]
+    /// Writes `value` to the file, replacing what it held, then runs the
+    /// command on it and waits for it to end.
+    fn write(&self, shell: &mut Shell, value: &PipelineValue) -> miette::Result<()> {
+        let path = self.path;
+        match value {
+            PipelineValue::String(s) => std::fs::write(path, s).into_diagnostic()?,
+            PipelineValue::Bytes(b) => std::fs::write(path, b).into_diagnostic()?,
+            PipelineValue::Json(j) => {
+                std::fs::write(path, serde_json::to_string_pretty(j).into_diagnostic()?)
+                    .into_diagnostic()?
+            }
+            PipelineValue::Audio(audio) => {
+                std::fs::write(path, audio.to_wav_bytes().into_diagnostic()?).into_diagnostic()?
+            }
         }
-    } else {
-        // For TypeScript files, prepare the environment (sync + type check)
-        let pipeline_path = if path.is_dir() {
-            path.join("pipeline.ts")
-        } else {
-            path.clone()
+
+        let Some(app) = self.command else {
+            return Ok(());
         };
-
-        if pipeline_path.exists() {
-            utils::prepare_typescript_pipeline(shell, &pipeline_path, args.skip_check)?;
-        }
-
-        crate::deno_rt::save_ast(&path, "pipeline.json")?;
-        if let Some(ref pipeline_name) = args.pipeline {
-            Bundle::from_path_named(&path, pipeline_name).await?
-        } else {
-            Bundle::from_path(&path).await?
-        }
-    };
-
-    let config = parse_config(&args.config)?;
-
-    if !std::io::stdin().is_terminal() {
-        let mut s = String::new();
-        std::io::stdin().read_to_string(&mut s).into_diagnostic()?;
-        args.input = Some(s);
+        let line = format!("{app} {}", path.display());
+        shell
+            .status_with_color("Running", &line, Color::Cyan)
+            .into_diagnostic()?;
+        let shell_program = if cfg!(windows) { "pwsh" } else { "sh" };
+        std::process::Command::new(shell_program)
+            .arg("-c")
+            .arg(&line)
+            .status()
+            .into_diagnostic()?;
+        shell.err_erase_line();
+        Ok(())
     }
+}
 
-    // --break-after <step>: run the pipeline up to the named step, print that
-    // step's raw output, and stop — for inspecting an intermediate stage
-    // non-interactively, like libdivvun's modes files (#40).
-    if let Some(step) = args.break_after.as_deref() {
-        if !bundle.definition().commands.contains_key(step) {
-            let mut steps = bundle
-                .definition()
-                .commands
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>();
-            steps.sort();
-            return Err(miette::miette!(
-                "no pipeline step named '{step}'; available steps: {}",
-                steps.join(", ")
-            ));
-        }
-    }
-
+// [spec:drt:req:cli.run.print]
+// [spec:drt:req:cli.run.break-after]
+// [spec:drt:req:cli.run-errors]
+// [spec:drt:req:cli.run.output-command]
+/// Runs `input` once through the pipeline of `bundle`, started with `config`,
+/// and prints each value it gives, or with `break_after`, only the first value
+/// that step gives, writing each printed value to `output` too. Fails with the
+/// pipeline's error if the input fails.
+async fn run_once(
+    shell: &mut Shell,
+    bundle: &Bundle,
+    config: serde_json::Value,
+    input: PipelineValue,
+    break_after: Option<&str>,
+    output: Option<OutputFile<'_>>,
+) -> miette::Result<()> {
     let captured: Arc<Mutex<Option<(PipelineValue, Command)>>> = Arc::new(Mutex::new(None));
 
-    let pipe = if let Some(step) = args.break_after.clone() {
+    let pipe = if let Some(step) = break_after {
+        let step = step.to_string();
         let captured = captured.clone();
         let tap = Arc::new(move |key: &str, cmd: &Command, event: &PipelineEvent| {
             let stop = key == step.as_str();
-            if stop {
-                if let PipelineEvent::Value(v) = event {
-                    *captured.lock().unwrap() = Some((v.clone(), cmd.clone()));
-                }
+            if stop && let PipelineEvent::Value(v) = event {
+                *captured.lock().unwrap() = Some((v.clone(), cmd.clone()));
             }
             async move {
                 if stop {
@@ -793,66 +920,325 @@ pub async fn run(shell: &mut Shell, mut args: RunArgs) -> miette::Result<()> {
         bundle.create(config).await.into_diagnostic()?
     };
 
-    if let Some(input) = args.input {
-        let mut stream = pipe.forward(PipelineValue::String(input)).await;
+    let mut stream = pipe.forward(input).await;
 
-        if let Some(step) = args.break_after.as_deref() {
-            // Drain so the pipeline runs up to the breakpoint; the tap captured
-            // the step's output and stopped the run there.
-            while stream.next().await.is_some() {}
-            match captured.lock().unwrap().take() {
-                Some((value, cmd)) => print_input_highlighted(shell, &value, Some(&cmd))?,
-                None => {
-                    return Err(miette::miette!(
-                        "pipeline produced no output at step '{step}'"
-                    ));
+    if let Some(step) = break_after {
+        // Drain so the pipeline runs up to the breakpoint; the tap captured
+        // the step's output and stopped the run there.
+        while let Some(value) = stream.next().await {
+            value?;
+        }
+        match captured.lock().unwrap().take() {
+            Some((value, cmd)) => {
+                print_input_highlighted(shell, &value, Some(&cmd))?;
+                if let Some(output) = &output {
+                    output.write(shell, &value)?;
                 }
             }
-        } else {
-            let output_cmd = bundle.definition().output.resolve(bundle.definition());
-
-            while let Some(Ok(input)) = stream.next().await {
-                print_input_highlighted(shell, &input, output_cmd)?;
+            None => {
+                return Err(miette::miette!(
+                    "pipeline produced no output at step '{step}'"
+                ));
             }
         }
-
-        // if let Some(path) = args.output_path.as_deref() {
-        //     match result {
-        //         PipelineValue::Multiple(_) => todo!("multiple not supported"),
-        //         PipelineValue::String(s) => std::fs::write(path, s).map_err(|e| Arc::new(e.into()))?,
-        //         PipelineValue::Bytes(b) => std::fs::write(path, b).map_err(|e| Arc::new(e.into()))?,
-        //         PipelineValue::Json(j) => std::fs::write(
-        //             path,
-        //             serde_json::to_string_pretty(&j).map_err(|e| Arc::new(e.into()))?,
-        //         )
-        //         .map_err(|e| Arc::new(e.into()))?,
-        //         PipelineValue::ArrayString(x) => todo!("multiple not supported"),
-        //         PipelineValue::ArrayBytes(x) => todo!("multiple not supported"),
-        //     }
-        //     println!("Wrote to {}", path.display());
-        //     if let Some(app) = args.command.as_deref() {
-        //         if cfg!(windows) {
-        //             std::process::Command::new("pwsh")
-        //                 .arg("-c")
-        //                 .arg(format!("{app} {}", path.display()))
-        //                 .spawn()
-        //                 .unwrap()
-        //                 .wait()
-        //                 .map_err(|e| Arc::new(e.into()))?;
-        //         } else {
-        //             std::process::Command::new("sh")
-        //                 .arg("-c")
-        //                 .arg(format!("{app} {}", path.display()))
-        //                 .spawn()
-        //                 .unwrap()
-        //                 .wait()
-        //                 .map_err(|e| Arc::new(e.into()))?;
-        //         }
-        //     }
-        // }
     } else {
-        run_repl(shell, &bundle, &args).await?;
+        let output_cmd = bundle.definition().output.resolve(bundle.definition());
+
+        while let Some(value) = stream.next().await {
+            let value = value?;
+            print_input_highlighted(shell, &value, output_cmd)?;
+            if let Some(output) = &output {
+                output.write(shell, &value)?;
+            }
+        }
     }
 
     Ok(())
+}
+
+// [spec:drt:req:cli.run+3]
+// [spec:drt:req:cli.run.stdin]
+// [spec:drt:req:cli.run.entry-type]
+// [spec:drt:req:cli.run.config]
+// [spec:drt:req:cli.run.break-after]
+// [spec:drt:req:cli.pipeline-json+1]
+// [spec:drt:req:cli.run-errors]
+/// Runs the pipeline `args` names, on the input `stdin` holds when it is not
+/// a terminal, else on `args.input`, else in the REPL.
+pub async fn run(
+    shell: &mut Shell,
+    mut args: RunArgs,
+    mut stdin: impl Read + IsTerminal,
+) -> miette::Result<()> {
+    let path = args
+        .path
+        .as_ref()
+        .cloned()
+        .unwrap_or_else(|| std::env::current_dir().unwrap());
+    // No `into_diagnostic()` on the bundle loads: it wraps the error as a plain
+    // one and throws away the `Diagnostic` impl, which is what carries the
+    // file:path of whatever in the pipeline failed to load.
+    let bundle = if path.extension().map(|x| x.as_encoded_bytes()) == Some(b"drb") {
+        if let Some(ref pipeline_name) = args.pipeline {
+            Bundle::from_bundle_named(&path, pipeline_name).await?
+        } else {
+            Bundle::from_bundle(&path).await?
+        }
+    } else if let Some((source, definition)) =
+        utils::typescript_definition(shell, &path, args.skip_check)?
+    {
+        Bundle::from_definition(definition, &source, args.pipeline.as_deref()).await?
+    } else if let Some(ref pipeline_name) = args.pipeline {
+        Bundle::from_path_named(&path, pipeline_name).await?
+    } else {
+        Bundle::from_path(&path).await?
+    };
+
+    let config = parse_config(&args.config)?;
+
+    let input = if stdin.is_terminal() {
+        args.input.take().map(String::into_bytes)
+    } else {
+        let mut bytes = Vec::new();
+        stdin.read_to_end(&mut bytes).into_diagnostic()?;
+        Some(bytes)
+    };
+
+    // --break-after <step>: run the pipeline up to the named step, print that
+    // step's raw output, and stop — for inspecting an intermediate stage
+    // non-interactively, like libdivvun's modes files (#40).
+    if let Some(step) = args.break_after.as_deref()
+        && !bundle.definition().commands.contains_key(step)
+    {
+        let mut steps = bundle
+            .definition()
+            .commands
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        steps.sort();
+        return Err(miette::miette!(
+            "no pipeline step named '{step}'; available steps: {}",
+            steps.join(", ")
+        ));
+    }
+
+    if let Some(input) = input {
+        let input = entry_value(bundle.definition().entry.value_type, input)?;
+        run_once(
+            shell,
+            &bundle,
+            config,
+            input,
+            args.break_after.as_deref(),
+            OutputFile::of(&args),
+        )
+        .await?;
+    } else {
+        start_repl(shell, &bundle, &args).await?;
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs `future` to its end on a runtime of several threads, as the
+    /// CLI's `main` runs its commands.
+    fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Runtime::new().unwrap().block_on(future)
+    }
+
+    /// An unpacked bundle whose `rev` step fails every input, as
+    /// `example.reverse` takes a string and `cg3.to_json` gives it JSON.
+    async fn failing_bundle(dir: &std::path::Path) -> Bundle {
+        let pipeline = serde_json::json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "rev" },
+            "commands": {
+                "json": {
+                    "module": "cg3",
+                    "command": "to_json",
+                    "args": {},
+                    "input": { "ref": "#/entry" },
+                    "returns": "json"
+                },
+                "rev": {
+                    "module": "example",
+                    "command": "reverse",
+                    "args": {},
+                    "input": { "ref": "json" },
+                    "returns": "string"
+                }
+            }
+        });
+        std::fs::write(dir.join("pipeline.json"), pipeline.to_string()).unwrap();
+        Bundle::from_path(dir).await.unwrap()
+    }
+
+    /// An unpacked bundle that reverses its input.
+    async fn reversing_bundle(dir: &std::path::Path) -> Bundle {
+        let pipeline = serde_json::json!({
+            "entry": { "value_type": "string" },
+            "output": { "ref": "rev" },
+            "commands": {
+                "rev": {
+                    "module": "example",
+                    "command": "reverse",
+                    "args": {},
+                    "input": { "ref": "#/entry" },
+                    "returns": "string"
+                }
+            }
+        });
+        std::fs::write(dir.join("pipeline.json"), pipeline.to_string()).unwrap();
+        Bundle::from_path(dir).await.unwrap()
+    }
+
+    // [spec:drt:req:cli.run.output-command/test]
+    #[cfg(unix)]
+    #[test]
+    fn one_shot_output_reaches_the_path_and_command() -> Result<(), String> {
+        fn step() -> Vec<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("output.txt");
+            let copy = dir.path().join("copy.txt");
+            let command = format!("cat > '{}' <", copy.display());
+            let mut shell = Shell::from_write(Box::new(std::io::sink()));
+
+            block_on(async {
+                let bundle = reversing_bundle(dir.path()).await;
+                run_once(
+                    &mut shell,
+                    &bundle,
+                    serde_json::json!({}),
+                    PipelineValue::String("viessu".into()),
+                    None,
+                    Some(OutputFile {
+                        path: &path,
+                        command: Some(&command),
+                    }),
+                )
+                .await
+            })
+            .unwrap();
+
+            [path, copy]
+                .iter()
+                .map(|written| std::fs::read_to_string(written).unwrap())
+                .collect()
+        }
+        fn assert(written: Vec<String>) -> Result<(), String> {
+            if written == ["usseiv", "usseiv"] {
+                Ok(())
+            } else {
+                Err(format!("the output path and the copy hold {written:?}"))
+            }
+        }
+        assert(step())
+    }
+
+    // [spec:drt:req:cli.run.entry-type/test]
+    #[test]
+    fn each_entry_type_takes_its_value() -> Result<(), String> {
+        fn step() -> serde_json::Value {
+            let taken = |entry, input: &[u8]| match entry_value(entry, input.to_vec()) {
+                Ok(PipelineValue::String(s)) => serde_json::json!({ "string": s }),
+                Ok(PipelineValue::Bytes(b)) => serde_json::json!({ "bytes": b }),
+                Ok(PipelineValue::Json(j)) => serde_json::json!({ "json": j }),
+                Ok(PipelineValue::Audio(_)) => serde_json::json!("audio"),
+                Err(error) => serde_json::json!({ "error": error.to_string() }),
+            };
+            let not_json = [&b"viessu"[..], b"", b"{\"a\":"]
+                .into_iter()
+                .map(|input| taken(ValueType::Json, input))
+                .collect::<Vec<_>>();
+            serde_json::json!({
+                "text": taken(ValueType::String, b"viessu\n"),
+                "not_utf8": taken(ValueType::String, &[0xff]),
+                "bytes": taken(ValueType::Bytes, &[0xff, 0x00]),
+                "json": taken(ValueType::Json, br#"{"a": [1]}"#),
+                "not_json": not_json,
+            })
+        }
+        fn assert(taken: serde_json::Value) -> Result<(), String> {
+            let says = |value: &serde_json::Value, what: &str| {
+                value["error"].as_str().is_some_and(|e| e.contains(what))
+            };
+            let refused_json = taken["not_json"].as_array().is_some_and(|errors| {
+                errors.len() == 3 && errors.iter().all(|e| says(e, "not JSON"))
+            });
+            if taken["text"] == serde_json::json!({ "string": "viessu\n" })
+                && says(&taken["not_utf8"], "not UTF-8")
+                && taken["bytes"] == serde_json::json!({ "bytes": [0xff, 0x00] })
+                && taken["json"] == serde_json::json!({ "json": { "a": [1] } })
+                && refused_json
+            {
+                Ok(())
+            } else {
+                Err(format!("the entry types took {taken:#}"))
+            }
+        }
+        assert(step())
+    }
+
+    fn fails_converting_the_input(error: Option<String>) -> Result<(), String> {
+        if error.as_deref() == Some("Could not convert input to string") {
+            Ok(())
+        } else {
+            Err(format!("the run gave {error:?}"))
+        }
+    }
+
+    // [spec:drt:req:cli.run-errors/test]
+    #[test]
+    fn a_failing_input_fails_with_its_error() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let mut shell = Shell::from_write(Box::new(std::io::sink()));
+
+            block_on(async {
+                let bundle = failing_bundle(dir.path()).await;
+                run_once(
+                    &mut shell,
+                    &bundle,
+                    serde_json::json!({}),
+                    PipelineValue::String("viessu".into()),
+                    None,
+                    None,
+                )
+                .await
+            })
+            .err()
+            .map(|error| error.to_string())
+        }
+        fails_converting_the_input(step())
+    }
+
+    // [spec:drt:req:cli.run-errors/test]
+    #[test]
+    fn breaking_after_a_failing_step_gives_its_error() -> Result<(), String> {
+        fn step() -> Option<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let mut shell = Shell::from_write(Box::new(std::io::sink()));
+
+            block_on(async {
+                let bundle = failing_bundle(dir.path()).await;
+                run_once(
+                    &mut shell,
+                    &bundle,
+                    serde_json::json!({}),
+                    PipelineValue::String("viessu".into()),
+                    Some("rev"),
+                    None,
+                )
+                .await
+            })
+            .err()
+            .map(|error| error.to_string())
+        }
+        fails_converting_the_input(step())
+    }
 }

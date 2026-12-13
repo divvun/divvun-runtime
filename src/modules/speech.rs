@@ -1,11 +1,13 @@
-use std::{collections::HashMap, sync::Arc, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 use async_trait::async_trait;
-use divvun_runtime_macros::{rt_command, rt_struct};
+use divvun_runtime_macros::rt_command;
 use divvun_speech::{Options, SAMPLE_RATE, Synthesizer};
 use hfst::hfst_transducer::AnyTransducer;
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
 
 use crate::{ast, modules::Error};
 
@@ -14,6 +16,7 @@ use super::{
 };
 use crate::modules::cg3::{self, Cohort, Reading};
 
+// [spec:drt:req:speech.tts.args-errors]
 /// The synthesizer takes its models as memory maps, which a bundle held in
 /// memory cannot give it.
 fn mapped(model: AssetBytes, path: &str) -> Result<mmap_io::segment::Segment, Error> {
@@ -26,11 +29,22 @@ fn mapped(model: AssetBytes, path: &str) -> Result<mmap_io::segment::Segment, Er
     }
 }
 
-/// Phonetic transcription using HFST
+/// Gives each cohort of a CG3 stream a phonetic form, for speech synthesis,
+/// and outputs the stream.
+///
+/// For each cohort, the text of its first kept reading (its `"..."phon` tag,
+/// else a `"<form>"` tag, else the cohort's word form) is looked up in the
+/// transducer for that reading. If that gives a result, the cohort is written
+/// with that reading alone, its `"..."phon` tag set to the first result;
+/// otherwise the cohort passes through unchanged. `model` and the values of
+/// `tag_models` name optimized-lookup HFST transducers in the bundle's assets.
 #[derive(facet::Facet)]
 struct Phon {
+    /// Transducer from a reading's text to its phonetic form.
     #[facet(opaque)]
     model: Arc<AnyTransducer>,
+    /// Transducers to use in place of `model` for readings with a given tag,
+    /// keyed by the tag. A reading uses the first whose tag it has.
     #[facet(opaque)]
     tag_models: IndexMap<String, Arc<AnyTransducer>>,
 }
@@ -38,11 +52,12 @@ struct Phon {
 #[rt_command(
     module = "speech",
     name = "phon",
-    input = [String],
     output = "String",
     args = [model = "Path", tag_models = "MapPath"]
 )]
 impl Phon {
+    // [spec:drt:req:speech.phon.models-errors]
+    // [spec:drt:def:speech.phon.models]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -73,59 +88,63 @@ impl Phon {
         Ok(Arc::new(Self { model, tag_models }))
     }
 
+    // [spec:drt:sem:speech.phon]
+    // [spec:drt:req:cg3.phon-tag]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
-        for reading in cohort.kept() {
-            let mut phon = cohort.word_form;
-            tracing::debug!("Reading tags: {:?}", reading.tags);
-            if let Some(cand) = reading.tags.iter().find(|tag| tag.ends_with("\"phon")) {
-                tracing::debug!("Found phon tag: {}", cand);
-                phon = &cand[1..cand.len() - 5];
-            } else if let Some(cand) = reading
-                .tags
-                .iter()
-                .find(|tag| tag.starts_with("\"<") && tag.ends_with(">\""))
-            {
-                tracing::debug!("Found re-analysed surface form: {}", cand);
-                phon = &cand[2..cand.len() - 2];
-            // } else if let Some(cand) = reading.tags.iter().find(|tag| tag.ends_with("\"MIDTAPE")) {
-            //     tracing::debug!("Found MIDTAPE tag: {}", cand);
-            //     phon = &cand[1..cand.len() - 8];
-            } else {
-                tracing::debug!("No phon tag found, using word form: {}", cohort.word_form);
-            }
-
-            let mut model = &self.model;
-            for (tag, tag_model) in self.tag_models.iter() {
-                if reading.tags.contains(&&**tag) {
-                    tracing::debug!("Using tag model: {}", tag);
-                    model = tag_model;
-                    break;
-                }
-            }
-
-            let expansions = crate::modules::hfst::lookup_tags(model, phon, false);
-            if expansions.is_empty() {
-                tracing::debug!("No expansions found");
-                return None;
-            }
-
-            let mut new_output = reading
-                .tags
-                .iter()
-                .filter(|tag| !tag.ends_with("\"phon"))
-                .map(|tag| tag.to_string())
-                .collect::<Vec<String>>();
-            tracing::debug!("New output: {:?}", new_output);
-            new_output.push(format!("\"{}\"phon", expansions.first().unwrap()));
-            return Some(format!(
-                "\t\"{}\" {}",
-                reading.base_form,
-                new_output.join(" ")
-            ));
+        let reading = cohort.kept().next()?;
+        let mut phon = cohort.word_form;
+        tracing::debug!("Reading tags: {:?}", reading.tags);
+        if let Some(cand) = reading
+            .tags
+            .iter()
+            .copied()
+            .find_map(crate::modules::cg3_util::phon_text)
+        {
+            tracing::debug!("Found phon tag text: {}", cand);
+            phon = cand;
+        } else if let Some(cand) = reading
+            .tags
+            .iter()
+            .find(|tag| tag.starts_with("\"<") && tag.ends_with(">\""))
+        {
+            tracing::debug!("Found re-analysed surface form: {}", cand);
+            phon = &cand[2..cand.len() - 2];
+        } else {
+            tracing::debug!("No phon tag found, using word form: {}", cohort.word_form);
         }
-        None
+
+        let mut model = &self.model;
+        for (tag, tag_model) in self.tag_models.iter() {
+            if reading.tags.contains(&&**tag) {
+                tracing::debug!("Using tag model: {}", tag);
+                model = tag_model;
+                break;
+            }
+        }
+
+        let expansions = crate::modules::hfst::lookup_tags(model, phon, false);
+        if expansions.is_empty() {
+            tracing::debug!("No expansions found");
+            return None;
+        }
+
+        let mut new_output = reading
+            .tags
+            .iter()
+            .filter(|tag| !tag.ends_with("\"phon"))
+            .map(|tag| tag.to_string())
+            .collect::<Vec<String>>();
+        tracing::debug!("New output: {:?}", new_output);
+        new_output.push(format!("\"{}\"phon", expansions.first().unwrap()));
+        Some(format!(
+            "\t\"{}\" {}",
+            reading.base_form,
+            new_output.join(" ")
+        ))
     }
 
+    // [spec:drt:sem:speech.phon]
+    // [spec:drt:req:speech.stream-blanks]
     pub fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -135,23 +154,22 @@ impl Phon {
                 cg3::Block::Cohort(cohort) => {
                     if let Some(normalized) = self.process_cohort(&cohort) {
                         result.push_str("\"<");
-                        result.push_str(&cohort.word_form);
+                        result.push_str(cohort.word_form);
                         result.push_str(">\"\n");
                         result.push_str(&normalized);
                         result.push('\n');
                     } else {
                         // If no normalization was applied, output the original cohort
                         result.push_str(&cohort.to_string());
-                        result.push('\n');
                     }
                 }
                 cg3::Block::StreamCmd(text) | cg3::Block::Text(text) => {
-                    result.push_str(&text);
+                    result.push_str(text);
                     result.push('\n');
                 }
                 cg3::Block::Escaped(escaped) => {
-                    result.push_str(":");
-                    result.push_str(&escaped.to_string());
+                    result.push(':');
+                    result.push_str(escaped);
                     result.push('\n');
                 }
             }
@@ -178,13 +196,33 @@ impl CommandRunner for Phon {
     }
 }
 
-/// Text normalization using HFST transducers
+/// Expands the readings of a CG3 stream that need a different form to be
+/// spoken, for speech synthesis, and outputs the stream.
+///
+/// A reading is expanded when it has a tag `normalizers` has a transducer for.
+/// Its text (its `"..."phon` tag, else a `"<form>"` tag, else its base form if
+/// it is a compound part and the cohort's word form if not) is looked up in
+/// that transducer, and each expansion is inflected with `generator` to carry
+/// the reading's tags, then checked with `analyzer`. The cohort's readings are
+/// replaced by one with the expansion as its base form, the inflected form as
+/// its `"..."phon` tag and the old base form as its `"..."oldlemma` tag,
+/// followed by its compound parts, whose forms are put in front of the
+/// inflected one. A reading with compound parts but no such tag is
+/// regenerated from its own base form the same way. Cohorts with nothing to
+/// expand pass through unchanged. `generator`, `analyzer` and the values of
+/// `normalizers` name optimized-lookup HFST transducers in the bundle's
+/// assets.
 #[derive(facet::Facet)]
 struct Normalize {
+    /// Transducers that expand a reading's text, keyed by the tag that calls
+    /// for each.
     #[facet(opaque)]
     normalizers: IndexMap<String, Arc<AnyTransducer>>,
+    /// Transducer from an analysis, `form+Tag+Tag`, to the inflected forms.
     #[facet(opaque)]
     generator: Arc<AnyTransducer>,
+    /// Transducer from an inflected form to its analyses, which should carry
+    /// the reading's tags.
     #[facet(opaque)]
     analyzer: Arc<AnyTransducer>,
 }
@@ -237,11 +275,11 @@ impl NormalizedCohort {
 #[rt_command(
     module = "speech",
     name = "normalize",
-    input = [String],
     output = "String",
     args = [normalizers = "MapPath", generator = "Path", analyzer = "Path"]
 )]
 impl Normalize {
+    // [spec:drt:sem:speech.normalize+1]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -289,6 +327,7 @@ impl Normalize {
         }))
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn needs_expansion(&self, reading: &Reading) -> Option<&AnyTransducer> {
         if self.normalizers.is_empty() {
             return None;
@@ -303,12 +342,14 @@ impl Normalize {
         })
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
+    // [spec:drt:req:cg3.phon-tag]
     fn extract_surface_form<'a>(&self, cohort: &'a Cohort, reading: &'a Reading) -> &'a str {
         // Try to find existing "phon tag first
         for tag in &reading.tags {
-            if tag.ends_with("\"phon") {
-                tracing::debug!("Using Phon(?): {}", &tag[1..tag.len() - 5]);
-                return &tag[1..tag.len() - 5];
+            if let Some(phon) = crate::modules::cg3_util::phon_text(tag) {
+                tracing::debug!("Using Phon(?): {}", phon);
+                return phon;
             }
         }
 
@@ -339,6 +380,7 @@ impl Normalize {
         }
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn extract_regentags(&self, reading: &Reading) -> String {
         let mut regentags = String::new();
 
@@ -402,6 +444,7 @@ impl Normalize {
         s
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn try_regenerate_and_reanalyze(
         &self,
         normalized_form: &str,
@@ -433,7 +476,7 @@ impl Normalize {
             tracing::debug!("3. reanalysing: {}", phon);
 
             // Try reanalysis
-            let reanalyses = crate::modules::hfst::lookup_tags(&self.analyzer, &phon, false);
+            let reanalyses = crate::modules::hfst::lookup_tags(&self.analyzer, phon, false);
             for reanal in reanalyses {
                 if !reanal.contains("+Cmp") {
                     // Extract tags part from reanalysis (everything after first +)
@@ -531,6 +574,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:req:speech.normalize.expansion]
     fn process_expansion(
         &self,
         normalizer: &AnyTransducer,
@@ -569,7 +613,7 @@ impl Normalize {
 
             tracing::debug!("Regentags: {}", regentags);
             if let Some(result) =
-                self.try_regenerate_and_reanalyze(&normalized_form, &regentags, reading)
+                self.try_regenerate_and_reanalyze(normalized_form, &regentags, reading)
             {
                 tracing::debug!(
                     "Expansion '{}' succeeded, returning result",
@@ -604,6 +648,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:sem:speech.normalize+1]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
         tracing::debug!("Processing whole cohort");
 
@@ -614,6 +659,7 @@ impl Normalize {
         self.process_reading_hierarchy(cohort, &mut reading_hierarchy)
     }
 
+    // [spec:drt:sem:speech.normalize+1]
     fn build_reading_hierarchy(&self, readings: &[Reading]) -> Vec<ReadingNode> {
         let mut hierarchy: Vec<ReadingNode> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
@@ -679,6 +725,8 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:sem:speech.normalize+1]
+    // [spec:drt:req:speech.normalize.drt-tags]
     fn process_reading_node(
         &self,
         cohort: &Cohort,
@@ -696,6 +744,10 @@ impl Normalize {
         );
 
         let mut all_readings = Vec::new();
+        let drt_tags = |reading: &Reading| -> Vec<String> {
+            let drt = reading.tags.iter().filter(|tag| tag.starts_with("<DRT-"));
+            drt.map(|tag| tag.to_string()).collect()
+        };
 
         // Build prefix from all subreadings
         let mut prefix = String::new();
@@ -720,6 +772,7 @@ impl Normalize {
                     .replace("+", " ")
                     .split_whitespace()
                     .map(|s| s.to_string())
+                    .chain(drt_tags(subreading_reading))
                     .collect(),
                 phonological_form: subreading_reading.base_form.trim_matches('"').to_string(), // Temporary
                 old_lemma: subreading_reading.base_form.trim_matches('"').to_string(),
@@ -735,7 +788,7 @@ impl Normalize {
         if let Some(normalizer) = normalizer {
             // Process with normalizer expansion
             let surface_form = self.extract_surface_form(cohort, reading);
-            result = self.process_expansion(normalizer, &surface_form, reading);
+            result = self.process_expansion(normalizer, surface_form, reading);
         } else if !node.subreadings.is_empty() {
             // Process main reading when subreadings exist (expandmain logic)
             let surface_form = reading.base_form.trim_matches('"');
@@ -747,6 +800,7 @@ impl Normalize {
 
         // Process the main reading
         if let Some(mut main) = result {
+            main.tags.extend(drt_tags(reading));
             // Combine prefix with result if we have both
             if !prefix.is_empty() {
                 main = self.combine_prefix_with_main(&prefix, main);
@@ -769,6 +823,7 @@ impl Normalize {
         None
     }
 
+    // [spec:drt:sem:speech.normalize+1]
     fn process_subreading_for_prefix(
         &self,
         cohort: &Cohort,
@@ -801,7 +856,7 @@ impl Normalize {
 
         let normalized_form = if let Some(normalizer) = normalizer {
             // Try to get normalized form from expansion
-            if let Some(result) = self.process_expansion(normalizer, &surface_form, reading) {
+            if let Some(result) = self.process_expansion(normalizer, surface_form, reading) {
                 result.phonological_form
             } else {
                 surface_form.to_string()
@@ -815,6 +870,8 @@ impl Normalize {
         Some(prefix)
     }
 
+    // [spec:drt:sem:speech.normalize+1]
+    // [spec:drt:req:speech.stream-blanks]
     fn process_cg3(&self, text: &str) -> String {
         let output = cg3::Output::new(text);
         let mut result = String::new();
@@ -827,23 +884,22 @@ impl Normalize {
                     if let Some(normalized) = self.process_cohort(&cohort) {
                         everything_has_failed = false;
                         result.push_str("\"<");
-                        result.push_str(&cohort.word_form);
+                        result.push_str(cohort.word_form);
                         result.push_str(">\"\n");
                         result.push_str(&normalized);
                         result.push('\n');
                     } else {
                         // If no normalization was applied, output the original cohort
                         result.push_str(&cohort.to_string());
-                        result.push('\n');
                     }
                 }
                 cg3::Block::StreamCmd(text) | cg3::Block::Text(text) => {
-                    result.push_str(&text);
+                    result.push_str(text);
                     result.push('\n');
                 }
                 cg3::Block::Escaped(escaped) => {
                     result.push(':');
-                    result.push_str(&escaped.to_string());
+                    result.push_str(escaped);
                     result.push('\n');
                 }
             }
@@ -856,6 +912,7 @@ impl Normalize {
         result
     }
 
+    // [spec:drt:sem:speech.normalize+1]
     fn combine_prefix_with_main(
         &self,
         prefix: &str,
@@ -896,44 +953,53 @@ impl CommandRunner for Normalize {
     }
 }
 
-/// Voice configuration for a single language
-#[rt_struct(module = "speech")]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TtsVoiceConfig {
-    pub name: String,
-    pub language: usize,
-    pub speakers: HashMap<u32, String>,
-}
-
-/// TTS configuration containing all available voices
-#[rt_struct(module = "speech")]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TtsConfig {
-    pub voices: HashMap<String, TtsVoiceConfig>,
-}
-
-/// Text-to-speech synthesis
+/// Synthesises speech from text and outputs it as a WAV file of mono 32-bit
+/// float samples.
+///
+/// Each input string is spoken with the voice model and vocoder, as the
+/// speaker and in the language their ids pick. An input that is a pause
+/// marker from `cg3.sentences`, `BREAK:ms` between U+001F characters, gives
+/// that many milliseconds of silence instead, and one that starts with the
+/// `OPTS:...` settings `cg3.sentences` puts in front of a sentence is spoken
+/// at the run's pace multiplied by the `pace` they set. A panic while
+/// synthesising an input fails that input alone: the synthesizer is built
+/// again from the models for the next.
+///
+/// The configuration the pipeline runs with, given under the command's id, can
+/// override `speaker` and `language`, and set `pace` (the speaking rate, 1 by
+/// default, higher being faster), `raw_audio` (`true` to output the samples
+/// as audio rather than a WAV file) and `word_timings` (`true` to record where
+/// each word falls in that audio).
+///
+/// `voice_model` and `vocoder_model` name the two models in the bundle's
+/// assets; the bundle must be on the file system, not held in memory.
 #[derive(facet::Facet)]
 struct Tts {
+    /// Id of the speaker to speak as, unless the run's configuration names
+    /// another.
     speaker: i64,
+    /// Id of the language to speak, unless the run's configuration names
+    /// another.
     language: i64,
-    // `Synthesizer::synthesize` now takes `&mut self`; the command runs behind
-    // an Arc, so guard it for interior mutability.
     #[facet(opaque)]
-    speech: Mutex<Synthesizer>,
+    speech: RebuildOnPanic<Synthesizer>,
+    /// Any JSON, such as the model's voices. Optional, and unused: nothing
+    /// reads it.
     #[facet(opaque)]
-    config: Option<TtsConfig>,
+    config: Option<serde_json::Value>,
 }
 
+// [spec:drt:req:speech.tts-config]
 #[rt_command(
     module = "speech",
     name = "tts",
-    input = [String],
     output = "Bytes",
     kind = "audio",
-    args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config = "TtsConfig"]
+    args = [voice_model = "Path", vocoder_model = "Path", speaker = "Int", language = "Int", config? = "Json"]
 )]
 impl Tts {
+    // [spec:drt:req:speech.tts.args-errors]
+    // [spec:drt:def:speech.tts.args+1]
     pub async fn new(
         context: Arc<Context>,
         kwargs: HashMap<String, ast::Arg>,
@@ -964,37 +1030,58 @@ impl Tts {
             .and_then(|x| x.try_as_int())
             .map(|x| x as i64)
             .ok_or_else(|| Error::msg("Missing language").at("pipeline.json", "/args/language"))?;
-        // let config = kwargs
-        //     .get("config")
-        //     .and_then(|x| x.value.as_ref())
-        //     .map(|x| x.try_as_json())
-        //     .ok_or_else(|| Error::msg("Missing config").at("pipeline.json", "/args/config"))?
-        //     .map_err(|e| {
-        //         Error::msg(format!("config is not valid JSON: {}", e))
-        //             .at("pipeline.json", "/args/config")
-        //     })?;
-        // let config: TtsConfig = serde_json::from_value(config).map_err(|e| {
-        //     Error::msg(format!("config is not valid TtsConfig: {}", e))
-        //         .at("pipeline.json", "/args/config")
-        // })?;
-
         let voice_model = mapped(context.memory_map_file(&voice_model).await?, &voice_model)?;
         let vocoder_model = mapped(
             context.memory_map_file(&vocoder_model).await?,
             &vocoder_model,
         )?;
 
-        let speech = Synthesizer::new_mapped(voice_model, vocoder_model).map_err(Error::wrap)?;
+        let speech = RebuildOnPanic::new(move || {
+            Synthesizer::new_mapped(voice_model.clone(), vocoder_model.clone()).map_err(Error::wrap)
+        })?;
 
         Ok(Arc::new(Self {
             speaker,
-            speech: Mutex::new(speech),
+            speech,
             language,
             config: None,
         }))
     }
 }
 
+// [spec:drt:req:speech.tts.recover]
+/// A value that one caller uses at a time, built again by `build` when a
+/// caller panicked while using it: what a panic part-way through synthesis
+/// leaves of a synthesizer cannot be trusted to synthesise the next input as
+/// a fresh one would.
+struct RebuildOnPanic<T> {
+    value: Mutex<T>,
+    build: Box<dyn Fn() -> Result<T, Error> + Send + Sync>,
+}
+
+// [spec:drt:req:speech.tts.recover]
+impl<T> RebuildOnPanic<T> {
+    fn new(build: impl Fn() -> Result<T, Error> + Send + Sync + 'static) -> Result<Self, Error> {
+        Ok(Self {
+            value: Mutex::new(build()?),
+            build: Box::new(build),
+        })
+    }
+
+    /// The value, for this caller alone, built again first if the caller
+    /// before panicked with it. A build that fails fails this caller, and the
+    /// next tries again.
+    fn lock(&self) -> Result<MutexGuard<'_, T>, Error> {
+        self.value.lock().or_else(|poisoned| {
+            let mut value = poisoned.into_inner();
+            *value = (self.build)()?;
+            self.value.clear_poison();
+            Ok(value)
+        })
+    }
+}
+
+// [spec:drt:req:speech.tts.ssml]
 /// SSML `<break>` sentinel format emitted by `cg3::sentences`: a single
 /// "sentence" string of the shape `\x1FBREAK:NNNN\x1F` where NNNN is the
 /// silence duration in milliseconds. Unit Separator (`0x1F`) is used as the
@@ -1006,41 +1093,43 @@ fn parse_break_sentinel(s: &str) -> Option<u32> {
         .ok()
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-struct SentenceOpts {
-    pace: Option<f32>,
-}
-
-/// Strip the `\x1FOPTS:k=v;k=v\x1F` prefix (if any) off a sentence and parse
-/// it into structured overrides. Emitted by `cg3::sentences` when wrapping
-/// SSML elements (e.g. `<prosody rate>`) tag the cohorts of a sentence.
-fn parse_opts_prefix(s: &str) -> (SentenceOpts, &str) {
+// [spec:drt:req:speech.tts.ssml]
+// [spec:drt:req:speech.tts-pace]
+/// Strip the `\x1FOPTS:k=v;k=v\x1F` prefix (if any) off a sentence, and give
+/// the pace to speak the rest at: the run's `pace`, multiplied by the
+/// prefix's `pace` when that is a number. Emitted by `cg3::sentences` when
+/// wrapping SSML elements (e.g. `<prosody rate>`) tag the cohorts of a
+/// sentence, with a `pace` that is a multiplier, as `rate_to_pace_multiplier`
+/// makes it.
+fn parse_opts_prefix(s: &str, pace: f32) -> (f32, &str) {
     let Some(rest) = s.strip_prefix("\x1FOPTS:") else {
-        return (SentenceOpts::default(), s);
+        return (pace, s);
     };
     let Some(end) = rest.find('\x1F') else {
-        return (SentenceOpts::default(), s);
+        return (pace, s);
     };
     let (kvs, after) = rest.split_at(end);
     let text = &after[1..]; // skip the closing \x1F
-    let mut opts = SentenceOpts::default();
+    let mut multiplier = 1.0;
     for kv in kvs.split(';') {
         let Some((k, v)) = kv.split_once('=') else {
             continue;
         };
-        match k {
-            "pace" => opts.pace = v.parse::<f32>().ok(),
-            _ => {}
+        if k == "pace" {
+            multiplier = v.parse::<f32>().unwrap_or(1.0)
         }
     }
-    (opts, text)
+    (pace * multiplier, text)
 }
 
+// [spec:drt:req:speech.tts.ssml]
 fn silence_samples(ms: u32) -> Vec<f32> {
     let n = (SAMPLE_RATE as usize).saturating_mul(ms as usize) / 1000;
     vec![0.0_f32; n]
 }
 
+// [spec:drt:sem:speech.tts]
+// [spec:drt:req:speech.tts.recover]
 async fn speak_sentence(
     this: Arc<Tts>,
     sentence: String,
@@ -1049,13 +1138,13 @@ async fn speak_sentence(
     pace: f32,
     include_word_timings: bool,
 ) -> Result<(Vec<f32>, Vec<AudioWordTiming>), crate::modules::Error> {
-    let output = crate::util::spawn_blocking(move || {
+    let output = crate::util::spawn_blocking_for("speech::tts", move || {
         let options = Options {
             pace,
             speaker_id,
             language_id,
         };
-        let mut speech = this.speech.lock().unwrap();
+        let mut speech = this.speech.lock()?;
         if include_word_timings {
             let (samples, timings) = speech
                 .synthesize_with_word_timings(&sentence, &options)
@@ -1076,12 +1165,15 @@ async fn speak_sentence(
             Ok((samples, Vec::new()))
         }
     })
-    .await
-    .map_err(Error::wrap)??;
+    .await??;
 
     Ok(output)
 }
 
+// [spec:drt:sem:speech.tts]
+// [spec:drt:def:speech.tts.args+1]
+// [spec:drt:req:speech.tts.ssml]
+// [spec:drt:req:speech.tts.ssml.breaks-only]
 #[async_trait]
 impl CommandRunner for Tts {
     async fn forward(
@@ -1116,8 +1208,7 @@ impl CommandRunner for Tts {
                 let (samples, word_timings) = if let Some(ms) = parse_break_sentinel(&sentence) {
                     (silence_samples(ms), Vec::new())
                 } else {
-                    let (opts, text) = parse_opts_prefix(&sentence);
-                    let effective_pace = opts.pace.unwrap_or(pace);
+                    let (effective_pace, text) = parse_opts_prefix(&sentence, pace);
                     speak_sentence(
                         self.clone(),
                         text.to_string(),
@@ -1150,59 +1241,25 @@ impl CommandRunner for Tts {
 }
 
 #[cfg(test)]
-mod tts_tests {
-    use super::*;
+mod tts_tests;
 
-    #[test]
-    fn sentinel_round_trip() {
-        assert_eq!(parse_break_sentinel("\x1FBREAK:500\x1F"), Some(500));
-        assert_eq!(parse_break_sentinel("\x1FBREAK:0\x1F"), Some(0));
-        assert_eq!(parse_break_sentinel("\x1FBREAK:1500\x1F"), Some(1500));
-    }
+#[cfg(test)]
+mod pace_tests;
 
-    #[test]
-    fn sentinel_rejects_non_matches() {
-        assert_eq!(parse_break_sentinel("hello"), None);
-        assert_eq!(parse_break_sentinel("BREAK:500"), None);
-        assert_eq!(parse_break_sentinel("\x1FBREAK:abc\x1F"), None);
-        assert_eq!(parse_break_sentinel("\x1FBREAK:500"), None);
-        assert_eq!(parse_break_sentinel("BREAK:500\x1F"), None);
-    }
+#[cfg(test)]
+mod stream_blank_tests;
 
-    #[test]
-    fn silence_sample_count() {
-        // SAMPLE_RATE is a const u32 — half a second of silence is half that many samples.
-        assert_eq!(silence_samples(500).len(), SAMPLE_RATE as usize / 2);
-        assert_eq!(silence_samples(0).len(), 0);
-        assert_eq!(silence_samples(1000).len(), SAMPLE_RATE as usize);
-    }
+#[cfg(test)]
+mod recover_tests;
 
-    #[test]
-    fn opts_prefix_extracted() {
-        let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=1.25\x1FHello world.");
-        assert_eq!(opts.pace, Some(1.25));
-        assert_eq!(text, "Hello world.");
-    }
+#[cfg(test)]
+mod drt_tag_tests;
 
-    #[test]
-    fn opts_prefix_absent_passes_through() {
-        let (opts, text) = parse_opts_prefix("Hello world.");
-        assert!(opts.pace.is_none());
-        assert_eq!(text, "Hello world.");
-    }
+#[cfg(test)]
+mod phon_tests;
 
-    #[test]
-    fn opts_prefix_unknown_keys_ignored() {
-        let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=2.0;unknown=foo\x1Fhi");
-        assert_eq!(opts.pace, Some(2.0));
-        assert_eq!(text, "hi");
-    }
+#[cfg(test)]
+mod normalize_tests;
 
-    #[test]
-    fn opts_prefix_malformed_passes_through() {
-        // Missing closing \x1F → treat as plain text.
-        let (opts, text) = parse_opts_prefix("\x1FOPTS:pace=1.0 no closer");
-        assert!(opts.pace.is_none());
-        assert_eq!(text, "\x1FOPTS:pace=1.0 no closer");
-    }
-}
+#[cfg(test)]
+mod test_support;

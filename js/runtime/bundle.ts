@@ -5,9 +5,11 @@ import { Handle } from "./handle.ts";
 import { packageCore } from "./package-core.ts";
 import { type JsonValue, Pipeline } from "./pipeline.ts";
 
+// [spec:drt:sem:wasm.package.forward]
 /** Where `Bundle.load` reads a bundle from: a URL (a string is read as one), a `Response`, or its bytes. */
 export type BundleSource = string | URL | Response | BufferSource;
 
+// [spec:drt:sem:wasm.package.forward]
 /**
  * A bundle (a `.drb`, as `divvun-runtime bundle` writes it) held in the
  * module's memory, and the pipelines its pipeline.json names. Pipelines made
@@ -26,6 +28,7 @@ export class Bundle extends Handle<BundleGlue> {
     this.defaultPipeline = this.use((glue) => glue.defaultPipeline());
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   /**
    * Reads a bundle into the module, which keeps a copy of its bytes for as
    * long as the bundle or a pipeline made from it lives.
@@ -34,6 +37,7 @@ export class Bundle extends Handle<BundleGlue> {
     return loadBundle(packageCore(), source);
   }
 
+  // [spec:drt:sem:wasm.package.forward]
   /**
    * Loads the pipeline `name`, or the default one, building each of its
    * commands. `config` is each command's config, keyed by the command's name
@@ -46,12 +50,14 @@ export class Bundle extends Handle<BundleGlue> {
   }
 }
 
+// [spec:drt:sem:wasm.package.forward]
 export async function loadBundle(core: Core, source: BundleSource): Promise<Bundle> {
   const bytes = await read(source);
   const glue = await core.callAsync((glue) => glue.readBundle(bytes));
   return new Bundle(core, glue);
 }
 
+// [spec:drt:sem:wasm.package.forward]
 async function read(source: BundleSource): Promise<Uint8Array> {
   if (ArrayBuffer.isView(source)) {
     return new Uint8Array(source.buffer, source.byteOffset, source.byteLength);

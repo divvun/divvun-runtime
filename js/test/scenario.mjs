@@ -213,8 +213,13 @@ export async function runScenario(api, fixtures) {
     assertEqual(thrownCode(() => pipeline.forward("x")), "freed", "forward");
   });
 
-  await step("a panic on another thread poisons the module", async () => {
-    api.testing.threadPanic("a planned panic");
+  await step("panics on two threads at once poison the module, and each is reported with its thread", async () => {
+    const logged = [];
+    api.setLogger((event) => {
+      if (event.level === "error") logged.push(event.message);
+    });
+    const panics = ["the first planned panic", "the second planned panic"];
+    api.testing.threadPanics(panics);
     let code;
     let message;
     await until(() => {
@@ -226,10 +231,19 @@ export async function runScenario(api, fixtures) {
         message = error.message;
         return true;
       }
-    }, "the trap to reach the host");
+    }, "the first trap to reach the host");
     assertEqual(code, "poisoned", "the next call");
-    assert(message.includes("a planned panic"), `the message has the panic: ${message}`);
     assertEqual(await rejectedCode(bundle.create("disambiguate")), "poisoned", "a later create");
+    await until(() => logged.some((m) => m.includes("trapped") || m.includes("panicked")), "the second trap to reach the logger");
+    const reports = [message, ...logged];
+    const threads = panics.map((panic) => {
+      const report = reports.find((m) => m.includes(panic));
+      assert(report !== undefined, `"${panic}" is reported: ${JSON.stringify(reports)}`);
+      const thread = /thread (\d+) panicked:/.exec(report)?.[1];
+      assert(thread !== undefined, `the report names the thread: ${report}`);
+      return thread;
+    });
+    assert(threads[0] !== threads[1], `each panic is on its own thread: ${JSON.stringify(reports)}`);
   });
 
   return results;

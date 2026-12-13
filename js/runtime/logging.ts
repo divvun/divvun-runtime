@@ -1,3 +1,4 @@
+// [spec:drt:req:wasm.package.logging]
 /**
  * How much the runtime logs. Each level takes in the ones before it, and
  * `off` logs nothing. The default is `warn`.
@@ -22,16 +23,19 @@ export function isLogLevel(value: unknown): value is LogLevel {
   return typeof value === "string" && (LEVELS as readonly string[]).includes(value);
 }
 
+// [spec:drt:req:wasm.package.logging]
 export function levelNumber(level: LogLevel): number {
   return LEVELS.indexOf(level);
 }
 
+// [spec:drt:req:wasm.package.logging]
 /** The level of an event from the glue. A number it does not use reads as trace. */
 export function eventLevel(level: number): LogEvent["level"] {
   const name = LEVELS[level];
   return name === undefined || name === "off" ? "trace" : name;
 }
 
+// [spec:drt:req:wasm.package.logging]
 /**
  * The logger in place until `setLogger` replaces it: each event goes to the
  * console method for its level. At the default level only warnings and

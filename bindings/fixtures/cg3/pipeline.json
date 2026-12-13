@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "default": "disambiguate",
+  "pipelines": {
+    "disambiguate": {
+      "entry": { "value_type": "string" },
+      "output": { "ref": "cg" },
+      "commands": {
+        "cg": {
+          "module": "cg3",
+          "command": "vislcg3",
+          "args": { "model_path": { "type": "path", "value": "grammar.cg3" } },
+          "input": { "ref": "#/entry" },
+          "returns": "string"
+        }
+      }
+    }
+  }
+}

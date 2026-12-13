@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+// [spec:drt:def:cli]
 #[derive(Parser, Debug)]
 #[command(author, about, long_about = None)]
 pub struct Args {
@@ -18,6 +19,7 @@ pub struct Args {
     pub theme: Option<String>,
 }
 
+// [spec:drt:def:cli]
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Initialize a new bundle project with example TypeScript pipeline
@@ -53,6 +55,7 @@ pub struct DebugDumpAstArgs {
     pub path: PathBuf,
 }
 
+// [spec:drt:req:cli.sync+1]
 #[derive(Parser, Debug)]
 pub struct SyncArgs {
     #[clap(index = 1)]
@@ -67,6 +70,9 @@ pub struct InitArgs {
     pub path: Option<PathBuf>,
 }
 
+// [spec:drt:req:cli.run+3]
+// [spec:drt:req:cli.run.config]
+// [spec:drt:req:cli.run.break-after]
 #[derive(Parser, Debug)]
 pub struct RunArgs {
     /// Defaults to current directory.
@@ -101,6 +107,8 @@ pub struct RunArgs {
     pub break_after: Option<String>,
 }
 
+// [spec:drt:req:cli.bundle+1]
+// [spec:drt:req:cli.bundle.attributes]
 #[derive(Parser, Debug)]
 pub struct BundleArgs {
     #[clap(short, long)]
@@ -133,13 +141,16 @@ pub struct BundleArgs {
     pub locales: Option<String>,
 }
 
+// [spec:drt:sem:cli.list+1]
 #[derive(Parser, Debug)]
 pub struct ListArgs {
     #[clap(index = 1)]
-    /// Path to the bundle file or directory containing pipeline.json.
+    /// Path to a .drb bundle, a .ts pipeline file, or a directory holding
+    /// pipeline.ts or pipeline.json. Defaults to current directory.
     pub path: Option<PathBuf>,
 }
 
+// [spec:drt:sem:cli.external+1]
 #[derive(Parser, Debug)]
 pub struct PlaygroundArgs {
     #[clap(index = 1)]
@@ -147,6 +158,7 @@ pub struct PlaygroundArgs {
     pub path: Option<PathBuf>,
 }
 
+// [spec:drt:sem:cli.external+1]
 #[derive(Parser, Debug)]
 pub struct TestArgs {
     /// Test files to run

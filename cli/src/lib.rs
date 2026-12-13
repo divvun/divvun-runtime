@@ -1,4 +1,6 @@
-use std::io::IsTerminal;
+use std::ffi::OsString;
+use std::io::{IsTerminal, Read};
+use std::path::PathBuf;
 
 use clap::Parser;
 use cli::{Args, Command, DebugArgs};
@@ -13,19 +15,34 @@ use command::{
 };
 use shell::Shell;
 
-mod cli;
-mod command;
-mod deno_rt;
-mod shell;
+pub mod cli;
+pub mod command;
+pub mod shell;
 
-pub async fn run_cli() -> miette::Result<()> {
-    let mut shell = Shell::new();
+/// Arguments clap refused, or that asked for help, which it prints and
+/// exits for with [`clap::Error::exit`].
+#[derive(Debug, thiserror::Error, miette::Diagnostic)]
+#[error(transparent)]
+pub struct Usage(pub clap::Error);
 
-    let args = Args::parse();
+// [spec:drt:def:cli]
+// [spec:drt:req:cli.no-command]
+/// Runs the command `args` names, the first of them being the program's
+/// name, printing on `shell`, with `stdin` as the standard input `run` reads.
+pub async fn run_cli<I, T>(
+    shell: &mut Shell,
+    args: I,
+    stdin: impl Read + IsTerminal,
+) -> miette::Result<()>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let args = Args::try_parse_from(args).map_err(Usage)?;
 
     if args.version > 0 {
         divvun_runtime::print_version(args.version > 1);
-        std::process::exit(0);
+        return Ok(());
     }
 
     // Set theme: either from CLI arg, auto-detect, or use default
@@ -56,16 +73,20 @@ pub async fn run_cli() -> miette::Result<()> {
     };
 
     match command {
-        Command::Init(args) => init(&mut shell, args).await?,
-        Command::Run(args) => run(&mut shell, args).await?,
-        Command::Sync(args) => sync(&mut shell, args).await?,
-        Command::Bundle(args) => bundle(&mut shell, args).await?,
-        Command::List(args) => list(&mut shell, args).await?,
-        Command::Playground(args) => playground(&mut shell, args)?,
-        Command::Test(args) => test(&mut shell, args).await?,
+        Command::Init(args) => init(shell, args).await?,
+        Command::Run(args) => run(shell, args, stdin).await?,
+        Command::Sync(args) => sync(shell, args).await?,
+        Command::Bundle(args) => bundle(shell, args).await?,
+        Command::List(args) => list(shell, args).await?,
+        Command::Playground(args) => playground(
+            shell,
+            args,
+            std::env::var("DRT_PLAYGROUND").ok().map(PathBuf::from),
+        )?,
+        Command::Test(args) => test(shell, args).await?,
         Command::Debug(args) => match args {
             DebugArgs::DumpAst(args) => {
-                dump_ast(&mut shell, args)?;
+                dump_ast(shell, args)?;
             }
         },
     }

@@ -1,5 +1,6 @@
 import { text } from "jsr:@optique/core@0.6.2/message";
 import {
+  argument,
   command,
   constant,
   flag,
@@ -10,11 +11,12 @@ import {
   or,
   Parser,
 } from "jsr:@optique/core@0.6.2/parser";
-import { string } from "jsr:@optique/core@0.6.2/valueparser";
+import { choice, string } from "jsr:@optique/core@0.6.2/valueparser";
 import { run } from "jsr:@optique/run@0.6.2";
 import { bold, green, red } from "jsr:@std/fmt@1/colors";
 import * as path from "jsr:@std/path@1";
 import { build, buildLib, check, doc, test } from "./build.ts";
+import { produce, PRODUCERS } from "./fieldbook.ts";
 import { install } from "./install.ts";
 import { buildUi, runUi } from "./ui.ts";
 import { assertHostToolchain } from "./util.ts";
@@ -46,6 +48,7 @@ enum Subcommand {
   Install = "install",
   BuildUi = "build-ui",
   RunUi = "run-ui",
+  Produce = "produce",
 }
 
 const subcommand = <T, S>(
@@ -110,6 +113,16 @@ const runUiCommand = subcommand(
   object({}),
 );
 
+const produceCommand = subcommand(
+  Subcommand.Produce,
+  "Write one Fieldbook bundle of the documentation site (fieldbook.styx runs this)",
+  object({
+    producer: argument(choice(PRODUCERS)),
+    out: option("--out", string({ metavar: "DIR" })),
+    locale: optional(option("--locale", string({ metavar: "TAG" }))),
+  }),
+);
+
 // Main CLI parser
 const parser = or(
   buildLibCommand,
@@ -120,6 +133,7 @@ const parser = or(
   installCommand,
   buildUiCommand,
   runUiCommand,
+  produceCommand,
 );
 
 const VERSION = (() => {
@@ -195,6 +209,12 @@ switch (config.command) {
       "target" in config ? config.target : undefined,
       "debug" in config ? config.debug : false,
     );
+    break;
+  case Subcommand.Produce:
+    if ("producer" in config && "out" in config) {
+      const locale = "locale" in config ? config.locale : undefined;
+      await produce(config.producer, config.out, locale ?? "en");
+    }
     break;
   case Subcommand.RunUi:
     await runUi();

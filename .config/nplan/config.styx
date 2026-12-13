@@ -1,0 +1,126 @@
+platforms (
+    {
+        platform "rust"
+        files (src/**/*.rs cli/src/**/*.rs cli/tests/**/*.rs crates/**/*.rs macros/**/*.rs tests/**/*.rs examples/**/*.rs build.rs)
+        checks {
+            format {
+                cmd "cargo fmt --all -- --check"
+                fix "cargo fmt --all"
+            }
+            // Every crate but the playground, which its own platform lints,
+            // with the features the CLI's build gives the library; then the
+            // library as two other builds take it: the WebAssembly module's,
+            // its modules without fs (whose tests need fs), and the bindings'
+            // C ABI alone; then the library with no module, with fs alone and
+            // with each module that needs no other, where code that only
+            // other modules use would be dead. Those six add about 5 s once
+            // their dependencies are built.
+            lint {
+                cmd "cargo clippy --workspace --exclude divvun-rt-playground --all-targets -- -D warnings && cargo clippy -p divvun-runtime --lib --no-default-features --features mod-hfst,mod-cg3,mod-divvun,mod-ssml,mod-jq -- -D warnings && cargo clippy -p divvun-runtime --lib --no-default-features --features ffi -- -D warnings && for f in '' fs mod-hfst mod-cg3 mod-ssml mod-jq; do cargo clippy -p divvun-runtime --lib --no-default-features --features=$f -- -D warnings || exit 1; done"
+            }
+            test {
+                cmd "cargo test -p divvun-runtime && cargo test -p divvun-runtime-macros"
+            }
+        }
+    }
+
+    // The CLI's tests run its binary on pipelines, through the library, so
+    // a change to either runs them again, and a change to nothing else does.
+    {
+        platform "rust/cli"
+        files (cli/src/**/*.rs cli/tests/**/*.rs cli/build.rs cli/Cargo.toml src/**/*.rs src/init.ts src/util/thread/worker.js macros/**/*.rs crates/syntax-highlight/** build.rs Cargo.toml Cargo.lock)
+        checks {
+            test {
+                cmd "cargo test -p divvun-runtime-cli"
+            }
+        }
+    }
+
+    // The playground calls the library's API, so a change to either checks
+    // it again. Its features (every module and deno, no ffi) build the
+    // library as no other check does.
+    {
+        platform "rust/playground"
+        files (playground/src-tauri/src/**/*.rs playground/src-tauri/build.rs playground/src-tauri/Cargo.toml playground/src-tauri/tauri.conf.json playground/src-tauri/capabilities/** src/**/*.rs src/init.ts src/util/thread/worker.js macros/**/*.rs crates/syntax-highlight/** build.rs Cargo.toml Cargo.lock)
+        checks {
+            format {
+                cmd "cargo fmt -p divvun-rt-playground -- --check"
+                fix "cargo fmt -p divvun-rt-playground"
+            }
+            build {
+                cmd "cargo check -p divvun-rt-playground"
+            }
+            // Clippy lints the library again, with the playground's features.
+            lint {
+                cmd "cargo clippy -p divvun-rt-playground --all-targets -- -D warnings"
+            }
+        }
+    }
+
+    // The deno feature adds the tests of src/ts/pipeline.rs and
+    // tests/package_tsconfig.rs, which run Deno on pipelines and on the
+    // TypeScript the modules generate; the rust platform runs every other
+    // test, which the feature leaves as it is. So these run when the
+    // generator, the modules or the pipeline definition change.
+    {
+        platform "rust/deno"
+        files (src/lib.rs src/ts.rs src/ts/**/*.rs src/init.ts src/modules/**/*.rs src/ast/**/*.rs macros/**/*.rs tests/package_tsconfig.rs build.rs Cargo.toml Cargo.lock)
+        checks {
+            test {
+                cmd "cargo test -p divvun-runtime --features deno --lib --test package_tsconfig"
+            }
+        }
+    }
+
+    {
+        platform "typescript"
+        files (src/init.ts js/runtime/*.ts js/test/*.ts build/*.ts)
+        checks {
+            lint {
+                cmd "cd js && deno check && cd ../build && deno check"
+            }
+            test {
+                cmd "cd js && deno test runtime/"
+            }
+        }
+    }
+
+    {
+        platform "java"
+        files (bindings/java/src/**/*.java bindings/java/*.kts bindings/java/gradle/libs.versions.toml)
+        checks {
+            test {
+                cmd "bindings/java/gradlew -p bindings/java build -q"
+            }
+        }
+    }
+
+    {
+        platform "swift"
+        files (bindings/swift/Package.swift bindings/swift/Sources/**/*.swift bindings/swift/Tests/**/*.swift)
+        // The tests link libdivvun_runtime by absolute path, which a check
+        // cannot name; bindings/swift/README.md says how to run them.
+        checks {
+            build {
+                cmd "swift build --package-path bindings/swift"
+            }
+        }
+    }
+)
+
+commit {
+    type-prefix "required"
+}
+
+adoption {
+    scope "maintenance"
+}
+
+// Cargo fixes a build script's and a binary's entry point as `main`, and a
+// build script such as Tauri's is one call by design, so a `main` that only
+// delegates is never a wrapper that could be inlined.
+quality {
+    trivial-function {
+        allow-names (main)
+    }
+}

@@ -15,7 +15,7 @@ use fluent_syntax::ast::{Expression, InlineExpression, PatternElement};
 use futures_util::{FutureExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
@@ -132,7 +132,7 @@ fn create_bundle_info(
         is_dev_path,
         commands,
         entry: EntryInfo {
-            value_type: defn.entry.value_type.clone(),
+            value_type: defn.entry.value_type.as_str().to_string(),
         },
         output: RefInfo {
             r#ref: defn.output.r#ref.clone(),
@@ -419,6 +419,7 @@ pub async fn update_tab_view(
     Ok(())
 }
 
+// [spec:drt:req:playground.typescript]
 #[tauri::command]
 pub async fn load_bundle(
     window_id: String,
@@ -448,21 +449,31 @@ pub async fn load_bundle(
                 .map_err(|e| format!("Failed to load bundle: {}", e))?
         }
     } else {
-        // For .ts files or directories, load from path (which loads from directory containing pipeline.json)
-        let load_path = if path.ends_with(".ts") {
-            Path::new(&path).parent().unwrap().to_path_buf()
-        } else {
-            PathBuf::from(&path)
+        // A TypeScript pipeline's definition is built in memory, as `run`
+        // builds it; a directory without pipeline.ts is an unpacked bundle.
+        let load_path = PathBuf::from(&path);
+        let typescript = {
+            let load_path = load_path.clone();
+            tokio::task::spawn_blocking(move || {
+                divvun_runtime::ts::pipeline::definition(&load_path, true, &mut |_| {})
+            })
+            .await
+            .map_err(|e| format!("Failed to prepare the TypeScript pipeline: {}", e))?
+            .map_err(|e| format!("Failed to prepare the TypeScript pipeline: {}", e))?
         };
 
-        if let Some(ref name) = pipeline_name {
-            Bundle::from_path_named(load_path, name)
+        match (typescript, &pipeline_name) {
+            (Some((source, definition)), _) => {
+                Bundle::from_definition(definition, &source, pipeline_name.as_deref())
+                    .await
+                    .map_err(|e| format!("Failed to load bundle: {}", e))?
+            }
+            (None, Some(name)) => Bundle::from_path_named(load_path, name)
                 .await
-                .map_err(|e| format!("Failed to load bundle: {}", e))?
-        } else {
-            Bundle::from_path(load_path)
+                .map_err(|e| format!("Failed to load bundle: {}", e))?,
+            (None, None) => Bundle::from_path(load_path)
                 .await
-                .map_err(|e| format!("Failed to load bundle: {}", e))?
+                .map_err(|e| format!("Failed to load bundle: {}", e))?,
         }
     };
 
@@ -1122,12 +1133,12 @@ pub fn get_command_config_fields(
 ) -> Result<Option<Vec<ConfigFieldInfo>>, String> {
     tracing::info!("Getting config fields for command {}::{}", module, command);
 
-    if let Some(commands) = MODULES.get(&module) {
-        if let Some(cmd_def) = commands.get(&command) {
-            if let Some(config_shape) = cmd_def.config_shape {
-                let fields = if let facet::Type::User(facet::UserType::Struct(struct_type)) =
-                    config_shape.ty
-                {
+    if let Some(commands) = MODULES.get(&module)
+        && let Some(cmd_def) = commands.get(&command)
+    {
+        if let Some(config_shape) = cmd_def.config_shape {
+            let fields =
+                if let facet::Type::User(facet::UserType::Struct(struct_type)) = config_shape.ty {
                     struct_type
                         .fields
                         .iter()
@@ -1141,10 +1152,9 @@ pub fn get_command_config_fields(
                     Vec::new()
                 };
 
-                return Ok(Some(fields));
-            } else {
-                return Ok(None);
-            }
+            return Ok(Some(fields));
+        } else {
+            return Ok(None);
         }
     }
 

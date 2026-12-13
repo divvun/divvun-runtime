@@ -5,9 +5,11 @@
 // lets the unit tests run the wrapper on a fake glue, and lets deno check the
 // wrapper on a checkout that has no build output.
 
+// [spec:drt:def:wasm.package.glue]
 /** What the generated init function is given. The wrapper resolves URLs itself. */
 export type GlueInitInput = BufferSource | Response | WebAssembly.Module;
 
+// [spec:drt:def:wasm.package.glue]
 /**
  * What the module calls back into, from `crates/divvun-runtime-wasm/src/sink.rs`,
  * always on the thread that called `init()`. Levels are numbers: 0 is off,
@@ -23,6 +25,7 @@ export interface GlueSink {
   trap(message: string): void;
 }
 
+// [spec:drt:def:wasm.package.glue]
 /**
  * An object the glue hands out, which owns module memory until `free()`.
  * wasm-bindgen also frees one from its own `FinalizationRegistry` when the
@@ -33,6 +36,7 @@ export interface GlueObject {
   free(): void;
 }
 
+// [spec:drt:def:wasm.package.glue]
 /** One value a pipeline gave, from `crates/divvun-runtime-wasm/src/pipeline.rs`. */
 export type GlueValue =
   | { type: "string"; value: string }
@@ -40,11 +44,13 @@ export type GlueValue =
   /** `value` is JSON text, which the wrapper parses. */
   | { type: "json"; value: string };
 
+// [spec:drt:def:wasm.package.glue]
 /** The values a pipeline gives for one input. Freeing it before they run out cancels the input. */
 export interface OutputGlue extends GlueObject {
   next(): Promise<GlueValue | undefined>;
 }
 
+// [spec:drt:def:wasm.package.glue]
 /** A loaded pipeline, from `crates/divvun-runtime-wasm/src/pipeline.rs`. */
 export interface PipelineGlue extends GlueObject {
   forwardString(input: string): OutputGlue;
@@ -53,6 +59,7 @@ export interface PipelineGlue extends GlueObject {
   forwardJson(input: string): OutputGlue;
 }
 
+// [spec:drt:def:wasm.package.glue]
 /** A bundle held in module memory, from `crates/divvun-runtime-wasm/src/bundle.rs`. */
 export interface BundleGlue extends GlueObject {
   pipelines(): string[];
@@ -61,6 +68,8 @@ export interface BundleGlue extends GlueObject {
   create(name: string | undefined, config: string): Promise<PipelineGlue>;
 }
 
+// [spec:drt:def:wasm.package.glue]
+// [spec:drt:def:wasm+1]
 /** The generated module's exports, as the wrapper uses them. */
 export interface Glue {
   default(input: { module_or_path: GlueInitInput }): Promise<unknown>;

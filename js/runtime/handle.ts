@@ -2,13 +2,14 @@ import type { Core } from "./core.ts";
 import { DivvunRuntimeError } from "./errors.ts";
 import type { GlueObject } from "./glue.ts";
 
+// [spec:drt:req:wasm.package.free+1]
 /**
  * The base of every object that owns WebAssembly memory. `free()` and
  * `[Symbol.dispose]()` release the memory, so a `using` declaration frees the
  * object at the end of its block. Freeing twice does nothing, and any other
- * call on a freed object throws `DivvunRuntimeError` with code `freed`. An
- * object dropped without `free()` is released once it has been garbage
- * collected.
+ * call on a freed object throws `DivvunRuntimeError` with code `freed`, but
+ * for the iterator calls an `Outputs` answers once it has ended. An object
+ * dropped without `free()` is released once it has been garbage collected.
  */
 export abstract class Handle<G extends GlueObject> implements Disposable {
   readonly #core: Core;
@@ -34,12 +35,14 @@ export abstract class Handle<G extends GlueObject> implements Disposable {
     return this.#core.callAsync(() => f(this.#live()));
   }
 
+  // [spec:drt:req:wasm.package.free+1]
   #live(): G {
     const glue = this.#glue;
     if (glue === null) throw new DivvunRuntimeError("freed", `this ${this.constructor.name} was freed`);
     return glue;
   }
 
+  // [spec:drt:req:wasm.package.free+1]
   /** Releases the object's WebAssembly memory. Freeing twice does nothing. */
   free(): void {
     const glue = this.#glue;
@@ -48,6 +51,7 @@ export abstract class Handle<G extends GlueObject> implements Disposable {
     this.#core.release(this, glue);
   }
 
+  // [spec:drt:req:wasm.package.free+1]
   [Symbol.dispose](): void {
     this.free();
   }

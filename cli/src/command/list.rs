@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use divvun_runtime::bundle::Bundle;
 use miette::IntoDiagnostic;
 use termcolor::Color;
@@ -6,6 +8,8 @@ use crate::{cli::ListArgs, shell::Shell};
 
 use super::utils;
 
+// [spec:drt:sem:cli.list+1]
+// [spec:drt:req:cli.pipeline-json+1]
 pub async fn list(shell: &mut Shell, args: ListArgs) -> miette::Result<()> {
     let path = args
         .path
@@ -42,22 +46,9 @@ pub async fn list(shell: &mut Shell, args: ListArgs) -> miette::Result<()> {
         Bundle::metadata_from_bundle(&path)
             .await
             .into_diagnostic()?
+    } else if let Some((_, definition)) = utils::typescript_definition(shell, &path, false)? {
+        Arc::new(definition)
     } else {
-        // For TypeScript files, check if we need to generate the AST
-        let (pipeline_path, pipeline_json_path) = if path.is_dir() {
-            (path.join("pipeline.ts"), path.join("pipeline.json"))
-        } else {
-            (path.clone(), path.parent().unwrap().join("pipeline.json"))
-        };
-
-        if pipeline_path.exists() && !pipeline_json_path.exists() {
-            shell
-                .status("Generating", "pipeline.json from TypeScript")
-                .into_diagnostic()?;
-            utils::prepare_typescript_pipeline(shell, &pipeline_path, false)?;
-            crate::deno_rt::save_ast(&path, &pipeline_json_path)?;
-        }
-
         Bundle::metadata_from_path(&path).await.into_diagnostic()?
     };
 

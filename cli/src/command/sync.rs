@@ -2,6 +2,8 @@ use miette::IntoDiagnostic;
 
 use crate::{cli::SyncArgs, shell::Shell};
 
+// [spec:drt:req:cli.sync+1]
+// [spec:drt:req:cli.concurrent]
 pub async fn sync(shell: &mut Shell, args: SyncArgs) -> miette::Result<()> {
     let cur_dir = args
         .path
@@ -11,30 +13,16 @@ pub async fn sync(shell: &mut Shell, args: SyncArgs) -> miette::Result<()> {
         .status("Initializing", "TypeScript runtime environment")
         .into_diagnostic()?;
 
-    let divvun_rt_path = cur_dir.join(".divvun-rt");
-
-    // Remove existing .divvun-rt directory
-    match std::fs::remove_dir_all(&divvun_rt_path) {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            return Err(miette::miette!(
-                "Failed to remove .divvun-rt directory: {}",
-                e
-            ));
-        }
-    }
-
     shell
         .status("Generating", "Divvun Runtime TypeScript bindings")
         .into_diagnostic()?;
-    divvun_runtime::ts::generate(&divvun_rt_path).into_diagnostic()?;
+    divvun_runtime::ts::generate(cur_dir.join(".divvun-rt")).into_diagnostic()?;
 
     shell
         .status("Checking", "Deno installation")
         .into_diagnostic()?;
     let result = std::process::Command::new("deno")
-        .args(&["--version"])
+        .args(["--version"])
         .output();
 
     match result {

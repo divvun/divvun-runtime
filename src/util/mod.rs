@@ -1,12 +1,26 @@
+//! What the runtime's modules share: Fluent message loading, threads that
+//! work on every target, timers, and workers that keep a model on a thread
+//! of its own.
+
+#[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
 pub(crate) mod asset_cache;
+pub(crate) mod asset_glob;
+pub(crate) mod asset_path;
+/// Fluent message files (`errors-<locale>.ftl`) loaded from a bundle, and
+/// messages looked up in them by locale.
 pub mod fluent_loader;
 pub mod thread;
 pub mod time;
 pub mod worker;
 
+#[cfg(any(feature = "fs", feature = "mod-hfst", feature = "mod-cg3"))]
 pub(crate) use thread::spawn_blocking;
+#[cfg(any(feature = "mod-ssml", feature = "mod-divvun", feature = "mod-speech"))]
+pub(crate) use thread::spawn_blocking_for;
 
-// Public API functions - for external users of this crate
+/// The languages of an HTTP `Accept-Language` header, each with its quality
+/// (`q`, 1.0 when absent, clamped to 0.0 to 1.0), the highest first. Entries
+/// that are no language tag, such as `*`, are left out.
 pub fn parse_accept_language(header: &str) -> Vec<(unic_langid::LanguageIdentifier, f32)> {
     let mut languages = Vec::new();
 

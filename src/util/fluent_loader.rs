@@ -11,6 +11,8 @@ use unic_langid::LanguageIdentifier;
 
 use crate::modules::{Context, Error};
 
+/// Localised messages from a bundle's Fluent (`.ftl`) files, one file per
+/// locale. Clones share the parsed messages.
 #[derive(Clone)]
 pub struct FluentLoader {
     bundles: HashMap<String, Arc<FluentBundle<FluentResource>>>,
@@ -18,6 +20,18 @@ pub struct FluentLoader {
 }
 
 impl FluentLoader {
+    // [spec:drt:req:divvun.suggest.message-files-errors]
+    // [spec:drt:def:divvun.suggest.message-files]
+    /// Loads every asset of the bundle that matches `pattern`, a glob such as
+    /// `errors-*.ftl`, and ends in `.ftl`, as the messages of the locale its
+    /// name gives after the first `-`: `errors-en.ftl` for `en`,
+    /// `errors-en-US.ftl` for `en-US`. A name without a `-` is skipped.
+    /// Messages that do not parse are skipped, with a warning, and the rest of
+    /// their file loads. `default_locale` is the locale lookups try after the
+    /// ones they ask for.
+    ///
+    /// Fails if a file cannot be read or is not UTF-8, or its locale is not a
+    /// valid language identifier. Finding no files is not an error.
     pub async fn new(
         context: Arc<Context>,
         pattern: &str,
@@ -93,12 +107,15 @@ impl FluentLoader {
         })
     }
 
+    // [spec:drt:req:divvun.suggest.locale-fallback]
+    // [spec:drt:req:divvun.suggest-fallback-order]
     /// Look up a localized message, falling back across locales at the *message*
     /// level rather than the bundle level: each candidate locale in `locales`
-    /// (priority order), then the default locale, then any loaded bundle. Returns
-    /// the first locale whose bundle actually contains `message_id`, formatting
-    /// its value (title) and `.desc` attribute (description). Returns `None` if
-    /// no loaded bundle contains the message — callers fall back to the raw id.
+    /// (priority order), then the default locale, then every loaded locale in
+    /// sorted order. Returns the first locale whose bundle actually contains
+    /// `message_id`, formatting its value (title) and `.desc` attribute
+    /// (description). Returns `None` if no loaded bundle contains the message —
+    /// callers fall back to the raw id.
     pub fn get_message_localized(
         &self,
         locales: &[&str],
@@ -113,12 +130,14 @@ impl FluentLoader {
             return None;
         }
 
+        let mut loaded: Vec<&str> = self.bundles.keys().map(String::as_str).collect();
+        loaded.sort_unstable();
         let mut seen = HashSet::new();
         let candidates = locales
             .iter()
             .copied()
             .chain(std::iter::once(self.default_locale.as_str()))
-            .chain(self.bundles.keys().map(String::as_str));
+            .chain(loaded);
 
         for locale in candidates {
             if !seen.insert(locale) {
@@ -160,6 +179,7 @@ impl FluentLoader {
             .ok_or_else(|| Error::msg(format!("Message {} not found", message_id)))
     }
 
+    // [spec:drt:req:divvun.suggest.preferences]
     /// Codes of every locale a message file was loaded for, sorted.
     pub fn locales(&self) -> Vec<String> {
         let mut locales: Vec<String> = self.bundles.keys().cloned().collect();
@@ -179,6 +199,7 @@ impl FluentLoader {
     }
 }
 
+// [spec:drt:def:divvun.suggest.message-files]
 fn extract_language_code(filename: &str) -> Option<String> {
     // Everything after the first dash, so "errors-en.ftl" -> "en" and a
     // regional file keeps its whole tag: "errors-en-US.ftl" -> "en-US".
@@ -249,12 +270,13 @@ fn opens_placeable(source: &str, pos: usize) -> bool {
 fn placeable_span(source: &str, pos: usize) -> Range<usize> {
     let start = source[..pos].rfind('{').unwrap_or(pos);
     let end = source[pos..]
-        .find(|c| c == '}' || c == '\n')
+        .find(['}', '\n'])
         .map_or(source.len(), |i| pos + i + 1);
 
     start..end
 }
 
+// [spec:drt:req:divvun.suggest.message-files-errors]
 /// Render every parse error in a file as one block, rustc-style: location,
 /// the offending line, and a caret under the span that is wrong.
 fn render_parse_errors(
@@ -327,117 +349,256 @@ fn line_col(source: &str, byte_offset: usize) -> (usize, usize) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_extract_language_code() {
-        assert_eq!(
-            extract_language_code("errors-en.ftl"),
-            Some("en".to_string())
-        );
-        assert_eq!(
-            extract_language_code("errors-se.ftl"),
-            Some("se".to_string())
-        );
-        assert_eq!(extract_language_code("errors.ftl"), None);
-        assert_eq!(
-            extract_language_code("errors-en-US.ftl"),
-            Some("en-US".to_string())
-        );
-        assert_eq!(
-            extract_language_code("errors-se-NO.ftl"),
-            Some("se-NO".to_string())
-        );
-        assert_eq!(extract_language_code("errors-.ftl"), None);
+    // [spec:drt:req:bundle.assets.glob-uniform/test]
+    // [spec:drt:def:divvun.suggest.message-files/test]
+    #[cfg(feature = "fs")]
+    #[tokio::test]
+    async fn message_files_load_from_the_assets_root() -> Result<(), String> {
+        async fn step() -> Vec<String> {
+            let dir = tempfile::tempdir().unwrap();
+            let assets = dir.path().join("assets");
+            std::fs::create_dir_all(assets.join("errors-fi")).unwrap();
+            for (name, message) in [
+                ("errors-en.ftl", "hello = Hello"),
+                ("errors-se.ftl", "hello = Bures"),
+                ("errors.ftl", "hello = Nobody"),
+                ("errors-fi/errors-fi.ftl", "hello = Hei"),
+            ] {
+                std::fs::write(assets.join(name), message).unwrap();
+            }
+            let context = Arc::new(Context {
+                data: crate::modules::DataRef::Path(dir.path().into()),
+                dev: false,
+                base_path: None,
+            });
+
+            let loader = FluentLoader::new(context, "errors-*.ftl", "en")
+                .await
+                .unwrap();
+            let mut seen = loader.locales();
+            let hello = loader.get_message_localized(&["se"], "hello", None);
+            seen.push(format!("{:?}", hello.map(|(title, _)| title)));
+            seen
+        }
+        only_the_root_files_load(step().await)
     }
 
-    /// Parse `src`, expect it to fail, and render the report the loader logs.
-    #[test]
-    fn locales_lists_loaded_bundles_sorted() {
-        let bundles = ["se", "en", "nb", "fi"]
-            .into_iter()
-            .map(|code| {
-                let lang_id: LanguageIdentifier = code.parse().unwrap();
-                (
-                    code.to_string(),
-                    Arc::new(FluentBundle::new_concurrent(vec![lang_id])),
-                )
-            })
-            .collect();
-        let loader = FluentLoader {
-            bundles,
-            default_locale: "en".to_string(),
-        };
-        assert_eq!(loader.locales(), ["en", "fi", "nb", "se"]);
-
-        let empty = FluentLoader {
-            bundles: HashMap::new(),
-            default_locale: "en".to_string(),
-        };
-        assert!(empty.locales().is_empty());
+    fn only_the_root_files_load(seen: Vec<String>) -> Result<(), String> {
+        if seen == ["en", "se", "Some(\"Bures\")"] {
+            Ok(())
+        } else {
+            Err(format!("got {seen:?}, not `en` and `se`, saying Bures"))
+        }
     }
 
-    fn report(src: &str) -> String {
-        let (resource, errors) =
-            FluentResource::try_new(src.to_string()).expect_err("should not parse");
-        render_parse_errors("errors-se.ftl", &resource, &errors)
+    // [spec:drt:def:divvun.suggest.message-files/test]
+    #[test]
+    fn test_extract_language_code() -> Result<(), String> {
+        fn step() -> Vec<Option<String>> {
+            let names = [
+                "errors-en.ftl",
+                "errors-se.ftl",
+                "errors.ftl",
+                "errors-en-US.ftl",
+                "errors-se-NO.ftl",
+                "errors-.ftl",
+            ];
+            let mut codes = Vec::new();
+            for name in names {
+                codes.push(extract_language_code(name));
+            }
+            codes
+        }
+        codes_follow_the_first_dash(step())
     }
 
-    #[test]
-    fn points_at_an_invalid_placeable() {
-        // The parser blames the indentation of the line above; the mistake is
-        // the `€` where a `$` was meant.
-        let report = report("unreal-girjji = Title\n    .desc = Oaivvildat go \"{€1}\"?\n");
-
-        assert!(
-            report.contains("errors-se.ftl:2:28: `{€1}` is not a valid placeable"),
-            "{report}"
-        );
-        assert!(
-            report.contains(
-                "\n  2 |     .desc = Oaivvildat go \"{€1}\"?\
-                 \n    |                            ^^^^"
-            ),
-            "caret should sit under `{{€1}}`:\n{report}"
-        );
-        assert!(report.contains("mistyped `$`"), "{report}");
+    fn codes_follow_the_first_dash(codes: Vec<Option<String>>) -> Result<(), String> {
+        let want = [
+            Some("en"),
+            Some("se"),
+            None,
+            Some("en-US"),
+            Some("se-NO"),
+            None,
+        ];
+        if codes.iter().map(Option::as_deref).eq(want) {
+            Ok(())
+        } else {
+            Err(format!("got {codes:?}, want {want:?}"))
+        }
     }
 
+    // [spec:drt:req:divvun.suggest.preferences/test]
     #[test]
-    fn points_at_an_attribute_missing_its_equals() {
-        let report = report("msg = Title\n    .example-1 Dohkko sáhttále buot\n");
+    fn locales_lists_loaded_bundles_sorted() -> Result<(), String> {
+        fn step() -> Vec<Vec<String>> {
+            let bundles = ["se", "en", "nb", "fi"]
+                .into_iter()
+                .map(|code| {
+                    let lang_id: LanguageIdentifier = code.parse().unwrap();
+                    (
+                        code.to_string(),
+                        Arc::new(FluentBundle::new_concurrent(vec![lang_id])),
+                    )
+                })
+                .collect();
+            let loader = FluentLoader {
+                bundles,
+                default_locale: "en".to_string(),
+            };
+            let empty = FluentLoader {
+                bundles: HashMap::new(),
+                default_locale: "en".to_string(),
+            };
+            let locales = loader.locales();
+            vec![locales, empty.locales()]
+        }
+        locales_sorted(step())
+    }
 
+    fn locales_sorted(locales: Vec<Vec<String>>) -> Result<(), String> {
+        let want: [&[&str]; 2] = [&["en", "fi", "nb", "se"], &[]];
+        if locales == want {
+            Ok(())
+        } else {
+            Err(format!("got {locales:?}, want {want:?}"))
+        }
+    }
+
+    // [spec:drt:req:divvun.suggest-fallback-order/test]
+    #[test]
+    fn last_resort_message_comes_from_first_sorted_locale() -> Result<(), String> {
+        fn step() -> Vec<Option<String>> {
+            let locales = ["sma", "se", "nb", "smj", "fi", "fo", "kl", "nn"];
+            // A HashMap of these iterates in a different order each time it is
+            // built, so one arbitrary pick among them would show in a few loaders.
+            (0..16)
+                .map(|_| {
+                    let bundles = locales
+                        .iter()
+                        .map(|code| {
+                            let lang_id: LanguageIdentifier = code.parse().unwrap();
+                            let mut bundle = FluentBundle::new_concurrent(vec![lang_id]);
+                            let resource =
+                                FluentResource::try_new(format!("typo = {code}\n")).unwrap();
+                            bundle.add_resource(resource).unwrap();
+                            (code.to_string(), Arc::new(bundle))
+                        })
+                        .collect();
+                    let loader = FluentLoader {
+                        bundles,
+                        default_locale: "en".to_string(),
+                    };
+                    let typo = loader.get_message_localized(&["de"], "typo", None);
+                    typo.map(|(title, _)| title)
+                })
+                .collect()
+        }
+        every_loader_falls_back_to_fi(step())
+    }
+
+    fn every_loader_falls_back_to_fi(titles: Vec<Option<String>>) -> Result<(), String> {
+        if titles.len() == 16 && titles.iter().all(|title| title.as_deref() == Some("fi")) {
+            Ok(())
+        } else {
+            Err(format!("got {titles:?}, not `fi` from every loader"))
+        }
+    }
+
+    fn unparsed(src: &str) -> (FluentResource, Vec<ParserError>) {
+        FluentResource::try_new(src.to_string()).expect_err("should not parse")
+    }
+
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
+    #[test]
+    fn points_at_an_invalid_placeable() -> Result<(), String> {
+        fn step() -> String {
+            // The parser blames the indentation of the line above; the mistake is
+            // the `€` where a `$` was meant.
+            let (resource, errors) =
+                unparsed("unreal-girjji = Title\n    .desc = Oaivvildat go \"{€1}\"?\n");
+            render_parse_errors("errors-se.ftl", &resource, &errors)
+        }
+        the_caret_is_under_the_placeable(step())
+    }
+
+    fn the_caret_is_under_the_placeable(report: String) -> Result<(), String> {
+        if !report.contains("errors-se.ftl:2:28: `{€1}` is not a valid placeable") {
+            return Err(report);
+        }
+        if !report.contains(
+            "\n  2 |     .desc = Oaivvildat go \"{€1}\"?\
+             \n    |                            ^^^^",
+        ) {
+            return Err(format!("caret should sit under `{{€1}}`:\n{report}"));
+        }
+        if !report.contains("mistyped `$`") {
+            return Err(report);
+        }
+        Ok(())
+    }
+
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
+    #[test]
+    fn points_at_an_attribute_missing_its_equals() -> Result<(), String> {
+        fn step() -> String {
+            let (resource, errors) = unparsed("msg = Title\n    .example-1 Dohkko sáhttále buot\n");
+            render_parse_errors("errors-se.ftl", &resource, &errors)
+        }
+        the_caret_is_where_the_equals_goes(step())
+    }
+
+    fn the_caret_is_where_the_equals_goes(report: String) -> Result<(), String> {
         // The caret sits where the `=` should have been, not on the attribute.
-        assert!(
-            report.contains("errors-se.ftl:2:16: expected `=` here"),
-            "{report}"
-        );
-        assert!(
-            report.contains("help: an attribute is written `.name = value`"),
-            "{report}"
-        );
+        if report.contains("errors-se.ftl:2:16: expected `=` here")
+            && report.contains("help: an attribute is written `.name = value`")
+        {
+            Ok(())
+        } else {
+            Err(report)
+        }
     }
 
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
     #[test]
-    fn points_at_tab_indentation() {
-        let report = report("msg = Title\n\t.example-3 = Loga eanet\n");
-
-        assert!(
-            report.contains("errors-se.ftl:2:1: line is indented with a tab"),
-            "{report}"
-        );
-        assert!(report.contains("only accepts spaces"), "{report}");
+    fn points_at_tab_indentation() -> Result<(), String> {
+        fn step() -> String {
+            let (resource, errors) = unparsed("msg = Title\n\t.example-3 = Loga eanet\n");
+            render_parse_errors("errors-se.ftl", &resource, &errors)
+        }
+        a_tab_is_named(step())
     }
 
-    #[test]
-    fn falls_back_to_the_parser_message() {
-        // Nothing recognisable: keep the parser's own wording rather than
-        // guessing.
-        let report = report("= Value\n");
+    fn a_tab_is_named(report: String) -> Result<(), String> {
+        if report.contains("errors-se.ftl:2:1: line is indented with a tab")
+            && report.contains("only accepts spaces")
+        {
+            Ok(())
+        } else {
+            Err(report)
+        }
+    }
 
-        assert!(report.contains("errors-se.ftl:1:1: "), "{report}");
-        assert!(
-            report.contains("1 message(s) could not be parsed"),
-            "{report}"
-        );
+    // [spec:drt:req:divvun.suggest.message-files-errors/test]
+    #[test]
+    fn falls_back_to_the_parser_message() -> Result<(), String> {
+        fn step() -> String {
+            // Nothing recognisable: keep the parser's own wording rather than
+            // guessing.
+            let (resource, errors) = unparsed("= Value\n");
+            render_parse_errors("errors-se.ftl", &resource, &errors)
+        }
+        the_parser_says_what(step())
+    }
+
+    fn the_parser_says_what(report: String) -> Result<(), String> {
+        if report.contains("errors-se.ftl:1:1: ")
+            && report.contains("1 message(s) could not be parsed")
+        {
+            Ok(())
+        } else {
+            Err(report)
+        }
     }
 
     #[test]

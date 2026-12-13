@@ -8,9 +8,10 @@
 
 use std::cell::Cell;
 use std::fmt;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
 
+use divvun_runtime::util::thread::thread_number;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tracing_core::field::{Field, Visit};
 use tracing_core::subscriber::Interest;
@@ -19,6 +20,7 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use wasm_bindgen::prelude::*;
 
 use crate::error::{Code, GlueError};
+use crate::panics::Panics;
 
 #[wasm_bindgen(module = "/src/sink.js")]
 extern "C" {
@@ -38,9 +40,7 @@ static LEVEL: AtomicU8 = AtomicU8::new(0);
 /// Events from threads other than the host, on their way to it.
 static EVENTS: OnceLock<UnboundedSender<(u8, String, String)>> = OnceLock::new();
 
-/// The last panic on a thread other than the host. That thread traps next,
-/// and the host reports the two together.
-static PANIC: Mutex<Option<String>> = Mutex::new(None);
+static PANICS: Panics = Panics::new();
 
 thread_local! {
     static HOST: Cell<bool> = const { Cell::new(false) };
@@ -50,6 +50,8 @@ fn is_host() -> bool {
     HOST.get()
 }
 
+// [spec:drt:req:wasm.sink+1]
+// [spec:drt:req:wasm.sink.panics]
 /// Starts the module instance on the host: hands it the wrapper's sink,
 /// sends every panic message there before the panic aborts into a trap, and
 /// sends tracing events at `level` and above there. The wrapper calls it
@@ -74,8 +76,8 @@ pub fn install(sink: JsValue, level: u8) -> Result<(), GlueError> {
         let message = info.to_string();
         if is_host() {
             sink_panic(&message);
-        } else {
-            *PANIC.lock().unwrap_or_else(PoisonError::into_inner) = Some(message);
+        } else if let Some(thread) = thread_number() {
+            PANICS.hold(thread, message);
         }
     }));
     let subscriber = tracing_subscriber::registry().with(SinkLayer);
@@ -83,16 +85,16 @@ pub fn install(sink: JsValue, level: u8) -> Result<(), GlueError> {
         .map_err(|error| GlueError::new(Code::Internal, error.to_string()))
 }
 
-/// Tells the wrapper, on the host, that another thread trapped, with the
-/// panic behind it when there was one, or else the browser's `message`.
-pub(crate) fn trapped(message: String) {
-    let panic = PANIC.lock().unwrap_or_else(PoisonError::into_inner).take();
-    match panic {
-        Some(panic) => sink_trap(&format!("a thread panicked: {panic}")),
-        None => sink_trap(&format!("a thread trapped: {message}")),
-    }
+// [spec:drt:req:wasm.sink+1]
+// [spec:drt:req:wasm.sink.panics]
+/// Tells the wrapper, on the host, that the thread numbered `thread`
+/// trapped, with the panic behind it when there was one, or else the
+/// browser's `message`.
+pub(crate) fn trapped(thread: u32, message: String) {
+    sink_trap(&PANICS.report(thread, &message));
 }
 
+// [spec:drt:req:wasm.sink+1]
 /// Sends tracing events at `level` and above from here on. Tracing caches
 /// which callsites are enabled, so the cache is rebuilt against the new level.
 #[wasm_bindgen(js_name = setLogLevel)]
@@ -125,6 +127,7 @@ fn level_filter(number: u8) -> LevelFilter {
     }
 }
 
+// [spec:drt:req:wasm.sink+1]
 /// Sends tracing events to the wrapper's logger. A callsite below the level
 /// gets `Interest::never`, so a disabled event costs one cached check. Spans
 /// are never enabled, so the registry under it never records one.
@@ -168,6 +171,7 @@ impl<S: Subscriber> Layer<S> for SinkLayer {
     }
 }
 
+// [spec:drt:req:wasm.sink+1]
 /// An event's message followed by its other fields as `name=value`.
 fn render(event: &Event<'_>) -> String {
     let mut text = Text::default();

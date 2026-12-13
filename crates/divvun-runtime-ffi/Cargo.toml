@@ -9,6 +9,9 @@ license = "MIT OR Apache-2.0"
 # exists so consumers needing a dynamically-loaded library (dlopen /
 # LoadLibrary) get one without colliding with the parent's static-archive
 # output on Windows MSVC, where both crate-types want `divvun_runtime.lib`.
+[lints]
+workspace = true
+
 [lib]
 name = "divvun_runtime"
 crate-type = ["cdylib"]

@@ -1,0 +1,3200 @@
+name divvun-runtime
+
+source {
+    url "git@github.com:divvun/divvun-runtime.git"
+    ref main
+}
+
+children (
+    {
+        id pipeline
+        title "Pipeline definitions and running pipelines"
+        kind @feat
+        children (
+            {
+                id pipeline.definition
+                title "The pipeline definition a bundle's pipeline.json holds"
+                implements {
+                    main (
+                        [spec:drt:def:pipeline.definition]
+                        [spec:drt:def:pipeline.definition.bundle]
+                        [spec:drt:req:pipeline.definition.legacy]
+                        [spec:drt:req:pipeline.definition.lookup]
+                        [spec:drt:def:pipeline.definition.command]
+                        [spec:drt:def:pipeline.definition.arg]
+                        [spec:drt:def:pipeline.definition.dev]
+                        [spec:drt:req:pipeline.definition.assets]
+                    )
+                }
+            }
+
+            {
+                id pipeline.run
+                title "Running a pipeline: inputs, cancellation and configuration"
+                implements {
+                    main (
+                        [spec:drt:def:pipeline.handle]
+                        [spec:drt:req:pipeline.config]
+                        [spec:drt:def:pipeline.handle.envelope]
+                        [spec:drt:def:pipeline.handle.stage]
+                        [spec:drt:req:pipeline.handle.wiring]
+                        [spec:drt:req:pipeline.handle.forward]
+                        [spec:drt:req:pipeline.handle.drop-stream]
+                        [spec:drt:req:pipeline.handle.cancel]
+                        [spec:drt:sem:pipeline.handle.failure]
+                        [spec:drt:req:pipeline.handle.in-flight]
+                        [spec:drt:sem:pipeline.handle.drop]
+                        [spec:drt:req:pipeline.config.tap]
+                    )
+                }
+                deps (pipeline.definition)
+            }
+        )
+    }
+
+    {
+        id bundle
+        title "Loading bundles from archives, directories and memory"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:bundle]
+                [spec:drt:def:bundle.context]
+                [spec:drt:req:bundle.archive]
+                [spec:drt:req:bundle.directory]
+                [spec:drt:req:bundle.memory]
+                [spec:drt:req:bundle.load]
+                [spec:drt:req:bundle.metadata]
+                [spec:drt:req:bundle.pipelines]
+                [spec:drt:def:bundle.assets]
+                [spec:drt:req:bundle.assets.dev-paths]
+                [spec:drt:req:bundle.assets.read]
+                [spec:drt:req:bundle.assets.glob]
+                [spec:drt:sem:bundle.assets.identity]
+            )
+        }
+        deps (pipeline.definition)
+    }
+
+    {
+        id modules
+        title "The modules and commands pipelines are built from"
+        kind @feat
+        children (
+            {
+                id modules.registry
+                title "Registering modules and commands, their arguments and errors"
+                implements {
+                    main (
+                        [spec:drt:def:module]
+                        [spec:drt:req:module.features]
+                        [spec:drt:def:module.command]
+                        [spec:drt:req:module.register]
+                        [spec:drt:def:module.arg]
+                        [spec:drt:def:module.ty]
+                        [spec:drt:def:module.struct]
+                        [spec:drt:req:module.init]
+                        [spec:drt:sem:module.forward]
+                        [spec:drt:def:module.error]
+                        [spec:drt:req:module.error.location]
+                        [spec:drt:def:module.worker]
+                        [spec:drt:req:module.worker.reply]
+                        [spec:drt:req:module.worker.serial]
+                        [spec:drt:req:module.worker.in-place]
+                        [spec:drt:req:module.worker.gone]
+                        [spec:drt:def:module.asset-cache]
+                        [spec:drt:req:module.asset-cache.weak]
+                        [spec:drt:req:module.asset-cache.single-flight]
+                        [spec:drt:req:module.asset-cache.retry]
+                    )
+                }
+            }
+
+            {
+                id modules.hfst
+                title "HFST tokenizer"
+                implements {
+                    main (
+                        [spec:drt:sem:hfst.tokenize]
+                        [spec:drt:req:hfst.tokenize.model]
+                        [spec:drt:req:hfst.tokenize.ssml]
+                        [spec:drt:req:hfst.tokenize.ssml.break]
+                        [spec:drt:req:hfst.tokenize.ssml.tags]
+                        [spec:drt:req:hfst.tokenize.ssml.escape]
+                        [spec:drt:req:hfst.tokenize.ssml.sub]
+                        [spec:drt:req:hfst.lookup]
+                    )
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.cg3
+                title "CG-3 streams and commands"
+                implements {
+                    main (
+                        [spec:drt:def:cg3.stream]
+                        [spec:drt:sem:cg3.vislcg3]
+                        [spec:drt:sem:cg3.mwesplit]
+                        [spec:drt:sem:cg3.streamcmd]
+                        [spec:drt:sem:cg3.sentences]
+                        [spec:drt:def:cg3.stream.blocks]
+                        [spec:drt:syn:cg3.stream.reading]
+                        [spec:drt:req:cg3.stream.iter]
+                        [spec:drt:req:cg3.stream.display]
+                        [spec:drt:req:cg3.vislcg3.model]
+                        [spec:drt:req:cg3.vislcg3.trace]
+                        [spec:drt:req:cg3.streamcmd.vars]
+                        [spec:drt:req:cg3.sentences.mode]
+                        [spec:drt:req:cg3.sentences.drt]
+                    )
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.spell
+                title "Standalone speller suggestions"
+                implements {
+                    main ([spec:drt:sem:spell.suggest] [spec:drt:req:spell.suggest.models])
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.utility
+                title "SSML, jq, debug and example commands"
+                implements {
+                    main (
+                        [spec:drt:sem:ssml.strip]
+                        [spec:drt:sem:jq.filter]
+                        [spec:drt:sem:debug.trickle]
+                        [spec:drt:sem:example.text]
+                        [spec:drt:req:jq.filter.results]
+                        [spec:drt:req:debug.trickle.cancel]
+                    )
+                }
+                deps (modules.registry)
+            }
+
+            {
+                id modules.divvun
+                title "Divvun spell and grammar checking commands"
+                implements {
+                    main (
+                        [spec:drt:sem:divvun.blanktag]
+                        [spec:drt:sem:divvun.cgspell]
+                        [spec:drt:sem:divvun.suggest]
+                        [spec:drt:def:divvun.blanktag.model]
+                        [spec:drt:req:divvun.blanktag.stream]
+                        [spec:drt:def:divvun.cgspell.models]
+                        [spec:drt:def:divvun.cgspell.config]
+                        [spec:drt:req:divvun.cgspell.readings]
+                        [spec:drt:req:divvun.cgspell.is-correct]
+                        [spec:drt:def:divvun.suggest.config]
+                        [spec:drt:def:divvun.suggest.error-tags]
+                        [spec:drt:req:divvun.suggest.errors-json]
+                        [spec:drt:def:divvun.suggest.message-files]
+                        [spec:drt:req:divvun.suggest.locale-fallback]
+                        [spec:drt:req:divvun.suggest.messages]
+                        [spec:drt:def:divvun.suggest.report]
+                        [spec:drt:req:divvun.suggest.suggestions]
+                        [spec:drt:req:divvun.suggest.span]
+                        [spec:drt:req:divvun.suggest.overlap]
+                        [spec:drt:req:divvun.suggest.cg-format]
+                        [spec:drt:req:divvun.suggest.preferences]
+                        [spec:drt:req:divvun.blanktag.model-errors]
+                        [spec:drt:req:divvun.cgspell.models-errors]
+                        [spec:drt:req:divvun.cgspell.config-errors]
+                        [spec:drt:req:divvun.suggest.message-files-errors]
+                        [spec:drt:req:divvun.suggest.span.alternatives]
+                        [spec:drt:req:divvun.suggest.span.blanks]
+                        [spec:drt:req:divvun.suggest.span.tidy]
+                    )
+                }
+                deps (modules.cg3)
+            }
+
+            {
+                id modules.speech
+                title "Text-to-speech commands"
+                implements {
+                    main (
+                        [spec:drt:sem:speech.normalize]
+                        [spec:drt:sem:speech.phon]
+                        [spec:drt:sem:speech.tts]
+                        [spec:drt:def:speech.phon.models]
+                        [spec:drt:req:speech.normalize.expansion]
+                        [spec:drt:def:speech.tts.args]
+                        [spec:drt:req:speech.tts.ssml]
+                        [spec:drt:req:speech.phon.models-errors]
+                        [spec:drt:req:speech.tts.args-errors]
+                    )
+                }
+                deps (modules.cg3)
+            }
+        )
+    }
+
+    {
+        id ffi
+        title "The C ABI"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:ffi.abi]
+                [spec:drt:req:ffi.errors]
+                [spec:drt:req:ffi.memory]
+                [spec:drt:sem:ffi.bundle]
+                [spec:drt:sem:ffi.pipeline]
+                [spec:drt:def:ffi.abi.handles]
+                [spec:drt:req:ffi.abi.strings]
+                [spec:drt:req:ffi.memory.drop]
+                [spec:drt:req:ffi.bundle.metadata]
+                [spec:drt:req:ffi.bundle.commands]
+                [spec:drt:req:ffi.pipeline.first-value]
+                [spec:drt:req:ffi.pipeline.cancel]
+            )
+        }
+        deps (bundle pipeline.run)
+    }
+
+    {
+        id bindings
+        title "Bindings over the C ABI"
+        kind @feat
+        children (
+            {
+                id bindings.java
+                title "Java and Kotlin bindings"
+                implements {
+                    java (
+                        [spec:drt:def:java]
+                        [spec:drt:def:java.bundle]
+                        [spec:drt:def:java.pipeline]
+                        [spec:drt:req:java.library]
+                        [spec:drt:req:java.errors]
+                        [spec:drt:req:java.memory]
+                        [spec:drt:req:java.close]
+                        [spec:drt:sem:java.concurrency]
+                        [spec:drt:req:java.bundle.null-arguments]
+                    )
+                }
+                deps (ffi)
+            }
+
+            {
+                id bindings.swift
+                title "Swift bindings"
+                implements {
+                    swift (
+                        [spec:drt:def:swift]
+                        [spec:drt:def:swift.bundle]
+                        [spec:drt:def:swift.pipeline]
+                        [spec:drt:req:swift.errors]
+                        [spec:drt:req:swift.memory]
+                        [spec:drt:req:swift.lifetime]
+                        [spec:drt:req:swift.c-module]
+                        [spec:drt:sem:swift.concurrency]
+                    )
+                }
+                deps (ffi)
+                log (
+                    {
+                        at 2026-12-03T09:15:34.893668Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-p434: Should the Swift tests run in the commit checks, through a build/ script that works out the library path? | Options: Yes (suggested): Add `./x test-swift`, which builds the FFI library and runs `swift test` with the right paths, and use it as the check.; No: Keep running them by hand. | Answer from brendan@necessary.nu: chose No"
+                        after_done true
+                    }
+                )
+            }
+        )
+    }
+
+    {
+        id docs
+        title Documentation
+        kind @docs
+        children (
+            {
+                id docs.fieldbook
+                title "Make divvun-runtime documentable with Fieldbook"
+                sealed true
+                log (
+                    {
+                        at 2026-11-21T10:54:55.89339Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Done (nplan complete)"
+                    }
+
+                    {
+                        at 2026-12-03T09:15:34.423608Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-96sk: The MkDocs workflow would publish a broken site once this reaches main. What should replace it? | Options: Delete MkDocs now (suggested): Delete docs.yml and mkdocs.yml in this branch. Fieldbook CI comes later, as a node.; Fieldbook CI now: Replace docs.yml with a Fieldbook build, installing the binaries with `cargo install --git` or from release artefacts.; Leave it: Deal with it after merging. | Answer from brendan@necessary.nu: chose Delete MkDocs now"
+                        after_done true
+                    }
+
+                    {
+                        at 2026-12-03T09:15:34.638764Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-3a6w: Which Fieldbook producer gaps should be fixed in Fieldbook itself, so divvun-runtime can drop its workarounds? | Options: Swift module maps: The Swift producer passes no module maps for system-library targets. Fixing it lets the binding drop `@_implementationOnly` and its warning.; TS export * as ns: The TypeScript producer can't lower `export * as ns`. Fixing it lets the generated package drop its namespace wrappers.; Unversioned refs: Naming packages in fieldbook.styx needs pinned versions, which drift, so the site's navigation shows raw package names. Fieldbook could accept references without a version. | Answer from brendan@necessary.nu: chose Swift module maps, TS export * as ns, Unversioned refs"
+                        after_done true
+                    }
+
+                    {
+                        at 2026-12-03T09:15:35.109398Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-qjyh: The Rust API bundle has 638 unresolved links into dependencies. Should the docs build document every dependency? | Options: Everything (suggested): `--document-dependencies all`, plus the `rust-docs-json` component for standard-library links. The docs build gets noticeably slower.; Std only: Install `rust-docs-json` for standard-library links only. Dependency links stay unresolved.; Leave the gaps: Keep the build fast. | Answer from brendan@necessary.nu: chose Everything"
+                        after_done true
+                    }
+                )
+            }
+
+            {
+                id docs.grammar-config
+                title "The grammar configuration guide misstates suggest's encoding and ignore"
+                deps (fixes.suggest-ignore fixes.suggest-encoding)
+                sealed true
+                log (
+                    {
+                        at 2026-11-21T13:12:38.172302Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-11-21T13:13:06.893872Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id docs.spec-guides
+                title "Correct and split spec rules, and check the TTS and grammar guides against the code"
+                kind @docs
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T11:53:59.827914Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also: docs/spec/modules/cg3.md (and any other spec file with one) still heads its fixed rules \"These state behaviour the code does not have yet\", which is no longer true of them. Fold each \"More defects to fix\" section's rules into their proper sections, now that the code has the behaviour."
+                    }
+
+                    {
+                        at 2026-12-03T14:53:54.892722Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also: README.md:139-143 links to the old MkDocs URLs (/quick-start/, /tts/overview/, …). Fieldbook puts the guides under /guide/…, so point them at the Fieldbook site's real paths, checked against a `fieldbook build`."
+                    }
+
+                    {
+                        at 2026-12-03T15:55:11.528125Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T16:26:15.946297Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id docs.mkdocs
+                title "The MkDocs workflow would publish a broken site from main"
+                kind @ci
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T10:01:47.30168Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T10:02:21.025474Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id docs.rust-deps
+                title "The Rust API bundle leaves links into dependencies and the standard library unresolved"
+                kind @docs
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T14:38:55.787184Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T14:52:13.428887Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+
+                    {
+                        at 2026-12-03T23:07:59.047433Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-7khf: Should I fix three bugs in Fieldbook's Rust producer and push them to Fieldbook's main, as with the gap fixes? | Options: Fix and push (suggested): Fix all three in Fieldbook and push to its main.; Fix, don't push: Fix them on local main only; you push.; Leave them: Accept the reports for now. | Answer from brendan@necessary.nu: chose Fix and push"
+                        after_done true
+                    }
+
+                    {
+                        at 2026-12-04T00:12:45.219294Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-v2as: Should I fix one more Fieldbook Rust producer gap, the #[cfg] on `#[cfg(feature = …)] mod x;` declarations, and push it to Fieldbook's main? | Options: Fix and push (suggested): Read the #[cfg] from the parent module's `mod` declaration, test it, and push to Fieldbook's main.; Leave it: The badges are already right; accept the 9 reports. | Answer from brendan@necessary.nu: chose Fix and push"
+                        after_done true
+                    }
+                )
+            }
+
+            {
+                id docs.fieldbook-gaps
+                title "Workarounds for gaps in Fieldbook's producers, dropped once Fieldbook fills them"
+                kind @docs
+                children (
+                    {
+                        id docs.fieldbook-gaps.swift-modulemaps
+                        title "The Swift binding imports CDivvunRuntime @_implementationOnly because Fieldbook passes no module maps"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T11:57:07.575638Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T12:04:43.050934Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id docs.fieldbook-gaps.ts-namespaces
+                        title "The generated TypeScript package wraps each module in a namespace because Fieldbook can't lower export * as ns"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T12:04:55.978176Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T12:08:19.947979Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id docs.fieldbook-gaps.package-names
+                        title "The site's navigation shows raw package names because naming them needs pinned versions"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T12:31:55.87567Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T14:37:33.817579Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+                )
+                log (
+                    {
+                        at 2026-12-03T09:30:59.322055Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-uxxv: Fieldbook has no remote to push to. Where should the three producer fixes land? | Options: Local main only (suggested): Commit to local main (via a worktree branch, then fast-forward). Nothing is pushed.; Create and push: Create necessary-nu/fieldbook as a private repository, and push main with its whole history.; Other remote: It lives somewhere else; give the URL in a comment. | Answer from brendan@necessary.nu: chose Create and push"
+                    }
+
+                    {
+                        at 2026-12-03T09:30:59.598207Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-sts2: Two Fieldbook nodes are claimed by a session that's no longer running. Can the producer fixes go ahead beside them? | Options: Work beside them (suggested): Leave both claims and their worktrees as they are. The fixes go in their own worktree.; Release them: Unclaim both nodes. Their worktrees and uncommitted work stay on disk for you.; Wait: Leave Fieldbook alone until you've dealt with those sessions. | Answer from brendan@necessary.nu: chose Work beside them"
+                    }
+
+                    {
+                        at 2026-12-03T11:14:07.321398Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Fieldbook main (872efc6f, private repo necessary-nu/fieldbook) fills all three gaps: 59142139 TypeScript `export * as ns`; cb259c85 unversioned package references; 872efc6f Swift system-library module maps. The producers aren't on PATH: build them in ~/git/necessary/fieldbook (`cargo build --release` for fieldbook-cli, fieldbook-rust, fieldbook-swift, fieldbook-jvm and producers/typescript/crates/fieldbook-typescript), and put their target dirs on PATH for the producing commands only; don't install. Per gap:\n- swift-modulemaps: plain `import CDivvunRuntime` works; drop @_implementationOnly.\n- ts-namespaces: src/ts.rs emits plain module files plus index.ts with `export * from \"./mod.ts\"` and one `/** doc */ export * as <name> from \"./<name>.ts\"` per module. Don't also `export *` a module that's re-exported as a namespace. Update the test `a_package_exports_every_module_as_a_namespace`.\n- package-names: fieldbook.styx `packages ( {package \"cargo:divvun-runtime\", producer rust, label \"Rust\"} {package \"swiftpm:DivvunRuntime\", producer swift, label \"Swift\"} {package \"maven:no.divvun:divvun-runtime\", producer jvm, label \"Java\"} {package \"npm:@divvun/runtime\", producer wasm, label \"JavaScript\"} {package \"npm:@divvun/runtime-pipeline\", producer pipeline, label \"Pipelines\"} )`. Once `packages` is present, only the listed packages publish, so list every crate the Rust bundle should show. The label becomes the URL directory. Confirm the Maven name with `fieldbook check`."
+                    }
+                )
+            }
+
+            {
+                id docs.fieldbook-ci
+                title "Build and publish the documentation site with Fieldbook in CI"
+                kind @ci
+                deps (docs.mkdocs docs.rust-deps docs.fieldbook-gaps)
+            }
+
+            {
+                id docs.troubleshooting
+                title "The troubleshooting guide quotes an asset error the code never gives, and misses the refusal of paths outside the assets"
+                kind @docs
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T17:10:46.603514Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "docs/docs/reference/troubleshooting.md:34-44 quotes an \"Asset not found\" error the code never produces. Replace it with the errors a missing asset really gives (check Context::load_file and friends), and add an entry for bundle.assets.confined's refusal of absolute, `~`, backslash and escaping `..` paths, and for EXTERNAL grammars being refused. Check every other error message the page quotes against the code."
+                    }
+
+                    {
+                        at 2026-12-03T23:37:05.065969Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T23:40:13.96534Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id docs.private-types
+                title "Public declarations name BoolResultMarshaler and suggest::Id, which the Rust API docs can't link"
+                kind @fix
+                sealed true
+                log (
+                    {
+                        at 2026-12-04T00:12:04.346688Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "The one divvun-runtime-side report left in the Rust API bundle after Fieldbook 2e5b0024 (187 → 11): \"Declarations name `BoolResultMarshaler` and `divvun_runtime::modules::divvun::suggest::Id`.\" `struct BoolResultMarshaler` (src/ffi.rs:83) is private but reaches public signatures through `#[marshal(return_marshaler = …)]`; `suggest::Id` (src/modules/divvun/suggest.rs:121) is `pub` but not reachable by a public path, yet `error_mappings` (≈266) returns it. For each: make it reachable and documented if callers need it, or keep it out of the public signature (e.g. `pub(crate)` the method). Check with `./x produce rust` (producers built per fix_brief6.md) that the report is gone. Bundles before/after Fieldbook's fixes: scratchpad/fb-rust/."
+                    }
+
+                    {
+                        at 2026-12-06T19:56:44.745714Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T20:14:04.636085Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+        )
+        log (
+            {
+                at 2026-12-03T09:15:34.121565Z
+                author "brendan@necessary.nu"
+                kind @decision
+                text "Question q-h634: How should the spec and guide fixes (items 33–38) be filed? | Options: One docs node (suggested): One `docs.*` node covering all six, worked by an agent.; Node per item: Six nodes, so each lands and is reviewed on its own. | Answer from brendan@necessary.nu: chose One docs node"
+                after_done true
+            }
+        )
+    }
+
+    {
+        id fixes
+        title "Bugs found while documenting the runtime"
+        kind @fix
+        children (
+            {
+                id fixes.cg3-to-json
+                title "cg3.to_json returns no cohorts for ordinary input"
+                implements {
+                    main ([spec:drt:req:cg3.to-json])
+                }
+                deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:38:25.31494Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.cg3-parse
+                title "Reading a malformed CG-3 line never advances"
+                implements {
+                    main ([spec:drt:req:cg3.parse-advances])
+                }
+                deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:29:11.273712Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.vislcg3-config
+                title "vislcg3 rejects a configuration without trace"
+                implements {
+                    main ([spec:drt:req:cg3.vislcg3-config])
+                }
+                deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T12:04:57.545877Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.multiple-inputs
+                title "A command with several inputs panics the pipeline"
+                implements {
+                    main ([spec:drt:req:pipeline.multiple-inputs])
+                    ts ([spec:drt:req:pipeline.merge])
+                }
+                deps (pipeline.run)
+                log (
+                    {
+                        at 2026-11-21T11:20:25.373487Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.assets-map
+                title "Reading a bundle's assets panics on a map of non-strings"
+                implements {
+                    main ([spec:drt:req:pipeline.assets-map])
+                }
+                deps (pipeline.definition)
+                log (
+                    {
+                        at 2026-11-21T11:07:40.323648Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.runtime-forward
+                title "runtime.forward panics instead of running the other bundle"
+                implements {
+                    main ([spec:drt:req:runtime.forward] [spec:drt:req:runtime.forward.load] [spec:drt:req:runtime.forward.run])
+                }
+                deps (modules.registry bundle)
+                log (
+                    {
+                        at 2026-11-21T11:47:31.70231Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.suggest-ignore
+                title "suggest's ignore matches its patterns against the error id"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-ignore])
+                }
+                deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:57:12.277868Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.suggest-encoding
+                title "suggest reports an encoding it did not use"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-encoding])
+                }
+                deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:50:34.198877Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.cgspell-config
+                title "Two cgspell options are ignored when set from TypeScript"
+                implements {
+                    main ([spec:drt:req:divvun.cgspell-config])
+                }
+                deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:08:50.766524Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.tts-config
+                title "tts requires a configuration it never reads"
+                implements {
+                    main ([spec:drt:req:speech.tts-config])
+                }
+                deps (modules.speech)
+                log (
+                    {
+                        at 2026-11-21T13:04:57.899701Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.spell-suggest
+                title "spell.suggest declares JSON but gives a string, and panics on a bad model"
+                implements {
+                    main ([spec:drt:req:spell.suggest-output])
+                }
+                deps (modules.spell)
+                log (
+                    {
+                        at 2026-11-21T12:00:42.885817Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.ffi-threads
+                title "Each thread that calls the C ABI builds its own Tokio runtime"
+                implements {
+                    main ([spec:drt:req:ffi.threads])
+                }
+                deps (ffi)
+                log (
+                    {
+                        at 2026-11-21T12:28:39.542552Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.output-entry
+                title "A pipeline whose output is its entry panics when started"
+                implements {
+                    main ([spec:drt:req:pipeline.output-entry])
+                }
+                deps (pipeline.run)
+                log (
+                    {
+                        at 2026-11-21T11:44:04.264326Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.bundle-paths
+                title "Empty, non-UTF-8 and directory paths panic while loading a bundle"
+                implements {
+                    main ([spec:drt:req:bundle.path-errors])
+                }
+                deps (bundle)
+                log (
+                    {
+                        at 2026-11-21T11:25:40.588405Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.cli-pipeline-json
+                title "run and list read and write pipeline.json in the wrong directory"
+                implements {
+                    main ([spec:drt:req:cli.pipeline-json])
+                }
+                deps (cli)
+                log (
+                    {
+                        at 2026-11-21T12:16:59.268435Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.cli-run-errors
+                title "A one-shot run hides a pipeline failure and exits 0"
+                implements {
+                    main ([spec:drt:req:cli.run-errors])
+                }
+                deps (cli)
+                log (
+                    {
+                        at 2026-11-21T12:25:59.345778Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.java-close
+                title "Java close, cancel and forward can deadlock"
+                implements {
+                    java ([spec:drt:req:java.close-cancels])
+                }
+                deps (bindings.java)
+                log (
+                    {
+                        at 2026-11-21T12:39:38.739995Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.wasm-outputs-done
+                title "Outputs.next() rejects after the values end"
+                implements {
+                    ts ([spec:drt:req:wasm.package.outputs-done])
+                }
+                deps (wasm)
+                log (
+                    {
+                        at 2026-11-21T13:10:01.957237Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.suggest-span
+                title "Unchanged cohorts drop out of multi-cohort suggestions"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-span-cohorts])
+                }
+                deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T13:02:26.138125Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.fluent-fallback
+                title "suggest's last-resort message locale is arbitrary"
+                implements {
+                    main ([spec:drt:req:divvun.suggest-fallback-order])
+                }
+                deps (modules.divvun)
+                log (
+                    {
+                        at 2026-11-21T12:35:16.57821Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.tts-pace
+                title "An SSML rate replaces the pace instead of multiplying it"
+                implements {
+                    main ([spec:drt:req:speech.tts-pace])
+                }
+                deps (modules.speech)
+                log (
+                    {
+                        at 2026-11-21T13:08:10.900742Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.cg3-reading-depth
+                title "A tab later in a reading's line corrupts its depth and base form"
+                implements {
+                    main ([spec:drt:req:cg3.reading-depth])
+                }
+                deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:32:44.189045Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.phon-tag
+                title "A bare \"phon tag panics sentences and phon"
+                implements {
+                    main ([spec:drt:req:cg3.phon-tag])
+                }
+                deps (modules.cg3 modules.speech)
+                log (
+                    {
+                        at 2026-11-21T12:46:26.729436Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.sentences-mode
+                title "sentences declares mode required though it defaults it"
+                implements {
+                    main ([spec:drt:req:cg3.sentences-mode-optional])
+                }
+                deps (modules.cg3)
+                log (
+                    {
+                        at 2026-11-21T11:54:36.059722Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.blocking-errors
+                title "A panic in blocking work takes down its stage"
+                implements {
+                    main ([spec:drt:req:module.blocking-errors])
+                }
+                deps (modules.registry)
+                log (
+                    {
+                        at 2026-11-21T11:13:29.087136Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id fixes.asset-error-location
+                title "An asset's error points at a JSON path inside the asset"
+                implements {
+                    main ([spec:drt:req:module.error.asset-location])
+                }
+                deps (modules.registry)
+                log (
+                    {
+                        at 2026-11-21T11:02:43.308654Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+        )
+    }
+
+    {
+        id wasm
+        title "@divvun/runtime, the runtime as WebAssembly"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:wasm]
+                [spec:drt:req:wasm.host]
+                [spec:drt:req:wasm.sleep]
+                [spec:drt:req:wasm.runtime-thread]
+                [spec:drt:def:wasm.errors]
+                [spec:drt:sem:wasm.output]
+                [spec:drt:req:wasm.sink]
+                [spec:drt:sem:wasm.test-hooks]
+                [spec:drt:req:wasm.host.start]
+                [spec:drt:req:wasm.host.worker]
+                [spec:drt:req:wasm.host.pool]
+            )
+            ts (
+                [spec:drt:def:wasm.package]
+                [spec:drt:req:wasm.package.init]
+                [spec:drt:def:wasm.package.errors]
+                [spec:drt:req:wasm.package.poison]
+                [spec:drt:req:wasm.package.free]
+                [spec:drt:sem:wasm.package.forward]
+                [spec:drt:req:wasm.package.logging]
+                [spec:drt:def:wasm.package.glue]
+            )
+        }
+        deps (bundle pipeline.run)
+    }
+
+    {
+        id ts-api
+        title "The TypeScript API pipelines are written in"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:ts-api]
+                [spec:drt:req:ts-api.generate]
+                [spec:drt:def:ts-api.command-fn]
+                [spec:drt:req:ts-api.jsdoc]
+                [spec:drt:req:ts-api.package]
+            )
+            ts ([spec:drt:def:ts-api.core] [spec:drt:req:ts-api.core.registry] [spec:drt:def:ts-api.core.ref])
+        }
+        deps (modules.registry)
+    }
+
+    {
+        id cli
+        title "The divvun-runtime CLI"
+        kind @feat
+        implements {
+            main (
+                [spec:drt:def:cli]
+                [spec:drt:def:cli.ast]
+                [spec:drt:req:cli.run]
+                [spec:drt:req:cli.run.config]
+                [spec:drt:req:cli.run.break-after]
+                [spec:drt:req:cli.sync]
+                [spec:drt:req:cli.bundle]
+                [spec:drt:sem:cli.list]
+                [spec:drt:sem:cli.external]
+                [spec:drt:req:cli.no-command]
+                [spec:drt:sem:cli.repl]
+                [spec:drt:req:cli.repl.output]
+                [spec:drt:sem:cli.repl.commands]
+                [spec:drt:req:cli.repl.set]
+                [spec:drt:req:cli.repl.step]
+                [spec:drt:req:cli.repl.breakpoint]
+                [spec:drt:req:cli.repl.save]
+                [spec:drt:sem:cli.highlight]
+                [spec:drt:req:cli.run.stdin]
+                [spec:drt:req:cli.run.print]
+                [spec:drt:req:cli.bundle.dev]
+                [spec:drt:req:cli.bundle.missing-assets]
+                [spec:drt:req:cli.bundle.archive]
+                [spec:drt:req:cli.bundle.attributes]
+            )
+        }
+        deps (bundle ts-api)
+    }
+
+    {
+        id hardening
+        title "Second round: defects and rough edges found while documenting"
+        kind @fix
+        children (
+            {
+                id hardening.pipeline
+                title "Pipelines and bundles"
+                children (
+                    {
+                        id hardening.pipeline.backpressure
+                        title "Lossy broadcast channels drop events and stop stages; replace them with bounded channels and per-input routing"
+                        implements {
+                            main ([spec:drt:req:pipeline.handle.lossless] [spec:drt:req:pipeline.handle.routing])
+                        }
+                        deps (pipeline.run fixes.output-entry fixes.multiple-inputs)
+                        log (
+                            {
+                                at 2026-11-21T17:58:29.567998Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.version
+                        title "pipeline.json's version is never checked"
+                        implements {
+                            main ([spec:drt:req:pipeline.definition.version-check])
+                        }
+                        deps (pipeline.definition)
+                        log (
+                            {
+                                at 2026-11-21T16:55:13.564359Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.entry-type
+                        title "An entry's value type is never checked, and PathEntry is a StringEntry"
+                        implements {
+                            main ([spec:drt:req:pipeline.entry-type])
+                        }
+                        deps (pipeline.run ts-api)
+                        log (
+                            {
+                                at 2026-11-21T17:10:21.437897Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.parse-once
+                        title "Loading a bundle reads and parses pipeline.json twice"
+                        kind @perf
+                        deps (bundle hardening.pipeline.version)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T17:23:45.482482Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T17:26:17.222164Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.assets-glob
+                        title "Asset globs mean different things for archives, directories and dev paths"
+                        implements {
+                            main ([spec:drt:req:bundle.assets.glob-uniform])
+                        }
+                        deps (bundle fixes.bundle-paths)
+                        log (
+                            {
+                                at 2026-11-21T19:26:25.301359Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.test-barrier
+                        title "A test hook's barrier hangs when one of its threads fails to start"
+                        kind @test
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T15:29:19.674107Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T15:32:56.931089Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.asset-paths
+                        title "A directory bundle's asset paths can name any file on the host"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.confined])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T11:11:24.684771Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-03T23:07:58.964476Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "Question q-ekbd: Should a directory bundle's assets be allowed to follow a symlink that points outside them? | Options: Refuse outside links (suggested): Resolve each asset path and refuse one whose real path leaves the assets, naming the link. A link that stays inside still works.; Follow links: Keep it as it is: a directory bundle is trusted local data, and links are a way to share models between bundles. | Answer from brendan@necessary.nu: chose Refuse outside links"
+                                after_done true
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.asset-symlinks
+                        title "A symlink in a directory bundle's assets can lead to any file on the host"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.links])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T23:09:06.826583Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "The user chose \"Refuse outside links\" (q-ekbd, recorded on hardening.pipeline.asset-paths). 6d48a7a confines asset paths lexically, but a symlink inside a directory bundle's assets/ still leads wherever it points, and bundle.assets.glob says links are followed. Resolve each asset path a directory bundle opens (load_file, memory_map_file, load_files_glob's matches, cg3 INCLUDEs through AssetIncludes, file_identity) to its real path, and refuse one that leaves the assets' real path, with an error naming the asset path and the link. A link that stays inside still works. Dev pipelines' `@` paths are exempt, as before. Correct bundle.assets.glob and bundle.assets.confined (bump); test an outside link refused (file and directory links, and through a glob), an inside link accepted, for a directory bundle. Unix symlinks only; skip the test on Windows."
+                            }
+
+                            {
+                                at 2026-12-03T23:12:21.762911Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.glob-links
+                        title "A ** glob lists a linked asset directory's files under one of its two paths, whichever read_dir gives first"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.glob.links])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T23:48:38.470341Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "From batch 7: src/util/asset_glob.rs `walk_dir` keeps one visited set for the whole walk, so under `**` a directory reached twice (once directly, once through a link that stays inside the assets) is listed once, under whichever path read_dir yields first. The result depends on filesystem order. Make it deterministic: sort each directory's entries, and list a linked directory's files under every path that reaches it, guarding against cycles with the (dev, inode) pairs on the current path rather than a global set. State it in bundle.assets.glob (bump), and test a link to a sibling asset directory giving both paths, in the same order on every run, plus a link cycle that ends."
+                            }
+
+                            {
+                                at 2026-12-03T23:53:48.704918Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.pipeline.drb-rewrite
+                        title "A .drb rewritten while a bundle has it open is read through the old archive's index"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.archive.held] [spec:drt:req:bundle.archive.changed])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T23:48:38.607428Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "From batch 7: a Bundle opened from a .drb keeps the archive's index (box format) and reopens the file by path for each read. If the .drb is rewritten in place (not renamed over) while the bundle is open, later reads use old offsets on new bytes and can return another member's data. Keep the archive's file handle open for the bundle's lifetime (so a rename-over is harmless), and on each read check that the archive's length and mtime still match what was opened; if not, fail with an error that the archive changed while open, naming it. Write the rule (bundle.archive.*), and test an in-place rewrite giving that error rather than wrong bytes, and a rename-over leaving the open bundle reading its own archive."
+                            }
+
+                            {
+                                at 2026-12-04T00:02:01.229306Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.modules
+                title "Modules and their commands"
+                children (
+                    {
+                        id hardening.modules.tts-recover
+                        title "One synthesis panic poisons tts for every later input"
+                        implements {
+                            main ([spec:drt:req:speech.tts.recover])
+                        }
+                        deps (modules.speech fixes.blocking-errors)
+                        log (
+                            {
+                                at 2026-11-21T19:19:51.8904Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.runtime-forward
+                        title "runtime.forward declares a string output and starts a pipeline per input"
+                        implements {
+                            main ([spec:drt:req:runtime.forward.output] [spec:drt:req:runtime.forward.reuse])
+                        }
+                        deps (fixes.runtime-forward)
+                        log (
+                            {
+                                at 2026-11-21T17:30:31.502209Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.ssml-leading-break
+                        title "An SSML break before any text is moved after the first run, or lost"
+                        implements {
+                            main ([spec:drt:req:hfst.tokenize.ssml.leading-break])
+                        }
+                        deps (
+                            modules.hfst
+                            modules.cg3
+                            modules.speech
+                            fixes.tts-pace
+                        )
+                        log (
+                            {
+                                at 2026-11-21T19:11:48.252425Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-include
+                        title "A grammar's INCLUDE reads any host file, and none from a bundle in memory"
+                        implements {
+                            main ([spec:drt:req:cg3.vislcg3.include])
+                        }
+                        deps (modules.cg3 fixes.bundle-paths hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.119795Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "Needs an include-resolver hook in cg3-rs. Pushing cg3-rs changes waits on the operator saying how they should land (a branch to pin, a pull request, or main)."
+                            }
+
+                            {
+                                at 2026-12-03T09:59:17.497932Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "cg3-rs main (ff140b5f) has the resolver: cg3::embed::CompiledGrammar::from_text(source, root_name, resolver, &LoadOptions), with IncludeResolver::read(name, includer) -> Result<Included, UnreadableInclude>, which must be 'static. A refused include stops the whole parse, naming the include (86c563f7). Pass a normalised bundle-relative root name. Since the pin (9005fb1), the grammar phases changed: TextualParser::new takes a GrammarDraft, and reindex+shared_core became grammar.finish() -> GrammarCore. cg3::embed, cg3::mwesplit and cg3::convert can replace the hand-built FormatConverter and MweSplitApplicator code. TextualParser still defaults to FileResolver, so divvun-runtime reads host files until it switches to from_text."
+                            }
+
+                            {
+                                at 2026-12-03T10:35:18.061342Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-display
+                        title "Displaying a CG-3 stream with a bad line fails, and to_string panics"
+                        implements {
+                            main ([spec:drt:req:cg3.stream.display-total])
+                        }
+                        deps (fixes.cg3-parse)
+                        log (
+                            {
+                                at 2026-11-21T18:47:57.183848Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.trickle-args
+                        title "debug.trickle wraps a negative count or delay to a huge one"
+                        implements {
+                            main ([spec:drt:req:debug.trickle.args])
+                        }
+                        deps (modules.utility)
+                        log (
+                            {
+                                at 2026-11-21T17:06:28.916021Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.speech-blanks
+                        title "phon and normalize add a blank line after each unchanged cohort"
+                        implements {
+                            main ([spec:drt:req:speech.stream-blanks])
+                        }
+                        deps (modules.speech fixes.phon-tag)
+                        log (
+                            {
+                                at 2026-11-21T19:03:05.649195Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.is-correct-input
+                        title "isCorrect answers true for the empty string, undocumented"
+                        implements {
+                            main ([spec:drt:req:divvun.cgspell.is-correct-input])
+                        }
+                        deps (modules.divvun bindings.java bindings.swift)
+                        log (
+                            {
+                                at 2026-11-21T18:53:23.025715Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.suggest
+                        title "suggest merges a cohort's readings, so co-errors, casing and suggestions cross between errors"
+                        children (
+                            {
+                                id hardening.modules.suggest.harness
+                                title "Run libdivvun's suggest fixtures as golden tests, starting with those that agree today"
+                                kind @test
+                                deps (modules.divvun fixes.suggest-encoding)
+                                sealed true
+                                log (
+                                    {
+                                        at 2026-11-21T19:57:42.589926Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+
+                                    {
+                                        at 2026-11-21T20:01:48.317733Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Doing → Done (nplan complete)"
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.per-reading
+                                title "Work out errors per reading: COERROR, casing and suggestions stay with their own reading"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.per-reading])
+                                }
+                                deps (hardening.modules.suggest.harness fixes.suggest-ignore fixes.suggest-span)
+                                log (
+                                    {
+                                        at 2026-11-21T20:09:56.300181Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.relations-multi
+                                title "A relation name keeps only one target, so R:LEFT:21 R:LEFT:22 loses a word"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.relations-multi])
+                                }
+                                deps (hardening.modules.suggest.harness)
+                                log (
+                                    {
+                                        at 2026-11-21T20:17:33.405109Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.suggestwf-span
+                                title "A SUGGESTWF form on a spanned cohort is repeated instead of standing in for it"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.suggestwf-span])
+                                }
+                                deps (hardening.modules.suggest.per-reading)
+                                log (
+                                    {
+                                        at 2026-11-21T20:21:34.183425Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.weights
+                                title "Weight ordering never runs; order suggestions by the speller's weights alone"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.weights])
+                                }
+                                deps (hardening.modules.suggest.per-reading)
+                                log (
+                                    {
+                                        at 2026-11-21T20:25:19.746347Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.parity
+                                title "Every libdivvun suggest fixture gives libdivvun's result"
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.libdivvun-parity])
+                                }
+                                deps (
+                                    hardening.modules.suggest.per-reading
+                                    hardening.modules.suggest.relations-multi
+                                    hardening.modules.suggest.suggestwf-span
+                                    hardening.modules.suggest.weights
+                                )
+                                log (
+                                    {
+                                        at 2026-11-21T20:29:25.771841Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+
+                                    {
+                                        at 2026-12-03T09:15:33.63082Z
+                                        author "brendan@necessary.nu"
+                                        kind @decision
+                                        text "Question q-gszh: Should divvun.suggest keep demoting errors over whole cohorts, though one libdivvun fixture disagrees? | Options: Keep demotion (suggested): Keep things as they are: one fixture is checked against our own expected file.; Drop demotion: Match the old libdivvun on all 41 fixtures, and correct error-tags. | Answer from brendan@necessary.nu: chose Keep demotion"
+                                        after_done true
+                                    }
+
+                                    {
+                                        at 2026-12-03T09:15:33.790121Z
+                                        author "brendan@necessary.nu"
+                                        kind @decision
+                                        text "Question q-64bp: When an error tag matches a default pattern in errors.json, should the error's id be the pattern's key or the tag? | Options: Pattern's key (suggested): Keep things as they are (real-word-error).; The tag: Report the tag as libdivvun does (real-girjji). This is a breaking change to the spec and to clients. | Answer from brendan@necessary.nu: chose Pattern's key"
+                                        after_done true
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.blank-lines
+                                title "Consecutive blank lines keep the colon of every line after the first"
+                                kind @fix
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.blank-lines])
+                                }
+                                log (
+                                    {
+                                        at 2026-12-03T09:52:40.499745Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
+                            }
+
+                            {
+                                id hardening.modules.suggest.added-cohort-blank
+                                title "An error's text leaves out the blank after an added cohort, which libdivvun includes"
+                                kind @fix
+                                implements {
+                                    main ([spec:drt:req:divvun.suggest.added-blank])
+                                }
+                                log (
+                                    {
+                                        at 2026-12-03T09:56:15.220153Z
+                                        author "brendan@necessary.nu"
+                                        kind @status
+                                        text "Todo → Doing (nplan start)"
+                                    }
+                                )
+                            }
+                        )
+                        log (
+                            {
+                                at 2026-12-03T09:15:33.940585Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "Question q-bh5r: Which of the suggest differences from libdivvun that no fixture covers should become nodes? | Options: Blank lines: When several blank lines come in a row, they are joined before unescaping, so the `:` at the start of every line after the first stays in the text. libdivvun cleans each line on its own. This is a bug.; Added cohort blank: libdivvun includes the blank after an added cohort in an error's text, and our spec leaves it out.; generate-all: Port libdivvun's `--generate-all` mode and its fixture. divvun.suggest has no such mode today. | Answer from brendan@necessary.nu: chose Blank lines, Added cohort blank"
+                                after_done true
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.runtime-forward-cache
+                        title "runtime.forward keeps a running pipeline for every configuration it has seen"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:runtime.forward.bound])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T14:57:04.945557Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.ssml-breaks-only
+                        title "An SSML input with breaks but no text gives no values"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:hfst.tokenize.ssml.breaks-only] [spec:drt:req:cg3.sentences.break-line] [spec:drt:req:speech.tts.ssml.breaks-only])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T15:10:41.938323Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-external
+                        title "A bundle's grammar can run any shell command through an EXTERNAL rule"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:cg3.vislcg3.external])
+                        }
+                        deps (hardening.modules.cg3-include)
+                        log (
+                            {
+                                at 2026-12-03T10:41:40.288033Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "cg3-rs main bdae5cd2: cg3::embed::LoadOptions::allow_external (default false) makes CompiledGrammar::from_text/from_cg3b refuse a grammar with an EXTERNAL rule: Cg3Error::Grammar(GrammarError::ExternalRefused { name, line, file, command }). The low-level TextualParser/BinaryGrammar path skips that load check, but EngineConfig::allow_external also defaults to false, so a run refuses (RunError::ExternalRefused). divvun-runtime should load through cg3::embed and leave the option at its default."
+                            }
+
+                            {
+                                at 2026-12-03T11:01:37.68531Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-cache
+                        title "The grammar cache keys on the root grammar alone, so an edited INCLUDEd file is missed"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:cg3.vislcg3.cache])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T11:44:03.691397Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.ssml-signed-rate
+                        title "An SSML rate of +10% slows speech to a tenth of its pace"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:cg3.sentences.rate])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T17:10:46.379453Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "src/modules/cg3.rs `rate_to_pace_multiplier` (≈1060) parses \"+10%\" as 10.0 and returns 0.1, so speech runs at a tenth of its pace; \"-10%\" is ignored. A signed percentage (SSML 1.0, and what most engines accept) is a relative change: +10% → 1.1, -10% → 0.9, refusing a result ≤ 0. An unsigned one stays absolute (200% → 2.0). Correct cg3.sentences.drt (or the rule that states rate) and test both forms."
+                            }
+
+                            {
+                                at 2026-12-03T23:22:39.909761Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.normalize-tags
+                        title "speech.normalize drops the DRT tags of a reading it expands, losing its breaks and rate"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:speech.normalize.drt-tags])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T17:10:46.460939Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found in batch 6: src/modules/speech.rs ≈387-399 and ≈486-499. When speech.normalize expands a reading (a number or abbreviation into words), it writes the new readings without the original's `<DRT-…>` tags, so a break or prosody rate on that word is lost; docs/docs/tts/index.md currently documents the loss. Carry the tags onto the expansion (break-before on the first word, break-after on the last, prosody on all), state it in the speech.normalize rule, test it, and remove the caveat from the guide."
+                            }
+
+                            {
+                                at 2026-12-03T23:27:33.45748Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-cache-drb
+                        title "The grammar cache keys a .drb's grammar on its path alone, so a rebuilt archive keeps the old grammar"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:bundle.assets.identity.rebuilt])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T17:10:46.533916Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "src/modules/mod.rs `Context::file_identity` (≈940): a box file's identity is `box:<archive path>:<entry>`, with no size, mtime or content hash, so a .drb rebuilt at the same path and loaded again in the same process (the playground, a long-running service) gets the cached grammar from the old archive. Give the archive's identity what the fs branch has (size + mtime of the archive, or the entry's CRC/hash). Correct cg3.vislcg3.cache if it needs it; test that a rebuilt .drb at one path gives the new rules."
+                            }
+
+                            {
+                                at 2026-12-03T23:32:56.70759Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.suggest-overlap
+                        title "divvun.suggest widens errors that only touch, which divvun.suggest.overlap says it widens only when they overlap"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-06T22:37:38.021676Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found by tests.rest.modules. `expand_errs` (src/modules/divvun/suggest.rs ≈1195 `f.end >= e.start`, ≈1212 `f.start <= e.end`) also widens two errors that only touch: with exclusive ends, an error ending exactly where the next starts counts as overlapping, so each is widened over the other. libdivvun does the same (suggest.cpp:1061 and :1078). docs/spec/modules/divvun.md's divvun.suggest.overlap says only an error that starts or ends inside another is widened. divvun.suggest.overlap is left untested until this is settled; a question asks which should hold."
+                            }
+
+                            {
+                                at 2026-12-06T23:04:42.034431Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "The user chose \"overlap only\" (in chat, 2026-12-07; q-42dc withdrawn as answered there): widen only errors that overlap, not ones that touch. Output differs from libdivvun's when a word and the punctuation directly after it both carry errors; the rule already says this, so it doesn't change."
+                            }
+
+                            {
+                                at 2026-12-06T23:18:56.959683Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T23:19:11.714725Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.cg3-tag-hash
+                        title "cg3-rs hashes flagged tags unlike vislcg3, so the branch refuses most C++-compiled grammars"
+                        kind @fix
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-09T13:55:29.43257Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found reproducing issue #56. With cg3 at bdae5cd, `printf 'test nuvviD\\n' | divvun-runtime run -p ~/git/necessary/divvun/pipeline-examples/grammar-sma/bundle.drb` fails: \"could not load CG-3 grammar valency.bin: binary grammar is malformed at byte 45338: tag 1135 stores hash 0xedc412e4, but its text, type and seed give 0x01977c2b\". Loading every .cg3b under pipeline-examples/*/assets with cg3's CompiledGrammar::from_cg3b: 79 of 94 fail the same way, every failing tag a regex one; main (cg3 9005fb1) loads them. The check is cg3-rs 58e8df2f (\"Read every .cg3b as untrusted bytes\", checks.rs stored_hashes), which the branch's bump to bdae5cd took in.\n\nRoot cause: the C++ Tag::rehash (Tag.cpp:217-256) folds its markers with narrow literals, `hash_value(\"^\"|\"META:\"|\"VAR:\"|\"LVAR:\"|\"SET:\"|\"i\"|\"r\"|\"v\", hash)`, which pick the `const char*` overload: SuperFastHash over bytes (inlines.hpp:212). cg3-rs's Tag::rehash (crates/cg3/src/tag.rs:393) folds them with hash_value_str, the UTF-16 overload, so every tag with one of those flags hashes differently from vislcg3. Hashing the \"r\" byte-wise from the plain hash reproduces the stored hash exactly for `\".*lijhtere\"` (0xedc412e4), `\"<[.!?:;·…¶]+>\"` (0xaa1ca9a1), `\".*đđ.*\"` (0x669ec95c) and `\"<(.*)að>\"` (0x6381905b). Those eight are the C++'s only narrow-literal hash_value calls. The runtime itself writes no .cg3b."
+                            }
+
+                            {
+                                at 2026-12-09T14:18:29.986137Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-09T14:24:21.617341Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Fixed in cg3-rs 40d846d3 (\"fix: Hash a tag's flag markers byte-wise, as vislcg3 does\", cg3-rs node tag-marker-hash), pushed to its main. Tag::rehash now folds the eight markers through hash_value_bytes, the const char* overload; the tag text stays on the UTF-16 one. cg3-rs's Tag.md rule already said so. cg3-rs has no current-format .cg3b that vislcg3 wrote among its fixtures (only test/*/grammar.cg3b.10043, legacy revisions it does not read), so its test checks rehash against the four stored hashes instead. A .cg3b that cg3-rs itself wrote before 40d846d3 stores the old hashes for flagged tags and is now refused; the runtime writes none. Bumped here with cargo update -p cg3 (bdae5cd2 -> 40d846d3, also taking in 695303b8, 0ec18678, 1c4c214f; cg3::embed::UnreadableInclude keeps its path). Survey, as a temporary example since deleted: CompiledGrammar::from_cg3b with allow_external false on every .cg3b (by magic) under pipeline-examples/*/assets: 94 of 94 load. grammar-sma now runs on `test nuvviD`. Checks: cargo test -p divvun-runtime-cli (54 passed), cargo test -p divvun-runtime (345 passed), nplan check (rust/cli, rust/playground build/format/lint, rust/deno all ok)."
+                            }
+
+                            {
+                                at 2026-12-09T14:24:21.758552Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.modules.suggestion-order
+                        title "Speller suggestions are not in weight order in the grammar checker (issue #56)"
+                        kind @fix
+                        deps (hardening.modules.cg3-tag-hash)
+                        log (
+                            {
+                                at 2026-12-09T13:55:29.571859Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "https://github.com/divvun/divvun-runtime/issues/56 (Sjur Moshagen): on divvun.uit.no's stable sma grammar checker, `test nuvviD` gives the speller's version lines as suggestions to \"nuvviD\" in this order: lang, giella-core, hfst, build, speller, errmodel, corpus, deps. \"The first suggestion should be the second one, and the fifth should be first\", i.e. speller first, then lang. nuvviD is the speller's built-in word whose suggestions are its version lines, in an order its weights set. divvun.suggest orders speller suggestions by their cgspell <W:> weight, cheapest first (order_by_weight, suggest.rs ≈946), on main as on the branch. Find out where the order goes wrong (the speller's weights, cgspell's <W:>, a CG rule, or suggest) by running the pipeline with --break-after at each step. The local bundle ~/git/necessary/divvun/pipeline-examples/grammar-sma/bundle.drb is from Oct 2025, so its speller and version lines may differ from the deployed one (sma 4.7.0, built 2026-12-02); say so if that limits the conclusion."
+                            }
+
+                            {
+                                at 2026-12-09T14:24:35.549749Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-09T14:30:35.951495Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Investigated after the cg3 bump (b681093); nothing fixed, as the runtime orders by weight. (1) The screenshot (issue #56) reads \"test nuvviD\" with the popup covering the rest of the word: the trigger is \"nuvviDspeller\". With the local bundles, \"nuvviD\" gets ordinary suggestions (nuvvi, nuvvie, ...), so the screenshot's input was most likely \"nuvviDspeller\". (2) Local grammar-sma bundle (speller 4.6.1, 12.02.2025), `printf 'test nuvviDspeller\\n' | target/debug/divvun-runtime run -p .../grammar-sma/bundle.drb --break-after <id>`: after cgspell (f28d2b9f8d2b9) the cohort has three readings, \"Divvun speller for Southern Sami\" <W:1> <WA:0>, \"sma, desktop, version 4.6.1, 12.02.2025-1054\" <W:2> <WA:0>, \"Built using HFST 3.16.0\" <W:3> <WA:0>, each <spelled> with itself as \"...\"S. valency-postspell (40608337dec7d) and grc-disambiguator (a0876424d52bd) leave them unchanged; spellchecker (1bf51ff6251178) adds &SUGGESTWF &typo to all three and keeps the weights; grammarchecker-release (7b074380eacbd8) leaves them unchanged; divvun.suggest outputs them in that order, W 1, 2, 3. No step rewrites <W:> or reorders. (3) The deployed speller's lines come from giella-core fda9744b (the one the screenshot names) scripts/make-hfstspeller-version-easter-egg.sh.in:149-156, in the order speller, build, lang, corpus, hfst, giella-core, errmodel, deps; the mobile/desktop .suggtxt rule (am-shared/tools-spellcheckers-fstbased-*-hfst-dir-include.am, `sed =`) gives each line its line number as error-model weight, 1 to 8. (4) The screenshot's order, lang, giella-core, hfst, build, speller, errmodel, corpus, deps, is those lines by ascending length (34, 40, 46, 57, 69, 87, 108, 132 chars), not by line number. That is what divvunspell's reweighting does to whole-word error-model entries: a start, end and per-middle-edit penalty for the edit distance from \"nuvvidspeller\". Modelled as line + 10 + 10 + 5 per middle edit (Levenshtein), the eight sort exactly in the screenshot's order. divvunspell fc30fe6 (2026-08-14, \"Don't reweight corrections the error model didn't charge for\", is_authored in src/speller/mod.rs) stopped penalising such entries. main and this branch pin divvunspell e64fc28, which has it, so with them the weights stay 1 to 8 and divvun.suggest would show speller first, then build, lang, corpus, hfst, giella-core, errmodel, deps. So the deployed service probably runs a runtime pinned to a divvunspell before fc30fe6 (e768dc6, 2026-06-24, is the newest cached one without it); its versions could not be checked from here. If Sjur wants lang second, that is the script's line order, in giella-core. (5) Not verified: the build-734 proofing bundle (giellalt/lang-sma release x-proofing-sma/dev-latest, x-proofing-sma_1.0.0-dev.20261202T124830Z+build.734_noarch-linux.pkt.tar.zst, holding sma.drb) was downloaded, but running the runtime on it was refused by the session's permission classifier, so the deployed speller's <W:> values were not observed."
+                            }
+
+                            {
+                                at 2026-12-09T14:30:48.236636Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Todo (nplan unclaim)"
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.bindings
+                title "The C ABI's bindings"
+                children (
+                    {
+                        id hardening.bindings.java-json
+                        title "Java's PipelineResponse.json() loads the native library"
+                        implements {
+                            java ([spec:drt:req:java.response-pure])
+                        }
+                        deps (bindings.java fixes.java-close)
+                        log (
+                            {
+                                at 2026-11-21T18:08:00.120085Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.bindings.header-nullable
+                        title "The C header marks the drop and cancel handles _Nonnull though null is accepted"
+                        implements {
+                            main ([spec:drt:req:ffi.abi.nullable])
+                        }
+                        deps (ffi bindings.swift)
+                        log (
+                            {
+                                at 2026-11-21T18:02:38.278599Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.bindings.swift-names
+                        title "Swift's Bundle collides with Foundation.Bundle"
+                        implements {
+                            swift ([spec:drt:req:swift.names])
+                        }
+                        deps (bindings.swift)
+                        log (
+                            {
+                                at 2026-11-21T18:10:17.302438Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.bindings.wasm-panics
+                        title "The wasm sink's one panic slot loses or mixes up concurrent panics"
+                        implements {
+                            main ([spec:drt:req:wasm.sink.panics])
+                        }
+                        deps (wasm)
+                        log (
+                            {
+                                at 2026-11-21T18:18:15.979718Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.bindings.panic-abort
+                        title "Release builds abort on panic, so a panic inside a C ABI call kills the host app"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:ffi.panics])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T11:34:57.298397Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T21:47:00.9073Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "The user accepted the size cost of panic = \"unwind\" in release (dylib +16.5%, about +1.6 MB stripped per architecture) on 2026-12-06: no separate abort profile for iOS."
+                                after_done true
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.ts-api
+                title "The TypeScript pipeline API"
+                children (
+                    {
+                        id hardening.ts-api.optional-options
+                        title "Command functions require an options object even when every option is optional"
+                        implements {
+                            main ([spec:drt:req:ts-api.command-fn.optional-options])
+                        }
+                        deps (ts-api fixes.sentences-mode fixes.tts-config)
+                        log (
+                            {
+                                at 2026-11-21T19:39:04.056852Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.ts-api.mod-ts-clean
+                        title "Users' generated mod.ts carries the runtime's spec annotations"
+                        implements {
+                            main ([spec:drt:req:ts-api.generate.no-annotations])
+                        }
+                        deps (ts-api)
+                        log (
+                            {
+                                at 2026-11-21T17:16:44.065787Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.ts-api.package-tsconfig
+                        title "Deno 2.9 rejects the generated package's tsconfig.json"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:ts-api.package.tsconfig])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T12:11:04.480333Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.cli
+                title "The CLI"
+                children (
+                    {
+                        id hardening.cli.bundle-missing-pipeline
+                        title "bundle runs Deno before it notices the pipeline file is missing"
+                        implements {
+                            main ([spec:drt:req:cli.bundle.missing-pipeline])
+                        }
+                        deps (cli)
+                        log (
+                            {
+                                at 2026-11-21T18:27:47.479189Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.repl-help
+                        title "The REPL's :help says :list lists modules; it lists commands"
+                        implements {
+                            main ([spec:drt:req:cli.repl.help])
+                        }
+                        deps (cli)
+                        log (
+                            {
+                                at 2026-11-21T18:46:17.68074Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.repl-exit-history
+                        title "The REPL's :exit throws away the session's history"
+                        implements {
+                            main ([spec:drt:req:cli.repl.history-exit])
+                        }
+                        deps (cli)
+                        log (
+                            {
+                                at 2026-11-21T18:34:39.035097Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.one-shot-flags
+                        title "--output-path and --command do nothing in a one-shot run"
+                        implements {
+                            main ([spec:drt:req:cli.run.output-command])
+                        }
+                        deps (cli fixes.cli-run-errors)
+                        log (
+                            {
+                                at 2026-11-21T18:29:53.62267Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.concurrent-runs
+                        title "Concurrent runs of one TypeScript pipeline delete each other's bindings and pipeline.json"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:cli.concurrent] [spec:drt:req:bundle.definition])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T09:28:19.42184Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.entry-types
+                        title "run forwards every input as a string, whatever type the pipeline's entry takes"
+                        kind @fix
+                        implements {
+                            main ([spec:drt:req:cli.run.entry-type])
+                        }
+                        log (
+                            {
+                                at 2026-12-03T15:18:31.298943Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cli.test-flags
+                        title "cli.external lists the flags `test` passes to deno test, but not --hide-stacktraces (cli/src/command/test.rs:66)"
+                        kind @docs
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.301974Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Found by tests.cli (cc33adc). `test` runs `deno test --hide-stacktraces --parallel --allow-ffi --allow-env --no-check`, but docs/spec/cli.md's cli.external lists every flag except --hide-stacktraces. The code is right; add the flag to the rule, bump it, move the impl and /test annotations to the new version, and assert the flag in the test that checks the others (cli/tests). Put the leaf that goes Stale in the commit's ids."
+                            }
+
+                            {
+                                at 2026-12-06T20:57:15.664132Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T21:00:21.932973Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.cffi
+                title "The C ABI through cffi (fixed in cffi-rs, then taken here)"
+                children (
+                    {
+                        id hardening.cffi.doc-attrs
+                        title "#[marshal] drops the C-ABI functions' doc comments"
+                        implements {
+                            main ([spec:drt:req:ffi.abi.documented])
+                        }
+                        deps (ffi hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.179687Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+
+                            {
+                                at 2026-12-03T10:06:13.436719Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cffi.unsafe-fns
+                        title "The generated C-ABI functions dereference pointers without being unsafe"
+                        implements {
+                            main ([spec:drt:req:ffi.abi.unsafe])
+                        }
+                        deps (hardening.cffi.doc-attrs)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.224798Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+
+                            {
+                                at 2026-12-03T10:23:59.423684Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cffi.vec-capacity
+                        title "Freeing returned bytes assumes shrink_to_fit left capacity equal to length"
+                        implements {
+                            main ([spec:drt:req:ffi.memory.exact])
+                        }
+                        deps (ffi hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.271332Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+
+                            {
+                                at 2026-12-03T10:29:41.804687Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cffi.argument-errors
+                        title "Unreadable arguments reach callers as Rust debug output"
+                        implements {
+                            main ([spec:drt:req:ffi.errors.arguments])
+                        }
+                        deps (ffi hardening.cross-repo)
+                        log (
+                            {
+                                at 2026-11-21T16:53:23.314916Z
+                                author "brendan@necessary.nu"
+                                kind @blocker
+                                text "The fix is in cffi-rs. Pushing it waits on the operator saying how cffi changes should land (a branch to pin, a pull request, or next)."
+                            }
+
+                            {
+                                at 2026-12-03T10:32:07.580921Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.cleanup
+                title "Dead code and stray test output"
+                kind @refactor
+                children (
+                    {
+                        id hardening.cleanup.registry
+                        title "Remove the module registry's dead code: PipelineValueFut, CommandDef::assets and AssetDep, CommandDef::input, Ty::Union, Ty's FromStr, the exposed ErrorKind, and the macro's wrong example"
+                        deps (modules.registry)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T16:58:19.109673Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T17:02:00.199698Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cleanup.commands
+                        title "Remove dead code in bundles and commands: bundle::Error::Io, cg3's InvalidInput and Output::sentences and its unreachable config branch, suggest's includes, toJson, wasm's unreachable start branch, and the unused tts config"
+                        deps (hardening.cleanup.registry fixes.tts-config)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T19:45:18.673458Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T19:49:55.734843Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cleanup.lol-test
+                        title "ts.rs's lol() test writes lol_ts into the repository"
+                        kind @test
+                        deps (ts-api)
+                        sealed true
+                        log (
+                            {
+                                at 2026-11-21T17:20:39.795159Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-11-21T17:21:11.094791Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id hardening.cleanup.untracked
+                        title "xml-conv is outside the workspace, cannot build, and declares two modules never committed"
+                        kind @chore
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-03T09:30:59.797028Z
+                                author "brendan@necessary.nu"
+                                kind @decision
+                                text "Question q-z9nr: xml-conv hasn't built since it left the workspace. Should it be restored or deleted? | Options: Restore it (suggested): Add it back to the workspace, commit mangle.rs and validate.rs, and make it build and pass the checks.; Delete it: Remove xml-conv from the repository. The two untracked files go to the Trash with the rest.; Move it out: It belongs in its own repository; I'll take it there. | Answer from brendan@necessary.nu: chose Delete it"
+                            }
+
+                            {
+                                at 2026-12-03T10:09:37.105542Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Done (nplan complete)"
+                            }
+                        )
+                    }
+                )
+            }
+
+            {
+                id hardening.cross-repo
+                title "Agree how changes to cffi-rs and cg3-rs land: a branch to pin, a pull request, or a direct push"
+                kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T09:15:33.48205Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-ca3m: How should the fixes to cffi-rs and cg3-rs land? | Options: Branch, PR, pin (suggested): Push a feature branch to each repository and open a pull request. divvun-runtime pins the branch's commit until it merges.; Direct push: Push the fixes to cffi `next` and cg3-rs `main`, and point divvun-runtime at those commits.; Local only: Commit in the local clones and use path dependencies. Nothing is pushed, and divvun-runtime only builds on this machine until you push. | Answer from brendan@necessary.nu: chose Direct push"
+                    }
+
+                    {
+                        at 2026-12-03T09:20:37.610479Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.licence
+                title "js/runtime is GPL-3.0-or-later while the crates are MIT OR Apache-2.0"
+                kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T10:01:09.162634Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T10:01:25.65526Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.warnings
+                title "Clippy and compiler warnings, and the deny-level lints the commit check allows"
+                kind @refactor
+                deps (hardening.cffi.unsafe-fns)
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T16:27:20.903724Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T17:02:03.491733Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+
+                    {
+                        at 2026-12-03T23:07:58.877976Z
+                        author "brendan@necessary.nu"
+                        kind @decision
+                        text "Question q-aj82: The trivial-function gate refuses the playground's build.rs `fn main() { tauri_build::build() }`. How should the warnings commit get past it? | Options: Allow main (suggested): Add `quality { trivial-function { allow-names (main) } }` to .config/nplan/config.styx, with a comment saying why, in the same commit. Every `main` is then exempt from this gate. You make the config edit, or tell me to.; One-off violation: Commit with `trivial-function=Tauri's build script is one call by design` as a violation. The bypass is recorded in the commit's trailers, and the gate stays as strict as it is.; Keep dead code: Write `let _target = std::env::var(\"TARGET\").unwrap();` in build.rs. That satisfies both clippy and the gate, but it's a line that does nothing. | Answer from brendan@necessary.nu: chose Allow main"
+                        after_done true
+                    }
+                )
+            }
+
+            {
+                id hardening.playground-ts
+                title "The playground opens a TypeScript pipeline only through a pipeline.json that nothing writes any more"
+                kind @fix
+                implements {
+                    main ([spec:drt:req:playground.typescript])
+                }
+                deps (hardening.cli.concurrent-runs)
+                log (
+                    {
+                        at 2026-12-03T11:48:11.584697Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id hardening.checks
+                title "The commit checks skip the CLI's tests, the playground crate and the deno feature's tests"
+                kind @ci
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T15:37:00.143654Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T15:50:32.988505Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.feature-builds
+                title "The library warns about dead code when built with no modules or with one, and no check builds those feature sets"
+                kind @chore
+                deps (hardening.warnings)
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T17:10:46.677501Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Found in batch 6: `cargo clippy -p divvun-runtime --no-default-features` and single-module builds such as `--features fs` warn about dead code: src/util/asset_cache.rs, src/util/thread spawn_blocking*, Context::file_identity, MemoryBundle.id. Gate each on the features that use it, then decide whether the lint should cover these feature sets (budget permitting) or whether they should be documented as unsupported. Also: unused dependencies come from cargo, not rustc, so `-D warnings` misses them; consider cargo-machete or cargo-udeps in CI (docs.fieldbook-ci's workflow, not the commit check)."
+                    }
+
+                    {
+                        at 2026-12-03T23:40:23.972824Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-03T23:47:09.445328Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.feature-deps
+                title "Dependencies only tests or some features use are always built, and the tests don't build with small feature sets"
+                kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-03T23:48:38.729984Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "From batch 7: cargo's unused-dependency warnings (which -D warnings misses): `hound` (Cargo.toml:91) is used only by a test in src/modules/mod.rs, so it belongs in dev-dependencies (or behind the feature that test needs); `rayon` and `regex` are unused with no default features, so make them optional and enable them from the features that use them. Also, `cargo test --all-targets` doesn't build with small feature sets (e.g. mod-cg3's cache_tests need DataRef::Path, i.e. fs): gate those tests on the features they need, so `cargo test -p divvun-runtime --no-default-features --features <one module>` builds for each module. Check with cargo's own warnings, not clippy's. Whether CI runs these is docs.fieldbook-ci's call; no commit-check change unless it fits the budget."
+                    }
+
+                    {
+                        at 2026-12-04T00:10:51.73246Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-04T00:28:50.702638Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Done: hound is a dev-dependency; rayon (mod-divvun) and regex (mod-cg3, mod-divvun) are optional. Test modules that build a directory bundle (cg3 cache_tests, hfst lookup_tests, suggest's tests and test_support, the archive identity tests) are gated on fs or on the modules they need, so `cargo test -p divvun-runtime --no-default-features --features=<f> --all-targets --no-run` builds for '', fs, mod-hfst, mod-cg3, mod-ssml, mod-jq, mod-divvun, mod-speech, ffi and deno, with no cargo unused-dependency warning in any of them. No commit check added: building tests for those sets cold takes minutes, past the 60 s budget. Left for later: crates/divvun-runtime-wasm/Cargo.toml lists divvun-runtime, futures-util and serde_json as dependencies, but its host build (the lib's unit tests) uses them only in tests and the example, so cargo warns them unused on the host; moving them to the wasm target's dependencies plus dev-dependencies needs the wasm e2e run."
+                    }
+
+                    {
+                        at 2026-12-04T00:28:50.882087Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.wasm-deps
+                title "The wasm crate's host build carries three dependencies only its wasm build uses"
+                kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-04T01:01:35.351242Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "From batch 8: crates/divvun-runtime-wasm/Cargo.toml `futures-util` (:25), `divvun-runtime` (:26) and `serde_json` (:28) warn as unused (cargo's warning) on the host build. Move each to the wasm target's dependencies, plus dev-dependencies where the host unit tests need them, and run the wasm e2e (`node js/build.mjs --test && cd js && deno test --allow-read test/`) to show nothing broke. Also, the troubleshooting guide (docs/docs/reference/troubleshooting.md) doesn't list d794aee's \"the bundle archive `<path>` changed while it was open\" error; add it in the same batch, under docs.troubleshooting's conventions."
+                    }
+
+                    {
+                        at 2026-12-06T20:14:37.280597Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T20:31:49.218491Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id hardening.checks-macros
+                title "No commit check runs the macros crate's tests"
+                kind @chore
+                sealed true
+                log (
+                    {
+                        at 2026-12-06T22:37:38.270892Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Found by tests.rest.pipeline (953cf3a), which added macros/src/tests.rs. Those tests run only under `cargo test -p divvun-runtime-macros`; the rust platform's test check runs `cargo test -p divvun-runtime`, and clippy compiles them without running them. Add the macros crate to the rust platform's test command in .config/nplan/config.styx, measure it against the 60 s budget, and give the timings in the commit body."
+                    }
+
+                    {
+                        at 2026-12-06T22:38:37.803532Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T22:40:46.957443Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+        )
+    }
+
+    {
+        id tests
+        title "Tests for the spec rules that have none"
+        kind @test
+        children (
+            {
+                id tests.cli
+                title "Tests for the CLI's untested rules"
+                deps (docs.spec-guides)
+                sealed true
+                log (
+                    {
+                        at 2026-12-06T20:32:12.060565Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-06T20:44:25.685188Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Every cli.* rule now has a test that drives the CLI binary (cli/tests/{commands,run,repl,pipelines,highlight}.rs; the REPL through a pseudo-terminal). Parts of rules left untested, and why:\n- cli: the theme guessed from the terminal's background when stderr is a terminal (needs a terminal that answers the colour query), and coloured logs on a terminal stderr (only the uncoloured, piped case is tested).\n- cli.external: the playground lookup after DRT_PLAYGROUND (the macOS /Applications app, `divvun-rt-playground` on PATH) and \"fails when there is none\": the result depends on what the machine has installed. `--parallel` is not observable from a test.\n- cli.highlight: the CLI's background guess (dark/light) is tested only through get_default_theme_for_background.\n- cli.repl: history written at an interrupt (the test's terminal is not the REPL's controlling terminal, so ^C raises no SIGINT), and the theme's backgrounds and colours in the REPL.\n- cli.repl.output: audio written as a WAV file (needs a voice model).\nFound, not fixed: cli/src/command/test.rs:66 also passes `--hide-stacktraces` to `deno test`, which cli.external's command line does not list."
+                    }
+
+                    {
+                        at 2026-12-06T20:50:27.466796Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id tests.ts-api
+                title "Tests for the TypeScript API's untested rules"
+                deps (docs.spec-guides)
+                sealed true
+                log (
+                    {
+                        at 2026-12-04T00:51:55.274984Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-04T10:23:10.662645Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Tests: src/ts/api_tests.rs, 10 of them. Three read what `generate` writes (ts-api+1, ts-api.command-fn+2, ts-api.jsdoc). Seven run or type-check it with Deno, under feature `deno` (ts-api+1, ts-api.command-fn+2, ts-api.core+1, ts-api.core.registry, ts-api.core.ref); the type-check runs `deno check` with no file named, in the script's directory. Left untested: ts-api.core's `ValueType`s `bytes` and `json`, and a `PipelineValue` that is an array (init.ts makes no entry but `StringEntry`, and no test passes an array as input). ts-api.jsdoc: a module struct's own JSDoc is checked to be there, not its text, and its fields' JSDoc is compared word by word, not by its spacing. ts-api.core.registry: an unnamed command's id is checked to be hexadecimal, not random. ts-api.core: the registry being cleared before each pipeline function is tested through `ts::pipeline::dump_ast`, which the CLI's bundle and dump-ast commands call, not through the CLI binary. No code disagreed with its rule."
+                    }
+
+                    {
+                        at 2026-12-04T10:23:14.085069Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id tests.ffi
+                title "Tests for the C ABI's untested rules"
+                deps (docs.spec-guides hardening.cffi)
+                sealed true
+                log (
+                    {
+                        at 2026-12-04T00:31:22.394364Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-04T00:48:10.924509Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Every ffi.* rule now has a test, through the C ABI (src/ffi/abi_tests.rs, bundle_tests.rs, pipeline_tests.rs). Clauses left untested, and why: ffi.abi — that the static library exports the symbols and the shared library re-exports them is checked by naming each function in Rust and by crates/divvun-runtime-ffi's `pub use`, not by reading either library's symbol table; ffi.memory — \"freeing a pipeline stops its stages\" has nothing at the C ABI to observe it by (the stage tasks hold the commands' Arcs, which no public API reaches), and is PipelineHandle's Drop (pipeline.handle.drop); ffi.pipeline.first-value — \"bytes as they are\" (no command gives bytes, and the C ABI forwards only strings) and \"audio as a WAV file\" (needs a voice model the repo lacks); ffi.bundle.commands — \"else the error id itself\" (every id in the suggest fixtures has a title in en or se) and a positive multi-word entry (the test speller has none; a spaced string is shown refused). No code disagreed with its rule."
+                    }
+
+                    {
+                        at 2026-12-04T00:48:11.213603Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id tests.rest
+                title "Tests for every other untested rule: pipelines, bundles, modules, wasm and the bindings"
+                deps (docs.spec-guides)
+                children (
+                    {
+                        id tests.rest.pipeline
+                        title "Tests for the untested bundle.*, pipeline.*, module.* and example.* rules"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.485028Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Rules: every untested bundle*, pipeline.*, module.* and example.* rule (`nplan spec untested`). Also: src/util/asset_cache.rs:179 (`racing_callers_share_one_load`) waits on a Barrier with no timeout, so a deadlock in the single-flight load hangs the test instead of failing it; give it a timeout."
+                            }
+
+                            {
+                                at 2026-12-06T21:01:35.077147Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T21:20:10.795035Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Every untested bundle*, pipeline.*, module.* and example.* rule now has a test (tests/{bundle_forms,pipeline_definition,pipeline_stages,module_registry}.rs, src/modules/identity_tests.rs, src/util/worker.rs, macros/src/tests.rs). pipeline_stages.rs and module_registry.rs register test-only commands (`test.*`, `probe.count`) through inventory to see envelopes, configurations and builds. The asset cache's racing-callers test now waits at most 10 s for each caller. Left untested, and why:\n- module.worker.in-place: only a build without threads (wasm32 without atomics) compiles it; the host and the wasm package the e2e tests build both have threads.\n- module.register: the compile errors for an `output` type outside the eleven, and for a command type without `facet::Facet` or `new`, need a compile-fail harness (trybuild), which the repo does not have. The missing-key and unknown-key errors are tested on the attribute parser in macros/src/tests.rs; those tests run under `cargo test -p divvun-runtime-macros`, which no commit check runs.\n- module.struct: the build failure for a struct with unnamed fields lies in the proc-macro entry, which cannot run outside a compile.\n- bundle.context: that every command of a Bundle gets the same context is not observable from outside the crate; the context's own fields are tested.\n- pipeline.definition.dev: the CLI's naming of `_dev` functions and leaving them out of .drb archives are cli.* behaviour, tested there (cli.bundle.dev).\n- pipeline.handle.wiring: \"every channel is made before any stage starts\" is not observable."
+                            }
+
+                            {
+                                at 2026-12-06T21:20:34.504697Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.rest.modules
+                        title "Tests for the modules' untested rules: cg3, divvun, hfst, jq, speech, spell and ssml"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.669005Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Rules: every untested cg3.*, divvun.*, hfst.*, jq.*, speech.*, spell.* and ssml.* rule (`nplan spec untested`). Speech rules that need a voice model: test argument handling and errors only; download nothing. Also: tests/ssml_breaks_only.rs duplicates the SSML helpers of tests/ssml_leading_break.rs; share them."
+                            }
+
+                            {
+                                at 2026-12-06T21:22:24.149463Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T22:08:51.595378Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Every untested cg3.*, divvun.*, hfst.*, jq.*, speech.*, spell.* and ssml.* rule has a test but the three below (tests/{utility_modules,hfst_tokenize,blanktag,cgspell_build,suggest_rules,spell_suggest,speech_phon,speech_normalize}.rs, tests/cg3_parse.rs, tests/vislcg3_config.rs, cgspell/is_correct_tests.rs). The models are written by the tests: pmatch tokenizers compiled with hfst-rs, optimized-lookup transducers from AT&T text (tests/common), and THFST spellers converted from those with divvun-fst's convert module. tests/ssml_breaks_only.rs and tests/ssml_leading_break.rs now share tests/common's tokenizer and pipeline helpers. Left untested, and why:\n- divvun.suggest.overlap: the code disagrees with the rule. expand_errs (src/modules/divvun/suggest.rs:1195 and :1212) widens an error that only touches another (`f.end >= e.start`, `f.start <= e.end`), as libdivvun's suggest.cpp:951 does, but the rule widens only one that starts or ends inside the other.\n- speech.tts: synthesis needs a voice model and a vocoder, which the repo does not have.\n- speech.tts.args: what it says about the run's configuration (speaker, language, pace, raw_audio, word_timings) shows only in synthesis; building's argument errors are tested under speech.tts.args-errors.\nParts of tested rules left out: hfst.tokenize's single run state across inputs, and two commands loading a tokenizer once (hfst.tokenize.model); blanktag commands sharing one analyser (divvun.blanktag.model); speech.normalize's compound parts (DRT tags have their own tests); spell.suggest.models read from an archive in memory."
+                            }
+
+                            {
+                                at 2026-12-06T22:14:39.426728Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.rest.bindings
+                        title "Tests for the untested java.*, swift.* and wasm.* rules, and the Java and Swift suites run by hand"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-06T20:55:11.820012Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Rules: every untested java*, swift* and wasm.* rule (`nplan spec untested`). Include swift.c-module: with a plain `import CDivvunRuntime` (7cb29f6) the compiler no longer enforces that no C type appears in the Swift binding's public API; verify it with a test (e.g. extract the symbol graph, or check the public declarations) that fails on any CDivvunRuntime type or raw pointer. Also run the Java (`bindings/java/gradlew -p bindings/java test`) and Swift suites by hand against a fresh release FFI build: neither has run since d794aee changed how a .drb is read. If they pass, consider adding the library's sources to the Java platform's file list in .config/nplan/config.styx so its check reruns when the library changes (measure against the 60 s budget)."
+                            }
+
+                            {
+                                at 2026-12-06T22:15:15.172703Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-06T22:33:40.168843Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "java, java.bundle.null-arguments and java.library are tested in bindings/java/src/test/java/no/divvun/runtime/ApiTest.java (the WithoutJna class loader moved out of PipelineResponseTest into its own file, so both use it); swift and swift.c-module in bindings/swift/Tests/DivvunRuntimeTests/InterfaceTests.swift, which reads the header and the sources and fails on any C name, Unsafe pointer or OpaquePointer in a public declaration, or on an import of CDivvunRuntime other than a plain one; wasm.package.glue in js/runtime/glue.test.ts. Both suites ran by hand against a fresh release FFI build (cargo build -p divvun-runtime-ffi --release --no-default-features, 16 min cold on a loaded machine): Java 21 tests, Swift 17 tests, all passing, so nothing broke since d794aee. I did not add the library's sources to the Java platform's file list: its check runs Gradle against target/release without building it, so a library change would rerun the tests against the stale library, and building it in the check takes far more than the 60 s budget. Left untested: wasm.host.start. Its spawn-before-start_host half cannot be reached through the glue (every glue call that spawns needs the runtime startRuntime makes), and its second-start_host half only through calling the raw glue's startRuntime twice, which neither the wrapper nor the e2e harness (js/test) exposes; testing it needs a hook in crates/divvun-runtime-wasm."
+                            }
+
+                            {
+                                at 2026-12-06T22:33:40.382702Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+                )
+                log (
+                    {
+                        at 2026-12-03T14:53:55.014215Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Include swift.c-module: with a plain `import CDivvunRuntime` (7cb29f6), the compiler no longer enforces that no C type appears in the Swift binding's public API. Verify it with a test, e.g. one that extracts the symbol graph, or checks the public declarations, and fails on any CDivvunRuntime type or raw pointer."
+                    }
+
+                    {
+                        at 2026-12-03T15:54:51.649611Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also, from batch 5: src/util/asset_cache.rs:179 (`racing_callers_share_one_load`) waits on a Barrier with no timeout, so a deadlock in the single-flight load hangs the test instead of failing it; give it a timeout. tests/ssml_breaks_only.rs duplicates the SSML helpers of tests/ssml_leading_break.rs; share them."
+                    }
+
+                    {
+                        at 2026-12-04T01:01:35.514503Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Also: run the Java (`bindings/java/gradlew -p bindings/java test`) and Swift suites by hand against a fresh release FFI build. Their commit checks only rerun when their own files change, so neither has run since d794aee changed how a .drb is read. If they pass, consider adding the library's sources to the Java platform's file list in .config/nplan/config.styx so its check reruns when the library changes (budget permitting)."
+                    }
+                )
+            }
+
+            {
+                id tests.shape
+                title "Shape every Rust test for nplan's verify-shape gate, so the branch can merge into main"
+                kind @test
+                children (
+                    {
+                        id tests.shape.lints
+                        title "Deny dead_code and unused_variables in every package's manifest"
+                        kind @build
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:31:32.460612Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.fixtures
+                        title "Move the integration tests' shared helpers (tests/common) into a fixture crate"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:34:37.69117Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T13:47:18.435373Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.cli
+                        title "Shape the CLI's tests (cli/**)"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:34:38.991613Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T14:37:47.940756Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.integration-a
+                        title "Shape the library's integration tests, tests/archive_rewrite.rs to tests/memory_bundle.rs"
+                        deps (tests.shape.fixtures)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:49:56.677183Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T14:44:55.129749Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.integration-b
+                        title "Shape the library's integration tests, tests/module_registry.rs to tests/vislcg3_config.rs"
+                        deps (tests.shape.fixtures)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:49:55.428572Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T14:55:44.220264Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.cg3-util
+                        title "Shape the cg3 module's and src/util's tests"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:34:40.343083Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T14:50:00.999853Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.modules
+                        title "Shape the divvun module's and the other modules' tests (src/modules, but cg3)"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:34:43.293947Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T13:50:51.3138Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Stopped after the first batch (archive, identity_tests, mod.rs context_tests, debug): shaped and passing tests, staged but not committed. nplan_commit refused it on function-density (src/modules/mod.rs 59 > 57) and duplication: dupes-rust normalizes every nested item (Stmt::Item) to one Opaque leaf, so all shaped tests with struct + step + assert and an `.await` or `let` tail, or with 3 nested items, normalize to the same tree. They form one exact group (5 members here, >= 15 lines each). Every root-package test also fails shape check 10. nplan's Packages::unused_not_denied looks for the workspace lints table starting at dir.parent(), and the root package is its own workspace root, so it never sees [workspace.lints.rust]."
+                            }
+
+                            {
+                                at 2026-12-12T14:50:41.525788Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.ffi-ts-wasm
+                        title "Shape the C ABI's, the TypeScript generator's, the macros' and the wasm crate's tests"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T13:34:37.706856Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T13:51:43.535604Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Stopped on two cross-cutting blockers. (1) The duplication gate refused the first commit (the wasm crate's tests). dupes-rust normalizes nested items (Stmt::Item) to Opaque leaves, so every shaped test whose body is struct + producer + assert + assert(step()) normalizes to one AST: an Exact group once 3 members span 15+ lines. (2) Check 10 fails for every test in the root package divvun-runtime. nplan's unused_not_denied (crates/sync/src/cargo_manifest.rs:192) begins its search at dir.parent(), so it never reads the root manifest's own [workspace.lints.rust]. The wasm, macros and src/ffi.rs work is in the worktree, uncommitted."
+                            }
+
+                            {
+                                at 2026-12-12T14:45:08.700121Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.private-api
+                        title "Make speech's Phon, Normalize, Tts and spell's Suggest private again, testing them inside the crate"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T15:08:09.398252Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-12T15:27:57.678127Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.round2-crate
+                        title "Shape the last src/ test sites and the integration tests that reach commands only through the registry"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T16:19:19.614178Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-13T19:42:58.817046Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+
+                    {
+                        id tests.shape.round2-tests
+                        title "Shape the last integration test sites that the fixed check 8 lets stay in tests/"
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-12T16:19:14.148296Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-13T19:41:14.409241Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
+                )
+            }
+        )
+    }
+)

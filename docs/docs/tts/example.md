@@ -1,3 +1,7 @@
++++
+order 1
++++
+
 # Complete TTS Example
 
 Full text-to-speech pipeline from text to audio.
@@ -44,13 +48,12 @@ export default function tts(entry: StringEntry): Command {
         mode: "phonological"
     });
 
-    // Synthesize
-    return speech.tts(sentences, {
-        voice_model: "voice.onnx",
-        univnet_model: "vocoder.onnx",
+    // Synthesize each sentence
+    return speech.tts("tts-cmd", sentences, {
+        voice_model: "voice.pte",
+        vocoder_model: "vocoder.pte",
         speaker: 0,
-        language: 0,
-        alphabet: "sme"
+        language: 0
     });
 }
 ```
@@ -67,8 +70,8 @@ assets/
 ├── analyzer.hfst
 ├── phon.hfst
 ├── phon-prop.hfst
-├── voice.onnx
-└── univnet.onnx
+├── voice.pte
+└── vocoder.pte
 ```
 
 ## Running
@@ -88,11 +91,14 @@ aplay output.wav   # Linux
 
 ## Configuration
 
-Override speaker at runtime:
+Override speaker at runtime, under the id the pipeline gives `speech.tts`:
 
 ```bash
 divvun-runtime run -c 'tts-cmd={"speaker":1}' -o output.wav -p bundle.drb "text"
 ```
+
+The same object can set `language`, `pace` (1 by default, higher being
+faster), `raw_audio` and `word_timings`.
 
 ## Testing
 
@@ -145,14 +151,17 @@ cargo build -p divvun-runtime-cli --release --features divvun-runtime/all-mods
 divvun-runtime sync
 ```
 
-### Wrong Alphabet
+### Characters Missing from the Audio
 
-Audio sounds incorrect.
+Audio leaves out sounds, or sounds incorrect.
 
-**Solution**: Verify alphabet matches your language:
-```typescript
-alphabet: "sme"  // Must match voice model
-```
+**Cause**: `speech.tts` takes no alphabet. The voice model carries the
+alphabet it reads, and characters outside it are dropped before synthesis.
+
+**Solution**: Check that the text reaching `speech.tts` is written in the
+voice model's alphabet. With `mode: "phonological"` that text is the
+`"..."phon` forms `speech.phon` and `speech.normalize` write, which the dev
+pipelines above show.
 
 ### Incomplete Normalization
 

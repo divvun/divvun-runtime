@@ -1,13 +1,10 @@
-use std::{borrow::Cow, collections::HashMap, sync::Arc};
+#[cfg(feature = "mod-ssml")]
+use std::borrow::Cow;
+use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use divvun_runtime_macros::rt_command;
 
-use std::path::Path;
-
-use hfst::hfst_flag_diacritics::FdOperation;
-use hfst::hfst_input_stream::HfstInputStream;
-use hfst::hfst_transducer::AnyTransducer;
 use hfst::pmatch::PmatchContainer;
 use hfst::pmatch_core::PmatchCore;
 use hfst::pmatch_tokenize::{
@@ -20,79 +17,12 @@ use crate::util::worker::Worker;
 
 use super::{AssetBytes, CommandRunner, Context, PipelineValue, PipelineValues};
 
-/// Load an optimized-lookup transducer for morphological lookup. The loaded
-/// machine is immutable and `Sync`: lookups take `&self` and keep their scratch
-/// in a run state created per call, so one loaded transducer serves any number
-/// of concurrent callers without a lock.
-pub(crate) async fn load_lookup(
-    context: &Context,
-    path: impl AsRef<Path>,
-) -> Result<Arc<AnyTransducer>, crate::modules::Error> {
-    let label = path.as_ref().display().to_string();
-    let identity = context.file_identity(&label)?;
-    if let Some(shared) = cache_peek(&LOOKUP_CACHE, &identity) {
-        tracing::debug!("lookup transducer shared from cache: {label}");
-        return Ok(shared);
-    }
-    let mapped = context.memory_map_file(path).await?;
-    cache_get_or_load(&LOOKUP_CACHE, identity, || {
-        let bytes = mapped.as_slice().map_err(|e| {
-            crate::modules::Error::msg(format!("failed to map transducer {label}: {e}"))
-        })?;
-        let mut input = std::io::Cursor::new(bytes);
-        let mut stream = HfstInputStream::read_from(&mut input).map_err(|e| {
-            crate::modules::Error::msg(format!("failed to open transducer {label}: {e}"))
-        })?;
-        let transducer = stream.read().map_err(|e| {
-            crate::modules::Error::msg(format!("failed to read transducer {label}: {e}"))
-        })?;
-        match &transducer {
-            AnyTransducer::OlW(_) | AnyTransducer::OlU(_) => {}
-            _ => {
-                return Err(crate::modules::Error::msg(format!(
-                    "transducer {label} is not an optimized-lookup transducer"
-                )));
-            }
-        }
-        tracing::debug!("loaded lookup transducer: {label}");
-        Ok(Arc::new(transducer))
-    })
-}
+#[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
+mod lookup;
+#[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
+pub(crate) use lookup::{load_lookup, lookup_tags};
 
-/// Process-wide cache of loaded lookup transducers, sibling of [`CORE_CACHE`]
-/// with the same key and lifetime rules.
-static LOOKUP_CACHE: std::sync::LazyLock<AssetCache<AnyTransducer>> =
-    std::sync::LazyLock::new(Default::default);
-
-/// Flag-diacritic-aware lookup. Returns one output string per result path,
-/// keeping only the non-diacritic symbols (`is_diacritic == false`) or only the
-/// flag-diacritic symbols (`is_diacritic == true`). Mirrors the old FFI
-/// wrapper's `lookup_fd(input, -1, 10.0)` + `FdOperation::is_diacritic` filter.
-pub(crate) fn lookup_tags(
-    transducer: &AnyTransducer,
-    input: &str,
-    is_diacritic: bool,
-) -> Vec<String> {
-    let paths = match transducer {
-        AnyTransducer::OlW(t) => t.lookup_fd_string(input, -1, 10.0),
-        AnyTransducer::OlU(t) => t.lookup_fd_string(input, -1, 10.0),
-        _ => return Vec::new(),
-    };
-    let Ok(paths) = paths else {
-        return Vec::new();
-    };
-    paths
-        .into_iter()
-        .map(|path| {
-            path.second
-                .iter()
-                .filter(|sym| FdOperation::is_diacritic(sym.as_str()) == is_diacritic)
-                .map(|sym| sym.as_str())
-                .collect::<String>()
-        })
-        .collect()
-}
-
+// [spec:drt:sem:hfst.tokenize]
 /// The giellacg tokenizer settings divvun-runtime uses — mirrors the C++
 /// `hfst-tokenize --giella-cg` `init_settings()` the old FFI wrapper hard-coded.
 fn giellacg_settings() -> TokenizeSettings {
@@ -107,6 +37,7 @@ fn giellacg_settings() -> TokenizeSettings {
     }
 }
 
+// [spec:drt:req:hfst.tokenize.model]
 /// Load a pmatch (`.pmhfst`) tokenizer archive. What comes back is the core:
 /// everything fixed at load, `Send + Sync`, and shareable by `Arc` across any
 /// number of concurrent runs. Nothing can tokenize with it until a run state is
@@ -125,6 +56,7 @@ fn load_tokenizer_core(
     Ok(Arc::new(core))
 }
 
+// [spec:drt:req:hfst.tokenize.model]
 /// Process-wide cache of loaded tokenizer cores, keyed by
 /// [`Context::file_identity`]. A `Context`-level cache would miss the point:
 /// every pipeline handle owns its own `Context` over the same bundle, so
@@ -134,6 +66,7 @@ fn load_tokenizer_core(
 static CORE_CACHE: std::sync::LazyLock<AssetCache<PmatchCore>> =
     std::sync::LazyLock::new(Default::default);
 
+// [spec:drt:sem:hfst.tokenize]
 /// A run state over an already-loaded tokenizer core, with single-codepoint
 /// tokenization (i.e. `tokenize_multichar == false`). Cheap: it allocates only
 /// this run's scratch — the tables stay in the shared core. The state carries
@@ -146,6 +79,7 @@ fn tokenizer_run_state(core: Arc<PmatchCore>) -> PmatchContainer {
     container
 }
 
+// [spec:drt:sem:hfst.tokenize]
 /// Tokenize a single input string into CG3 (giellacg) output. Drives the same
 /// `process_input_0delim` path the C++ wrapper used (newline-delimited
 /// `match_and_print`, `<STREAMCMD:FLUSH>` on NUL).
@@ -173,7 +107,27 @@ fn run_tokenizer(
     String::from_utf8_lossy(&output).into_owned()
 }
 
-/// HFST tokenizer
+// [spec:drt:sem:hfst.tokenize]
+/// Tokenizes and analyses text with an HFST pmatch tokenizer, and outputs the
+/// result as a CG3 stream: a cohort for each token, with every analysis the
+/// tokenizer gives it and its weight, in the format of
+/// `hfst-tokenize --giella-cg`.
+///
+/// In builds with the `mod-ssml` feature, input that starts with `<speak`
+/// (after any whitespace) is read as SSML. Each run of text is tokenized on
+/// its own, and its readings are tagged with the settings of the `<prosody>`,
+/// `<voice>`, `<lang>`, `<emphasis>`, `<say-as>` and `<phoneme>` elements
+/// around it, as `<DRT-NAME:value>` tags such as `<DRT-PROSODY-RATE:fast>`. A
+/// `<break>` adds `<DRT-BREAK-AFTER:ms>` to the readings of the last cohort
+/// before it, or, when no cohort comes before it, `<DRT-BREAK-BEFORE:ms>` to
+/// those of the first cohort after it, the milliseconds taken from its
+/// `time`, else its `strength`, else 500. When the document has no cohort at
+/// all, its breaks' pauses, added up, end the stream as a line of their own,
+/// `<DRT-BREAK:ms>`. A `<sub>` is tokenized as its `alias` in place of its
+/// content.
+/// `cg3.sentences` turns these tags into instructions for `speech.tts`.
+///
+/// `model_path` names the tokenizer, a `.pmhfst` file in the bundle's assets.
 #[derive(facet::Facet)]
 pub struct Tokenize {
     #[facet(opaque)]
@@ -187,15 +141,19 @@ pub struct Tokenize {
     worker: Worker<String, String>,
 }
 
+// [spec:drt:req:hfst.tokenize.model]
 #[rt_command(
     module = "hfst",
     name = "tokenize",
-    input = [String],
     output = "String",
     kind = "cg3",
     args = [model_path = "Path"]
 )]
 impl Tokenize {
+    /// Builds the command from its `model_path` argument, loading the
+    /// tokenizer or sharing one already loaded from the same file, and starts
+    /// the worker thread it runs on. Fails if the argument is missing or the
+    /// file is not a tokenizer that loads.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -261,6 +219,7 @@ impl Tokenize {
     }
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.tags]
 #[cfg(feature = "mod-ssml")]
 #[derive(Clone, Debug, Default)]
 struct SsmlFrame {
@@ -288,6 +247,14 @@ struct SsmlFrame {
     suppress: bool,
 }
 
+// [spec:drt:req:hfst.tokenize.ssml+1]
+// [spec:drt:req:hfst.tokenize.ssml.tags]
+// [spec:drt:req:hfst.tokenize.ssml.sub]
+// [spec:drt:req:hfst.tokenize.ssml.break]
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+// [spec:drt:req:hfst.tokenize.ssml.breaks-only]
+// [spec:drt:req:speech.tts.ssml.breaks-only]
+// [spec:drt:req:module.blocking-errors]
 #[cfg(feature = "mod-ssml")]
 impl Tokenize {
     async fn forward_ssml(
@@ -297,13 +264,13 @@ impl Tokenize {
         use ssml_parser::ParserEvent;
         use ssml_parser::elements::ParsedElement;
 
-        let events: Vec<ParserEvent> = crate::util::spawn_blocking(move || {
-            ssml_parser::parse_ssml(&input)
-                .map(|s| s.event_iter().collect::<Vec<_>>())
-                .map_err(|e| crate::modules::Error::msg(e.to_string()))
-        })
-        .await
-        .unwrap()?;
+        let events: Vec<ParserEvent> =
+            crate::util::spawn_blocking_for("hfst::tokenize", move || {
+                ssml_parser::parse_ssml(&input)
+                    .map(|s| s.event_iter().collect::<Vec<_>>())
+                    .map_err(|e| crate::modules::Error::msg(e.to_string()))
+            })
+            .await??;
 
         let mut fragments: Vec<String> = Vec::new();
         let mut pending_break_ms: u32 = 0;
@@ -321,15 +288,7 @@ impl Tokenize {
                         continue;
                     }
                     let fragment = self.tokenize_one(trimmed.to_string(), &frame).await?;
-
-                    if pending_break_ms > 0 && !fragments.is_empty() {
-                        let last_idx = fragments.len() - 1;
-                        fragments[last_idx] =
-                            inject_break_after_tag(&fragments[last_idx], pending_break_ms);
-                        pending_break_ms = 0;
-                    }
-
-                    fragments.push(fragment);
+                    push_run(&mut fragments, &mut pending_break_ms, fragment);
                 }
                 ParserEvent::Empty(ParsedElement::Break(attrs)) => {
                     pending_break_ms = pending_break_ms.saturating_add(break_ms(&attrs));
@@ -414,15 +373,7 @@ impl Tokenize {
                                 if !trimmed.is_empty() {
                                     let fragment =
                                         self.tokenize_one(trimmed.to_string(), &parent).await?;
-                                    if pending_break_ms > 0 && !fragments.is_empty() {
-                                        let last_idx = fragments.len() - 1;
-                                        fragments[last_idx] = inject_break_after_tag(
-                                            &fragments[last_idx],
-                                            pending_break_ms,
-                                        );
-                                        pending_break_ms = 0;
-                                    }
-                                    fragments.push(fragment);
+                                    push_run(&mut fragments, &mut pending_break_ms, fragment);
                                 }
                             }
                             frame.suppress = true;
@@ -432,18 +383,20 @@ impl Tokenize {
 
                     stack.push(frame);
                 }
-                ParserEvent::Close(_) => {
-                    if stack.len() > 1 {
-                        stack.pop();
-                    }
+                ParserEvent::Close(_) if stack.len() > 1 => {
+                    stack.pop();
                 }
                 _ => {}
             }
         }
 
-        if pending_break_ms > 0 && !fragments.is_empty() {
-            let last_idx = fragments.len() - 1;
-            fragments[last_idx] = inject_break_after_tag(&fragments[last_idx], pending_break_ms);
+        if pending_break_ms > 0 {
+            match fragments.iter().rposition(|f| has_cohort(f)) {
+                Some(last) => {
+                    fragments[last] = inject_break_after_tag(&fragments[last], pending_break_ms);
+                }
+                None => fragments.push(format!("<DRT-BREAK:{pending_break_ms}>\n")),
+            }
         }
 
         Ok(fragments.concat().into())
@@ -463,6 +416,8 @@ impl Tokenize {
     }
 }
 
+// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:req:hfst.tokenize.ssml+1]
 #[async_trait]
 impl CommandRunner for Tokenize {
     async fn forward(
@@ -491,9 +446,11 @@ impl CommandRunner for Tokenize {
     }
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.break]
 #[cfg(feature = "mod-ssml")]
 const DEFAULT_BREAK_MS: u32 = 500;
 
+// [spec:drt:req:hfst.tokenize.ssml.break]
 /// SSML 1.1 §3.2.3 strength → ms. `medium` is anchored to an ordinary
 /// inter-sentence pause; the scale walks outward monotonically from there.
 #[cfg(feature = "mod-ssml")]
@@ -509,6 +466,7 @@ fn strength_to_ms(s: ssml_parser::elements::Strength) -> u32 {
     }
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.break]
 #[cfg(feature = "mod-ssml")]
 fn break_ms(attrs: &ssml_parser::elements::BreakAttributes) -> u32 {
     // SSML 1.1 §3.2.3: when both `time` and `strength` are present, time
@@ -522,6 +480,7 @@ fn break_ms(attrs: &ssml_parser::elements::BreakAttributes) -> u32 {
     DEFAULT_BREAK_MS
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.escape]
 /// Percent-encode characters that would break CG3 tag tokenisation
 /// (whitespace, `<`, `>`) or our OPTS-prefix encoding (`;`, `=`, `\x1F`).
 /// `%` is encoded too for round-trip integrity. Everything else passes through.
@@ -549,6 +508,8 @@ fn encode_tag_value(s: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.tags]
+// [spec:drt:req:hfst.tokenize.ssml.escape]
 /// Build the space-prefixed tag string for the overrides in `frame`. Empty
 /// when no fields are set. The tag names mirror the SSML element/attr names
 /// (uppercased, hyphen-joined).
@@ -561,6 +522,7 @@ fn append_drt_tag(tags: &mut String, name: &str, value: &str) {
     tags.push('>');
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.tags]
 #[cfg(feature = "mod-ssml")]
 fn format_opts_tags(frame: &SsmlFrame) -> String {
     let mut tags = String::new();
@@ -621,6 +583,7 @@ fn format_opts_tags(frame: &SsmlFrame) -> String {
     tags
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.tags]
 /// Append the frame's `<DRT-*:V>` tags to every reading line in this CG3
 /// fragment. Applies to *every* cohort because the whole text-run was uttered
 /// inside the same SSML scope.
@@ -644,6 +607,58 @@ fn inject_opts_tags(fragment: &str, frame: &SsmlFrame) -> String {
     out
 }
 
+// [spec:drt:req:hfst.tokenize.ssml.break]
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+/// Adds `fragment`, the CG3 stream of a run of text, after the runs before
+/// it, first putting the pause still pending from the breaks before it on a
+/// cohort: on the readings of the runs' last cohort before it, as
+/// `<DRT-BREAK-AFTER:ms>`, or, when they have none, on those of this run's
+/// first, as `<DRT-BREAK-BEFORE:ms>`. When neither has a cohort, the pause
+/// stays pending.
+#[cfg(feature = "mod-ssml")]
+fn push_run(fragments: &mut Vec<String>, pending_break_ms: &mut u32, mut fragment: String) {
+    let ms = *pending_break_ms;
+    if ms > 0 {
+        if let Some(last) = fragments.iter().rposition(|f| has_cohort(f)) {
+            fragments[last] = inject_break_after_tag(&fragments[last], ms);
+            *pending_break_ms = 0;
+        } else if has_cohort(&fragment) {
+            fragment = inject_break_before_tag(&fragment, ms);
+            *pending_break_ms = 0;
+        }
+    }
+    fragments.push(fragment);
+}
+
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+/// Whether a CG3 fragment has a cohort. A run of text the tokenizer matches
+/// nothing in has none: it comes out as text lines.
+#[cfg(feature = "mod-ssml")]
+fn has_cohort(fragment: &str) -> bool {
+    fragment.lines().any(|l| l.starts_with("\"<"))
+}
+
+// [spec:drt:req:hfst.tokenize.ssml.leading-break]
+/// Append `<DRT-BREAK-BEFORE:NNNN>` to every reading line under the first
+/// cohort header in this CG3 fragment.
+#[cfg(feature = "mod-ssml")]
+fn inject_break_before_tag(fragment: &str, ms: u32) -> String {
+    let tag = format!(" <DRT-BREAK-BEFORE:{ms}>");
+    let mut out = String::with_capacity(fragment.len() + 2 * tag.len());
+    let mut cohorts = 0;
+    for line in fragment.lines() {
+        out.push_str(line);
+        if line.starts_with("\"<") {
+            cohorts += 1;
+        } else if cohorts == 1 && line.starts_with('\t') {
+            out.push_str(&tag);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+// [spec:drt:req:hfst.tokenize.ssml.break]
 /// Append `<DRT-BREAK-AFTER:NNNN>` to every reading line under the last cohort
 /// header in this CG3 fragment.
 #[cfg(feature = "mod-ssml")]
@@ -669,180 +684,42 @@ fn inject_break_after_tag(fragment: &str, ms: u32) -> String {
     out
 }
 
-#[cfg(all(test, feature = "mod-ssml"))]
+#[cfg(test)]
+#[cfg(feature = "mod-ssml")]
+mod ssml_tests;
+
+#[cfg(test)]
+#[cfg(feature = "mod-ssml")]
 mod tests {
     use super::*;
 
-    #[test]
-    fn inject_into_last_cohort_only() {
-        let frag = "\"<Hello>\"\n\t\"Hello\" N <W:0.0>\n\"<world>\"\n\t\"world\" N <W:0.0>\n";
-        let out = inject_break_after_tag(frag, 500);
-        assert!(
-            out.contains("\t\"Hello\" N <W:0.0>\n"),
-            "first cohort untouched, got: {out}"
-        );
-        assert!(
-            out.contains("\t\"world\" N <W:0.0> <DRT-BREAK-AFTER:500>\n"),
-            "got: {out}"
-        );
-    }
-
-    #[test]
-    fn inject_with_multiple_readings() {
-        let frag = "\"<x>\"\n\t\"x\" N <W:0.0>\n\t\"x\" V <W:0.5>\n";
-        let out = inject_break_after_tag(frag, 250);
-        assert!(out.contains("\t\"x\" N <W:0.0> <DRT-BREAK-AFTER:250>\n"));
-        assert!(out.contains("\t\"x\" V <W:0.5> <DRT-BREAK-AFTER:250>\n"));
-    }
-
-    #[test]
-    fn inject_into_empty_fragment_is_passthrough() {
-        assert_eq!(inject_break_after_tag("", 500), "");
-    }
-
-    #[test]
-    fn break_ms_time_only() {
-        let attrs = parse_break("<speak><break time=\"500ms\"/></speak>");
-        assert_eq!(break_ms(&attrs), 500);
-    }
-
-    #[test]
-    fn break_ms_time_fractional_seconds() {
-        let attrs = parse_break("<speak><break time=\"1.5s\"/></speak>");
-        assert_eq!(break_ms(&attrs), 1500);
-    }
-
-    #[test]
-    fn break_ms_strength_only() {
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"none\"/></speak>")),
-            0
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"x-weak\"/></speak>")),
-            100
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"weak\"/></speak>")),
-            250
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"medium\"/></speak>")),
-            500
-        );
-        assert_eq!(
-            break_ms(&parse_break("<speak><break strength=\"strong\"/></speak>")),
-            1000
-        );
-        assert_eq!(
-            break_ms(&parse_break(
-                "<speak><break strength=\"x-strong\"/></speak>"
-            )),
-            1500
-        );
-    }
-
-    #[test]
-    fn break_ms_no_attrs_is_medium_default() {
-        assert_eq!(break_ms(&parse_break("<speak><break/></speak>")), 500);
-    }
-
-    #[test]
-    fn break_ms_time_wins_over_strength() {
-        assert_eq!(
-            break_ms(&parse_break(
-                "<speak><break time=\"2s\" strength=\"weak\"/></speak>"
-            )),
-            2000
-        );
-    }
-
-    fn parse_break(ssml: &str) -> ssml_parser::elements::BreakAttributes {
-        use ssml_parser::ParserEvent;
-        use ssml_parser::elements::ParsedElement;
-        let parsed = ssml_parser::parse_ssml(ssml).expect("parse");
-        for ev in parsed.event_iter() {
-            if let ParserEvent::Empty(ParsedElement::Break(attrs)) = ev {
-                return attrs;
-            }
+    fn encodes_prosody_contour(out: String) -> Result<(), String> {
+        if out.contains("<DRT-PROSODY-CONTOUR:(0%25,+20Hz)%20(50%25,+30Hz)>") {
+            Ok(())
+        } else {
+            Err(format!("got: {out}"))
         }
-        panic!("no <break> in {ssml:?}");
     }
 
+    // [spec:drt:req:hfst.tokenize.ssml.escape/test]
     #[test]
-    fn inject_opts_prosody_rate() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n\"<b>\"\n\t\"b\" N <W:0.0>\n";
-        let frame = SsmlFrame {
-            prosody_rate: Some("fast".to_string()),
-            ..Default::default()
-        };
-        let out = inject_opts_tags(frag, &frame);
-        assert!(out.contains("\t\"a\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n"));
-        assert!(out.contains("\t\"b\" N <W:0.0> <DRT-PROSODY-RATE:fast>\n"));
-        assert!(out.contains("\"<a>\"\n"), "cohort header untouched: {out}");
-    }
-
-    #[test]
-    fn inject_opts_multiple_attrs() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
-        let frame = SsmlFrame {
-            prosody_rate: Some("fast".to_string()),
-            prosody_pitch: Some("high".to_string()),
-            voice_gender: Some("female".to_string()),
-            voice_age: Some(30),
-            emphasis: Some("strong".to_string()),
-            ..Default::default()
-        };
-        let out = inject_opts_tags(frag, &frame);
-        assert!(out.contains("<DRT-PROSODY-RATE:fast>"));
-        assert!(out.contains("<DRT-PROSODY-PITCH:high>"));
-        assert!(out.contains("<DRT-VOICE-GENDER:female>"));
-        assert!(out.contains("<DRT-VOICE-AGE:30>"));
-        assert!(out.contains("<DRT-EMPHASIS:strong>"));
-    }
-
-    #[test]
-    fn inject_opts_no_overrides_is_passthrough() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
-        let frame = SsmlFrame::default();
-        assert_eq!(inject_opts_tags(frag, &frame), frag);
-    }
-
-    #[test]
-    fn encode_tag_value_passthrough_simple() {
-        assert_eq!(encode_tag_value("fast"), "fast");
-        assert_eq!(encode_tag_value("+20Hz"), "+20Hz");
-        assert_eq!(encode_tag_value("200"), "200");
-        // No percent sign in input → no encoding needed.
-        assert_eq!(encode_tag_value("Alice,Bob"), "Alice,Bob");
-    }
-
-    #[test]
-    fn encode_tag_value_escapes_problematic() {
-        // Spaces in contour expressions.
-        assert_eq!(
-            encode_tag_value("(0%,+20Hz) (50%,+30Hz)"),
-            "(0%25,+20Hz)%20(50%25,+30Hz)"
-        );
-        // Angle brackets must not break CG3 tag tokenisation.
-        assert_eq!(encode_tag_value("a<b>c"), "a%3Cb%3Ec");
-        // Tab.
-        assert_eq!(encode_tag_value("a\tb"), "a%09b");
-        // Percent itself must round-trip.
-        assert_eq!(encode_tag_value("200%"), "200%25");
-    }
-
-    #[test]
-    fn inject_opts_encodes_problematic_values() {
-        let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
-        let frame = SsmlFrame {
-            prosody_contour: Some("(0%,+20Hz) (50%,+30Hz)".to_string()),
-            ..Default::default()
-        };
-        let out = inject_opts_tags(frag, &frame);
-        assert!(
-            out.contains("<DRT-PROSODY-CONTOUR:(0%25,+20Hz)%20(50%25,+30Hz)>"),
-            "got: {out}"
-        );
+    fn inject_opts_encodes_problematic_values() -> Result<(), String> {
+        fn step() -> String {
+            let frag = "\"<a>\"\n\t\"a\" N <W:0.0>\n";
+            let frame = SsmlFrame {
+                prosody_contour: Some("(0%,+20Hz) (50%,+30Hz)".to_string()),
+                ..Default::default()
+            };
+            inject_opts_tags(frag, &frame)
+        }
+        encodes_prosody_contour(step())
     }
 }
+
+#[cfg(test)]
+#[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
+pub(crate) mod att_tests;
+
+#[cfg(test)]
+#[cfg(all(feature = "fs", any(feature = "mod-divvun", feature = "mod-speech")))]
+mod lookup_tests;

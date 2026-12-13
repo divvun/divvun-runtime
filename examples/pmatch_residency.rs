@@ -3,7 +3,7 @@
 //! The four numbers a decision on mmap-backed tables turns on:
 //!   * `load1`   — time and resident cost of loading ONE core.
 //!   * `states N`— resident cost of N run states over that one core, and the
-//!                 time to make one.
+//!     time to make one.
 //!   * `loads N` — resident cost of N separate private loads, for contrast.
 //!
 //! Loading goes through the same two calls `modules::hfst::load_tokenizer_core`
@@ -51,7 +51,7 @@ fn mark(label: &str, base: u64) {
     println!(
         "  {label:<34} rss {:>9.1} MiB   (delta {:>+9.2} MiB)",
         mib(now),
-        mib(now) as f64 - mib(base)
+        mib(now) - mib(base)
     );
 }
 

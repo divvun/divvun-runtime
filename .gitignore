@@ -2,7 +2,6 @@
 __pycache__
 *.drb
 .build
-docs/site
 .x
 playground/src-tauri/gen/apple/build.xcconfig
 lol_ts/
@@ -10,3 +9,7 @@ lol_ts/
 # The npm package build output (js/build.mjs)
 js/runtime/pkg/
 js/runtime/dist/
+
+# The bundle archive the bindings' tests load (examples/binding_fixtures.rs)
+!/bindings/fixtures/*.drb
+.vscode/

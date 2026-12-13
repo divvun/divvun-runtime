@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "default": "trickle",
+  "pipelines": {
+    "trickle": {
+      "entry": { "value_type": "string" },
+      "output": { "ref": "trickle" },
+      "commands": {
+        "trickle": {
+          "module": "debug",
+          "command": "trickle",
+          "args": {
+            "count": { "type": "int", "value": 2 },
+            "delay_ms": { "type": "int", "value": 10000 }
+          },
+          "input": { "ref": "#/entry" },
+          "returns": "string"
+        }
+      }
+    }
+  }
+}

@@ -39,7 +39,9 @@ the pipeline running for the next. Commands that wait, such as
 `debug::trickle`, keep time with the worker's own timers. Errors are
 `DivvunRuntimeError`s, whose `code` is one of `DIVVUN_RUNTIME_ERROR_CODES`.
 A trap on any thread poisons the module: every later call, and every call
-in flight, rejects with `poisoned`.
+in flight, rejects with `poisoned`, naming the first trap and, for a panic,
+the thread it was on. Each panic or trap after the first goes to the logger
+as an error.
 
 ## Building
 

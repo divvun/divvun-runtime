@@ -10,4 +10,13 @@
 
 #![allow(non_snake_case)]
 
+// [spec:drt:def:ffi.abi]
 pub use divvun_runtime::ffi::*;
+
+// [spec:drt:req:ffi.panics]
+#[cfg(panic = "abort")]
+compile_error!(
+    "the shared library must be built with panic = \"unwind\": built to abort, \
+     a panic inside any C-ABI call ends the host process instead of reaching \
+     the call's error callback"
+);

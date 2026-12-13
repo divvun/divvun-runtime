@@ -8,20 +8,29 @@ use crate::ast;
 
 use super::{CommandRunner, Error, PipelineValue, PipelineValues};
 
-/// JSON query processor using jq syntax
+// [spec:drt:sem:jq.filter]
+/// Runs a jq filter over the input JSON, with jaq and its standard library.
+/// Outputs `null` if the filter gives no values, the value if it gives one,
+/// and an array of them if it gives several.
+///
+/// The filter is compiled afresh for each input, so one that does not parse
+/// fails on the first input, not when the pipeline is built.
 #[derive(facet::Facet)]
 pub struct Jq {
+    /// The jq program to run over each input.
     filter: String,
 }
 
+// [spec:drt:sem:jq.filter]
 #[rt_command(
     module = "jq",
     name = "jq",
-    input = [Json],
     output = "Json",
     args = [filter = "String"]
 )]
 impl Jq {
+    /// Builds the command from its `filter` argument, without checking the
+    /// filter. Fails if the argument is missing.
     pub async fn new(
         _context: Arc<super::Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -36,6 +45,8 @@ impl Jq {
     }
 }
 
+// [spec:drt:sem:jq.filter]
+// [spec:drt:req:jq.filter.results]
 #[async_trait]
 impl CommandRunner for Jq {
     async fn forward(

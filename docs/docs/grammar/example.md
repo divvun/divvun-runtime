@@ -1,3 +1,7 @@
++++
+order 3
++++
+
 # Complete Example
 
 Complete grammar checker project from scratch.
@@ -46,24 +50,24 @@ import * as divvun from './.divvun-rt/divvun.ts';
  */
 export default function grammarChecker(entry: StringEntry): Command {
     // Tokenize
-    let x = hfst.tokenize(entry, {
+    let x = hfst.tokenize("tokenize", entry, {
         model_path: "tokeniser-gramcheck-gt-desc.pmhfst"
     });
 
     // Whitespace analysis
-    x = divvun.blanktag(x, {
+    x = divvun.blanktag("blanktag", x, {
         model_path: "analyser-gt-whitespace.hfst"
     });
 
     // Disambiguation
-    x = cg3.vislcg3(x, { model_path: "valency.bin" });
+    x = cg3.vislcg3("valency", x, { model_path: "valency.bin" });
 
     // MWE handling
-    x = cg3.mwesplit(x);
-    x = cg3.vislcg3(x, { model_path: "mwe-dis.bin" });
+    x = cg3.mwesplit("mwesplit", x);
+    x = cg3.vislcg3("mwe-dis", x, { model_path: "mwe-dis.bin" });
 
     // Spell checking
-    x = divvun.cgspell(x, {
+    x = divvun.cgspell("spell", x, {
         err_model_path: "errmodel.default.hfst",
         acc_model_path: "acceptor.default.hfst",
         config: {
@@ -75,13 +79,13 @@ export default function grammarChecker(entry: StringEntry): Command {
     });
 
     // Post-spell processing
-    x = cg3.vislcg3(x, { model_path: "valency-postspell.bin" });
+    x = cg3.vislcg3("valency-postspell", x, { model_path: "valency-postspell.bin" });
 
     // Grammar checking
-    x = cg3.vislcg3(x, { model_path: "grammarchecker.bin" });
+    x = cg3.vislcg3("grammarchecker", x, { model_path: "grammarchecker.bin" });
 
     // Generate error report
-    return divvun.suggest(x, {
+    return divvun.suggest("suggest", x, {
         model_path: "generator-gramcheck-gt-norm.hfstol"
     });
 }
@@ -90,16 +94,16 @@ export default function grammarChecker(entry: StringEntry): Command {
  * Spell-only checker (faster).
  */
 export function spellOnly(entry: StringEntry): Command {
-    let x = hfst.tokenize(entry, {
+    let x = hfst.tokenize("tokenize", entry, {
         model_path: "tokeniser-gramcheck-gt-desc.pmhfst"
     });
 
-    x = divvun.cgspell(x, {
+    x = divvun.cgspell("spell", x, {
         err_model_path: "errmodel.default.hfst",
         acc_model_path: "acceptor.default.hfst"
     });
 
-    return divvun.suggest(x, {
+    return divvun.suggest("suggest", x, {
         model_path: "generator-gramcheck-gt-norm.hfstol"
     });
 }
@@ -108,11 +112,11 @@ export function spellOnly(entry: StringEntry): Command {
  * Dev pipeline for testing with local models.
  */
 export function localTest_dev(entry: StringEntry): Command {
-    let x = hfst.tokenize(entry, {
+    let x = hfst.tokenize("tokenize", entry, {
         model_path: "@../test-models/tokeniser.pmhfst"
     });
 
-    return divvun.suggest(x, {
+    return divvun.suggest("suggest", x, {
         model_path: "@../test-models/generator.hfstol"
     });
 }
@@ -127,23 +131,28 @@ export function localTest_dev(entry: StringEntry): Command {
   "real-word-error": [
     { "re": "^lex-.*" }
   ],
-  "typo": [
-    { "id": "spelling-error" }
+  "spelling-error": [
+    { "id": "typo" }
   ],
-  "msyn-verb-form": [
-    { "id": "verb-form-error" }
+  "verb-form-error": [
+    { "id": "msyn-verb-form" }
   ],
-  "agr-subj-verb": [
-    { "id": "subject-verb-agreement" }
+  "subject-verb-agreement": [
+    { "id": "agr-subj-verb" }
   ],
-  "agr-noun-adj": [
-    { "id": "adjective-agreement" }
+  "adjective-agreement": [
+    { "id": "agr-noun-adj" }
   ],
-  "wrong-case": [
-    { "id": "case-error" }
+  "case-error": [
+    { "id": "wrong-case" }
   ]
 }
 ```
+
+Each key is an error id, which the `.ftl` files below name their messages by,
+and its entries match the tags the grammar gives errors: an error tagged
+`&msyn-verb-form` gets the id `verb-form-error`, and one whose tag starts with
+`lex-` the id `real-word-error`.
 
 ## Step 4: Create Fluent Files
 
@@ -156,11 +165,11 @@ spelling-error = Spelling error
 
 # Lexical errors
 real-word-error = Wrong word
-    .desc = The word {$1} exists but seems wrong here. Try {€1}.
+    .desc = The word {$1} exists but seems wrong here. Try €1.
 
 # Verb errors
 verb-form-error = Wrong verb form
-    .desc = Use {€1} instead of {$1} after this auxiliary.
+    .desc = Use €1 instead of {$1} after this auxiliary.
 
 # Agreement errors
 subject-verb-agreement = Subject-verb agreement
@@ -171,7 +180,7 @@ adjective-agreement = Adjective agreement
 
 # Case errors
 case-error = Wrong case
-    .desc = Use the {€1} case here, not {$1}.
+    .desc = Use the €1 case here, not {$1}.
 ```
 
 **assets/errors-fo.ftl**:
@@ -183,11 +192,11 @@ spelling-error = Stavavillufeilur
 
 # Orðval
 real-word-error = Skeivt orð
-    .desc = Orðið {$1} finst men sæst skeivt her. Royn {€1}.
+    .desc = Orðið {$1} finst men sæst skeivt her. Royn €1.
 
 # Verbfeilir
 verb-form-error = Skeiv verbform
-    .desc = Nýt {€1} ístaðin fyri {$1} aftaná hesum hjálparverbi.
+    .desc = Nýt €1 ístaðin fyri {$1} aftaná hesum hjálparverbi.
 
 # Samsvarsfeilir
 subject-verb-agreement = Frumlag-sagnsamsvør
@@ -198,7 +207,7 @@ adjective-agreement = Lýsingarorðssamsvør
 
 # Kassusfeilir
 case-error = Skeiv kasus
-    .desc = Nýt {€1} hér, ikki {$1}.
+    .desc = Nýt €1 hér, ikki {$1}.
 ```
 
 ## Step 5: Add Model Files
@@ -211,6 +220,10 @@ cp /path/to/models/*.hfst assets/
 cp /path/to/models/*.bin assets/
 cp /path/to/models/*.hfstol assets/
 ```
+
+A textual grammar's `INCLUDE`d files go in `assets/` too: they are read from
+the bundle's assets alone, relative to the grammar that includes them (see
+[Grammar](./config.md#grammar)).
 
 ## Step 6: Test Pipeline
 
@@ -248,7 +261,7 @@ divvun-runtime run -p bundle.drb "I has went to school"
 
 # With configuration
 divvun-runtime run -p bundle.drb \
-  -c 'suggest={"locales":["fo","en"],"ignore":["typo"]}' \
+  -c 'suggest={"locales":["fo","en"],"ignore":["spelling-error"]}' \
   "Text to check"
 
 # List available pipelines
@@ -270,24 +283,31 @@ Input: "I has went to school"
 
 Output:
 ```json
-[
-  {
-    "form": "has went",
-    "beg": 2,
-    "end": 10,
-    "err": "msyn-verb-form",
-    "msg": [
-      "Wrong verb form",
-      "Use gone instead of went after this auxiliary."
-    ],
-    "rep": ["has gone"]
-  }
-]
+{
+  "text": "I has went to school",
+  "errors": [
+    {
+      "form": "went",
+      "start": 6,
+      "end": 10,
+      "error_id": "verb-form-error",
+      "title": "Wrong verb form",
+      "description": "Use gone instead of went after this auxiliary.",
+      "suggestions": ["gone"]
+    }
+  ],
+  "encoding": "utf-8"
+}
 ```
+
+The grammar tagged `went` `&msyn-verb-form`, which `errors.json` maps to
+`verb-form-error`. In its message `{$1}` is the word form, `went`, and `€1`
+the first suggestion, `gone`.
 
 ## Development Workflow
 
-1. **Edit grammar rules**: Modify CG3 .bin files
+1. **Edit grammar rules**: Edit the CG3 grammar's source, and compile it
+   again if the pipeline loads the compiled `.bin`
 2. **Update errors**: Add new error tags
 3. **Map errors**: Update errors.json
 4. **Add messages**: Update .ftl files

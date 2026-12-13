@@ -136,15 +136,34 @@ The CLI crate only enables `mod-divvun` by default, so pass
 
 Full documentation: https://divvun.github.io/divvun-runtime/
 
-- [Quick Start](https://divvun.github.io/divvun-runtime/quick-start/)
-- [Pipelines](https://divvun.github.io/divvun-runtime/pipelines/)
-- [Modules & Commands](https://divvun.github.io/divvun-runtime/modules/)
-- [Grammar Checking Tutorial](https://divvun.github.io/divvun-runtime/grammar/overview/)
-- [Text-to-Speech Tutorial](https://divvun.github.io/divvun-runtime/tts/overview/)
+- [Quick Start](https://divvun.github.io/divvun-runtime/guide/quick-start/)
+- [Pipelines](https://divvun.github.io/divvun-runtime/guide/pipelines/)
+- [Modules & Commands](https://divvun.github.io/divvun-runtime/guide/modules/)
+- [Grammar Checking Tutorial](https://divvun.github.io/divvun-runtime/guide/grammar/)
+- [Text-to-Speech Tutorial](https://divvun.github.io/divvun-runtime/guide/tts/)
+
+The site is built with [Fieldbook](https://github.com/necessary-nu/fieldbook)
+from `fieldbook.styx`: the guides in `docs/docs`, and the API of the Rust
+crate, the Swift and Java bindings, `@divvun/runtime` and the TypeScript
+pipeline API. Each producer runs through `./x produce`, which builds what
+it reads first (`build/fieldbook.ts`). It needs `fieldbook`,
+`fieldbook-rust`, `fieldbook-swift`, `fieldbook-jvm` and
+`fieldbook-typescript` on `PATH`, the nightly toolchain `fieldbook-rust`
+reads rustdoc JSON from, with its `rust-docs-json` component (`rustup
+component add rust-docs-json --toolchain nightly`) for the standard
+library, a JDK 17 or later, and macOS for the Swift bindings. The Rust
+bundle documents every dependency of the crate too, so that the impls of
+their traits show the traits' items.
+
+```bash
+fieldbook build   # the site, in target/fieldbook/site
+fieldbook serve   # the same, served locally
+```
 
 ## License
 
-The **divvun-runtime library** is dual-licensed under:
+The **divvun-runtime library**, its bindings and the `@divvun/runtime`
+package (`js/runtime/`) are dual-licensed under:
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or http://www.apache.org/licenses/LICENSE-2.0)
 - MIT license ([LICENSE-MIT](LICENSE-MIT) or http://opensource.org/licenses/MIT)

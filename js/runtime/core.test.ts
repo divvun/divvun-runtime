@@ -38,6 +38,7 @@ async function started(glue = new FakeGlue()): Promise<{ core: Core; glue: FakeG
   return { core, glue };
 }
 
+// [spec:drt:req:wasm.package.init/test]
 Deno.test("a call before init throws not-initialised, and init starts the runtime with the glue's URL", async () => {
   const glue = new FakeGlue();
   const core = new Core(glue, nowhere, glueNowhere);
@@ -48,6 +49,7 @@ Deno.test("a call before init throws not-initialised, and init starts the runtim
   assert(core.call((g) => g.version()) === "0.0.0-fake", "a call after init");
 });
 
+// [spec:drt:req:wasm.package.init/test]
 Deno.test("init without shared memory is init-failed, and can be tried again", async () => {
   const shared = globalThis.SharedArrayBuffer;
   const core = new Core(new FakeGlue(), nowhere, glueNowhere);
@@ -60,6 +62,7 @@ Deno.test("init without shared memory is init-failed, and can be tried again", a
   await core.init(emptyModule);
 });
 
+// [spec:drt:def:wasm.package.errors/test]
 Deno.test("a glue error object becomes a DivvunRuntimeError with its code", async () => {
   const { core, glue } = await started();
   glue.readBundle = () => Promise.reject({ code: "invalid-bundle", message: "not a box archive" });
@@ -73,6 +76,7 @@ Deno.test("a glue error object becomes a DivvunRuntimeError with its code", asyn
   assert(error.code === "invalid-bundle" && error.message === "not a box archive", `${error}`);
 });
 
+// [spec:drt:req:wasm.package.poison+1/test]
 Deno.test("a trap on another thread rejects calls in flight and poisons every later call", async () => {
   const { core, glue } = await started();
   const pending = new Deferred<never>();
@@ -90,12 +94,35 @@ Deno.test("a trap on another thread rejects calls in flight and poisons every la
   assert(message.includes("out of luck"), `a later call says why: ${message}`);
 });
 
+// [spec:drt:req:wasm.package.poison+1/test]
+Deno.test("each trap after the first reaches the logger as an error", async () => {
+  const { core, glue } = await started();
+  const events: LogEvent[] = [];
+  core.setLogger((event) => events.push(event));
+  glue.sink?.trap("thread 2 panicked: first");
+  glue.sink?.trap("thread 3 panicked: second");
+  glue.sink?.panic("third");
+  let message = "";
+  try {
+    core.call((g) => g.version());
+  } catch (error) {
+    message = error instanceof Error ? error.message : "";
+  }
+  assert(message.includes("thread 2 panicked: first"), `the first poisons: ${message}`);
+  assert(JSON.stringify(events) === JSON.stringify([
+    { level: "error", target: "divvun_runtime_wasm::sink", message: "thread 3 panicked: second" },
+    { level: "error", target: "divvun_runtime_wasm::sink", message: "the module panicked on the host: third" },
+  ]), JSON.stringify(events));
+});
+
+// [spec:drt:req:wasm.package.poison+1/test]
 Deno.test("a panic on the host poisons the instance", async () => {
   const { core, glue } = await started();
   glue.sink?.panic("index out of bounds");
   assert(thrownCode(() => core.call((g) => g.version())) === "poisoned", "the next call");
 });
 
+// [spec:drt:req:wasm.package.poison+1/test]
 Deno.test("a trap the glue throws poisons the instance", async () => {
   const { core } = await started();
   const thrown = thrownCode(() =>
@@ -107,6 +134,7 @@ Deno.test("a trap the glue throws poisons the instance", async () => {
   assert(thrownCode(() => core.call((g) => g.version())) === "poisoned", "the next call");
 });
 
+// [spec:drt:req:wasm.package.logging/test]
 Deno.test("events reach the logger, and a logger that throws does not throw into the module", async () => {
   const { core, glue } = await started();
   const events: LogEvent[] = [];

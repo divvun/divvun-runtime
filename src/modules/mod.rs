@@ -1,3 +1,17 @@
+//! The commands pipelines are made of, and what they share.
+//!
+//! Each submodule below is one module of commands, such as `hfst` or `cg3`.
+//! A command registers itself with `#[rt_command]`, which makes a
+//! [`CommandDef`] for it, and [`get_modules`] lists them all. A pipeline
+//! runs each of its commands as a stage: a task, spawned by
+//! [`CommandRunner::forward_stream`], that reads [`Envelope`]s from the stage
+//! before it and sends its own to the stages after. A command reads its
+//! bundle's files through the bundle's [`Context`].
+
+/// A bundle archive file, held open while a context reads it.
+#[cfg(feature = "fs")]
+pub mod archive;
+
 use std::{
     any::Any,
     borrow::Cow,
@@ -7,74 +21,81 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     pin::Pin,
-    str::FromStr,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
 };
 
 use once_cell::sync::Lazy;
 
-use async_trait::async_trait;
 #[cfg(feature = "fs")]
-use box_format::{BoxFileReader, BoxPath, Compression};
+use archive::Archive;
+use async_trait::async_trait;
 use divvun_fst::vfs::{File as _, Filesystem as _};
 #[cfg(feature = "fs")]
 use mmap_io::{MappedSlice, MemoryMappedFile, segment::Segment};
-#[cfg(feature = "fs")]
-use tokio::io::AsyncReadExt;
-use tokio::{
-    sync::broadcast::{Receiver, Sender},
-    task::JoinHandle,
-};
+use tokio::{sync::mpsc, task::JoinHandle};
 
-use crate::ast::{self, Command, PipelineBundle, PipelineDefinition};
+use crate::ast::{self, Command, PipelineBundle};
 
-// Simple glob matching for patterns like "errors-*.ftl"
-fn glob_match(pattern: &str, text: &str) -> bool {
-    // Simple implementation for patterns like "errors-*.ftl"
-    if let Some(star_pos) = pattern.find('*') {
-        let prefix = &pattern[..star_pos];
-        let suffix = &pattern[star_pos + 1..];
-        text.starts_with(prefix) && text.ends_with(suffix)
-    } else {
-        pattern == text
-    }
-}
-
+/// The `debug` module: `trickle`, which gives its values one at a time with
+/// a delay between them, for testing cancellation.
 pub mod debug;
+/// The `example` module: `reverse` and `upper`, which reverse and upper-case
+/// a string.
 pub mod example;
-// Opens another bundle by its path on the host.
+// [spec:drt:req:module.features]
+/// The `runtime` module: `forward`, which runs its input through the
+/// pipeline of another bundle, a `.drb` archive among the bundle's assets.
 #[cfg(feature = "fs")]
 pub mod runtime;
+/// The `spell` module: `suggest`, which gives spelling suggestions for each
+/// word of a text from a divvun-fst speller.
 pub mod spell;
 
+// [spec:drt:req:module.features]
+/// The `cg3` module: Constraint Grammar commands over CG-3 streams, such as
+/// `vislcg3`, which runs a grammar, and `sentences` and `to_json`, which
+/// turn a stream into sentences and JSON.
 #[cfg(feature = "mod-cg3")]
 pub mod cg3;
 
 #[cfg(feature = "mod-cg3")]
 pub(crate) mod cg3_util;
 
+// [spec:drt:req:module.features]
+/// The `divvun` module: grammar and spelling checking. `blanktag` and
+/// `cgspell` annotate a CG-3 stream, and `suggest` turns it into errors and
+/// their suggestions.
 #[cfg(feature = "mod-divvun")]
 pub mod divvun;
 
+// [spec:drt:req:module.features]
+/// The `hfst` module: `tokenize`, which analyses text into a CG-3 stream
+/// with an HFST tokenizer.
 #[cfg(feature = "mod-hfst")]
 pub mod hfst;
 
+// [spec:drt:req:module.features]
+/// The `jq` module: `jq`, which runs a jq filter over JSON.
 #[cfg(feature = "mod-jq")]
 pub mod jq;
 
+// [spec:drt:req:module.features]
+/// The `speech` module: text to speech. `normalize` and `phon` prepare text,
+/// and `tts` synthesizes it into audio.
 #[cfg(feature = "mod-speech")]
 pub mod speech;
 
+// [spec:drt:req:module.features]
+/// The `ssml` module: `strip`, which removes SSML tags from text.
 #[cfg(feature = "mod-ssml")]
 pub mod ssml;
 
-pub type PipelineValueFut = Pin<Box<dyn Future<Output = Result<PipelineValue, Error>> + Send>>;
-
+// [spec:drt:def:pipeline.handle.envelope]
+/// An event on a channel between a pipeline's stages. Every event but
+/// Close belongs to one input, which the [`Envelope`] carrying it names.
 #[derive(Debug, Clone)]
 pub enum PipelineEvent {
+    /// A value of the input.
     Value(PipelineValue),
     /// The input failed. The pipeline stays alive for the inputs after it.
     Error(Error),
@@ -85,24 +106,32 @@ pub enum PipelineEvent {
     /// carry on with the next input. The pipeline stays alive — distinct from
     /// Close, which tears it down.
     Cancel,
+    /// Tears the pipeline down: each stage passes it on and ends. It belongs
+    /// to no input. A [`PipelineHandle`](crate::ast::PipelineHandle) sends it
+    /// when dropped.
     Close,
 }
 
+// [spec:drt:def:pipeline.handle.envelope]
 /// Which input of a pipeline handle an event belongs to. A handle numbers its
 /// inputs from 1, in the order it is given them; Close belongs to none, and
 /// carries 0.
 pub type InputId = u64;
 
+// [spec:drt:def:pipeline.handle.envelope]
 /// An event on its way through a pipeline, with the input it belongs to.
 /// Every stage passes an input's id on with whatever it makes of the input,
 /// so the handle can tell inputs' events apart however they overlap.
 #[derive(Debug, Clone)]
 pub struct Envelope {
+    /// The input the event belongs to; 0 for a Close.
     pub input: InputId,
+    /// The event.
     pub event: PipelineEvent,
 }
 
 impl Envelope {
+    /// The Close event, which belongs to no input.
     pub fn close() -> Envelope {
         Envelope {
             input: 0,
@@ -111,8 +140,41 @@ impl Envelope {
     }
 }
 
-pub type PipelineValueTx = Sender<Envelope>;
-pub type PipelineValueRx = Receiver<Envelope>;
+// [spec:drt:req:pipeline.handle.lossless]
+/// Where a stage, or the pipeline's entry, sends its events: the channel
+/// into each stage that takes its output, and into the handle's router when
+/// its command is the pipeline's output. Every consumer gets every event,
+/// and while a consumer's channel is full, sending waits for it.
+#[derive(Clone)]
+pub struct PipelineValueTx {
+    pub(crate) consumers: Vec<mpsc::Sender<Envelope>>,
+}
+
+/// The receiving end of the channel into a stage, which nothing else reads.
+/// It holds [`CHANNEL_CAPACITY`](crate::ast::CHANNEL_CAPACITY) events.
+pub type PipelineValueRx = mpsc::Receiver<Envelope>;
+
+impl PipelineValueTx {
+    // [spec:drt:req:pipeline.handle.lossless]
+    /// Sends `envelope` to every consumer, waiting in turn for room in each.
+    /// A consumer that has stopped is passed over. Fails if every consumer
+    /// has stopped; with none to begin with, it sends nothing and succeeds.
+    pub async fn send(&self, envelope: Envelope) -> Result<(), Error> {
+        let Some((last, rest)) = self.consumers.split_last() else {
+            return Ok(());
+        };
+        let mut delivered = false;
+        for consumer in rest {
+            delivered |= consumer.send(envelope.clone()).await.is_ok();
+        }
+        delivered |= last.send(envelope).await.is_ok();
+        if delivered {
+            Ok(())
+        } else {
+            Err(Error::msg("every stage this one feeds has stopped"))
+        }
+    }
+}
 
 /// Why a stage stopped working on an input before the work was done.
 pub enum Interrupt {
@@ -123,14 +185,20 @@ pub enum Interrupt {
     Closed,
 }
 
+// [spec:drt:def:pipeline.handle.stage+1]
+// [spec:drt:req:pipeline.handle.lossless]
 /// The events a stage reads: its channel, and the events it read ahead while
-/// it worked on an input, in the order they came.
+/// it worked on an input, in the order they came. It reads at most
+/// [`CHANNEL_CAPACITY`](crate::ast::CHANNEL_CAPACITY) events ahead, then
+/// leaves the rest in the channel until the work is done, so that the
+/// stages before it wait for room rather than fill it without end.
 pub struct Inbox {
     rx: PipelineValueRx,
     ahead: std::collections::VecDeque<Envelope>,
 }
 
 impl Inbox {
+    /// Reads from `rx`, with nothing read ahead yet.
     pub fn new(rx: PipelineValueRx) -> Inbox {
         Inbox {
             rx,
@@ -139,13 +207,16 @@ impl Inbox {
     }
 
     /// The next event: the first read ahead, or else the channel's next.
+    /// Fails once the channel has closed: the stage before has ended.
     pub async fn next(&mut self) -> Result<Envelope, Error> {
         match self.ahead.pop_front() {
             Some(envelope) => Ok(envelope),
-            None => self.rx.recv().await.map_err(Error::wrap),
+            None => (self.rx.recv().await)
+                .ok_or_else(|| Error::msg("the stage before this one stopped")),
         }
     }
 
+    // [spec:drt:req:pipeline.handle.cancel]
     /// Whether `input` was cancelled among the events read ahead: its values
     /// still to come are to be dropped.
     pub fn cancelled(&self, input: InputId) -> bool {
@@ -154,8 +225,11 @@ impl Inbox {
             .any(|e| e.input == input && matches!(e.event, PipelineEvent::Cancel))
     }
 
-    /// Runs `work` for `input`, reading the channel meanwhile. Stops `work`,
-    /// dropping it, at a Cancel for `input` or at a Close.
+    // [spec:drt:req:pipeline.handle.cancel]
+    // [spec:drt:req:pipeline.handle.lossless]
+    /// Runs `work` for `input`, reading the channel meanwhile, until as many
+    /// events as the channel holds are read ahead. Stops `work`, dropping it,
+    /// at a Cancel for `input` or at a Close. Fails if the channel closes.
     pub async fn watch<F: Future>(
         &mut self,
         input: InputId,
@@ -163,10 +237,12 @@ impl Inbox {
     ) -> Result<Result<F::Output, Interrupt>, Error> {
         tokio::pin!(work);
         loop {
+            let room = self.ahead.len() < crate::ast::CHANNEL_CAPACITY;
             tokio::select! {
                 output = &mut work => return Ok(Ok(output)),
-                next = self.rx.recv() => {
-                    let next = next.map_err(Error::wrap)?;
+                next = self.rx.recv(), if room => {
+                    let next =
+                        next.ok_or_else(|| Error::msg("the stage before this one stopped"))?;
                     let interrupt = match next.event {
                         PipelineEvent::Close => Some(Interrupt::Closed),
                         PipelineEvent::Cancel if next.input == input => Some(Interrupt::Cancelled),
@@ -185,8 +261,12 @@ impl Inbox {
 /// Owned interleaved floating-point audio produced by a pipeline stage.
 #[derive(Debug, Clone)]
 pub struct AudioBuffer {
+    /// The samples, a frame at a time: one sample per channel, in channel
+    /// order.
     pub samples: Vec<f32>,
+    /// Frames per second, in hertz.
     pub sample_rate: u32,
+    /// The number of channels: the samples in each frame.
     pub channels: u16,
     /// Optional word ranges expressed as sample indices into `samples`.
     pub word_timings: Vec<AudioWordTiming>,
@@ -195,12 +275,19 @@ pub struct AudioBuffer {
 /// A word and its half-open sample range in an [`AudioBuffer`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioWordTiming {
+    /// The word.
     pub word: String,
+    /// The index in [`AudioBuffer::samples`] of the word's first sample.
     pub start_sample: usize,
+    /// The index in [`AudioBuffer::samples`] just past the word's last sample.
     pub end_sample: usize,
 }
 
 impl AudioBuffer {
+    /// Encodes the audio as a WAV file of 32-bit float samples, without the
+    /// word timings. Fails if `sample_rate` or `channels` is zero, if
+    /// `samples` does not hold whole frames, or if the samples are too many
+    /// for a WAV file.
     pub fn to_wav_bytes(&self) -> std::io::Result<Vec<u8>> {
         use std::io::{Error as IoError, ErrorKind, Write};
 
@@ -216,7 +303,7 @@ impl AudioBuffer {
                 "audio channel count must be non-zero",
             ));
         }
-        if self.samples.len() % self.channels as usize != 0 {
+        if !self.samples.len().is_multiple_of(self.channels as usize) {
             return Err(IoError::new(
                 ErrorKind::InvalidInput,
                 "audio samples must contain complete channel frames",
@@ -266,13 +353,17 @@ impl AudioBuffer {
 }
 
 /// A single value flowing through a pipeline. Multiplicity is expressed via
-/// `PipelineValues` at the return-type level (see `CommandRunner::forward`),
-/// not via dedicated array variants.
+/// [`PipelineValues`] at the return-type level (see
+/// [`CommandRunner::forward`]), not via dedicated array variants.
 #[derive(Debug, Clone)]
 pub enum PipelineValue {
+    /// Text.
     String(String),
+    /// Raw bytes, such as a WAV file.
     Bytes(Vec<u8>),
+    /// A JSON value, such as the errors `divvun::suggest` finds.
     Json(serde_json::Value),
+    /// Audio, as `speech::tts` gives it when its config asks for raw audio.
     Audio(AudioBuffer),
 }
 
@@ -337,7 +428,9 @@ impl Display for PipelineValue {
     }
 }
 
-/// Error location as file + path (not byte offsets)
+// [spec:drt:def:module.error]
+/// Where an error lies: a file of the bundle, and a JSON path within it,
+/// rather than byte offsets. Either may be empty.
 #[derive(Clone, Debug, Default)]
 pub struct ErrorLocation {
     /// File name (e.g., "pipeline.json", "config.json")
@@ -358,14 +451,18 @@ impl std::fmt::Display for ErrorLocation {
     }
 }
 
-/// The inner error content
+// [spec:drt:def:module.error]
+/// What an [`Error`] says: a message of its own, or another error's.
 #[derive(Clone, Debug)]
-pub enum ErrorKind {
+enum ErrorKind {
+    /// A message, from [`Error::msg`].
     Msg(String),
+    /// Another error, from [`Error::wrap`], shared so the error can be cloned.
     Wrapped(Arc<dyn std::error::Error + Send + Sync>),
 }
 
-/// A diagnostic error with location info
+// [spec:drt:def:module.error]
+/// An error with where in the bundle it lies, if that is known.
 #[derive(Clone, Debug)]
 pub struct Error {
     kind: ErrorKind,
@@ -390,6 +487,7 @@ impl std::error::Error for Error {
     }
 }
 
+// [spec:drt:def:module.error]
 impl miette::Diagnostic for Error {
     fn help<'a>(&'a self) -> Option<Box<dyn std::fmt::Display + 'a>> {
         if self.location.file.is_empty() && self.location.path.is_empty() {
@@ -406,7 +504,7 @@ impl miette::Diagnostic for Error {
 }
 
 impl Error {
-    /// Create from a message
+    /// Makes an error of `msg`, with no location.
     pub fn msg(msg: impl Into<String>) -> Self {
         Error {
             kind: ErrorKind::Msg(msg.into()),
@@ -414,37 +512,43 @@ impl Error {
         }
     }
 
-    /// Add file location
+    /// Sets the file the error lies in.
     pub fn at_file(mut self, file: impl Into<String>) -> Self {
         self.location.file = file.into();
         self
     }
 
-    /// Add path location
+    /// Sets the JSON path within the file the error lies at.
     pub fn at_path(mut self, path: impl Into<String>) -> Self {
         self.location.path = path.into();
         self
     }
 
-    /// Add full location
+    /// Sets the file and the JSON path within it the error lies at.
     pub fn at(mut self, file: impl Into<String>, path: impl Into<String>) -> Self {
         self.location.file = file.into();
         self.location.path = path.into();
         self
     }
 
+    // [spec:drt:req:module.error.location+1]
+    // [spec:drt:req:module.error.asset-location]
     /// Anchor an error raised while building a command at that command's entry
     /// in the pipeline definition, so the reader is told *which* step of the
-    /// pipeline failed and not just that something did.
+    /// pipeline failed and not just that something did. An error located in
+    /// another file, such as one of the command's assets, is left where it
+    /// is: a JSON path names a place in `pipeline.json`, not in the asset.
     pub fn in_command(mut self, key: &str) -> Self {
         if self.location.file.is_empty() {
             self.location.file = "pipeline.json".to_string();
         }
-        self.location.path = format!("/commands/{key}{}", self.location.path);
+        if self.location.file == "pipeline.json" {
+            self.location.path = format!("/commands/{key}{}", self.location.path);
+        }
         self
     }
 
-    /// Wrap an error
+    /// Makes an error of `err`, with no location.
     pub fn wrap<E: std::error::Error + Send + Sync + 'static>(err: E) -> Self {
         Error {
             kind: ErrorKind::Wrapped(Arc::new(err)),
@@ -453,7 +557,10 @@ impl Error {
     }
 }
 
+// [spec:drt:sem:module.forward]
 impl PipelineValue {
+    /// Takes the text out. Fails if the value is not a
+    /// [`String`](PipelineValue::String); nothing is converted.
     pub fn try_into_string(self) -> Result<String, Error> {
         match self {
             PipelineValue::String(x) => Ok(x),
@@ -461,6 +568,8 @@ impl PipelineValue {
         }
     }
 
+    /// Takes the bytes out. Fails if the value is not
+    /// [`Bytes`](PipelineValue::Bytes); nothing is converted.
     pub fn try_into_bytes(self) -> Result<Vec<u8>, Error> {
         match self {
             PipelineValue::Bytes(x) => Ok(x),
@@ -468,6 +577,8 @@ impl PipelineValue {
         }
     }
 
+    /// Takes the JSON value out. Fails if the value is not
+    /// [`Json`](PipelineValue::Json); nothing is converted.
     pub fn try_into_json(self) -> Result<serde_json::Value, Error> {
         match self {
             PipelineValue::Json(x) => Ok(x),
@@ -475,6 +586,8 @@ impl PipelineValue {
         }
     }
 
+    /// Takes the audio out. Fails if the value is not
+    /// [`Audio`](PipelineValue::Audio); nothing is converted.
     pub fn try_into_audio(self) -> Result<AudioBuffer, Error> {
         match self {
             PipelineValue::Audio(x) => Ok(x),
@@ -551,34 +664,49 @@ impl From<Vec<PipelineValue>> for PipelineValues {
     }
 }
 
+// [spec:drt:def:bundle]
+/// Where a [`Context`] reads its bundle from.
 pub enum DataRef {
+    /// A bundle archive (`.drb`) file on the host, held open.
     #[cfg(feature = "fs")]
-    BoxFile(Box<BoxFileReader>),
+    BoxFile(Box<Archive>),
+    /// A bundle's directory on the host, holding `pipeline.json` and an
+    /// `assets` directory.
     #[cfg(feature = "fs")]
     Path(PathBuf),
+    /// A bundle archive held in memory, as
+    /// [`Bundle::from_bytes`](crate::bundle::Bundle::from_bytes) reads one.
     Memory(Arc<MemoryBundle>),
 }
 
+// [spec:drt:req:bundle.memory]
 /// A bundle's box archive held in memory. Its members are read in place,
 /// so it must store them uncompressed, as `divvun-runtime bundle` does.
 pub struct MemoryBundle {
     /// Tells the bundle's assets apart from another's in the process-wide
     /// asset caches, which key them by [`Context::file_identity`].
+    #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
     id: u64,
     files: divvun_fst::vfs::bytes::Filesystem,
 }
 
 impl MemoryBundle {
+    // [spec:drt:req:bundle.memory]
+    /// Opens the box archive `bytes`. Fails if they are not one; a member
+    /// stored compressed fails only when it is read.
     pub fn new(bytes: Vec<u8>) -> Result<MemoryBundle, Error> {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
+        static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let files = divvun_fst::vfs::bytes::Filesystem::from_box(bytes)
             .map_err(|e| Error::wrap(e).at_file("bundle"))?;
         Ok(MemoryBundle {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
+            id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             files,
         })
     }
 
+    // [spec:drt:req:bundle.assets.read]
     /// The member at `path`, or `None` if the archive has none there.
     fn get(&self, path: &Path) -> Result<Option<divvun_fst::vfs::Bytes>, Error> {
         let display = || path.display().to_string();
@@ -592,6 +720,7 @@ impl MemoryBundle {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
     fn read(&self, path: &Path) -> Result<divvun_fst::vfs::Bytes, Error> {
         self.get(path)?.ok_or_else(|| {
             Error::msg("not found in the bundle").at_file(path.display().to_string())
@@ -602,19 +731,26 @@ impl MemoryBundle {
 /// The bytes of an asset, read where they lie: a memory map of a file on
 /// the host, or a window onto a bundle held in memory.
 pub enum AssetBytes {
+    /// A memory map of a file on the host, or of a member of a bundle
+    /// archive file.
     #[cfg(feature = "fs")]
     Mapped(Segment),
+    /// A window onto a bundle held in memory.
     Memory(divvun_fst::vfs::Bytes),
 }
 
 /// A borrow of [`AssetBytes`].
 pub enum AssetSlice<'a> {
+    /// A borrow of a memory map.
     #[cfg(feature = "fs")]
     Mapped(MappedSlice<'a>),
+    /// A borrow of a bundle held in memory.
     Memory(&'a [u8]),
 }
 
 impl AssetBytes {
+    /// Borrows the bytes. Fails only for a memory map whose range lies past
+    /// the end of the file it maps, as when the file shrank after mapping.
     pub fn as_slice(&self) -> Result<AssetSlice<'_>, Error> {
         match self {
             #[cfg(feature = "fs")]
@@ -650,7 +786,7 @@ impl AsRef<[u8]> for AssetSlice<'_> {
 #[cfg(feature = "fs")]
 pub(crate) trait FstLoader:
     divvun_fst::transducer::TransducerLoader<std::fs::File>
-    + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::boxf::File>
+    + divvun_fst::transducer::TransducerLoader<archive::Member>
     + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
 {
 }
@@ -658,7 +794,7 @@ pub(crate) trait FstLoader:
 #[cfg(feature = "fs")]
 impl<T> FstLoader for T where
     T: divvun_fst::transducer::TransducerLoader<std::fs::File>
-        + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::boxf::File>
+        + divvun_fst::transducer::TransducerLoader<archive::Member>
         + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
 {
 }
@@ -677,13 +813,33 @@ impl<T> FstLoader for T where
 {
 }
 
+// [spec:drt:def:bundle.context]
+// [spec:drt:def:bundle.assets+1]
+/// A bundle as its commands see it: its pipeline definitions and its assets,
+/// wherever the bundle lies.
+///
+/// A command names an asset by its path among the bundle's assets: under
+/// the `assets` directory of a bundle read from a directory, or from the
+/// root of a bundle archive. The path is read lexically, and one that could
+/// name anything outside the assets fails to load. A dev pipeline may also
+/// name a file by a path that starts with `@`, relative to
+/// [`base_path`](Self::base_path); any other pipeline fails to load it.
 pub struct Context {
     pub(crate) data: DataRef,
+    /// Whether the pipeline being run is a dev pipeline, which may load
+    /// files by `@` paths.
     pub dev: bool,
+    /// The directory `@` paths are relative to: the bundle's own directory,
+    /// where its `pipeline.ts` lies, for a bundle read from one. `None` for
+    /// an archive, where `@` paths fail.
     pub base_path: Option<PathBuf>,
 }
 
 impl Context {
+    // [spec:drt:req:bundle.load+1]
+    // [spec:drt:req:bundle.path-errors+1]
+    /// Reads and parses the bundle's `pipeline.json`. Fails if it is missing,
+    /// is a directory, or does not describe a bundle's pipelines.
     pub async fn load_pipeline_bundle(&self) -> Result<PipelineBundle, Error> {
         let bundle: PipelineBundle = match &self.data {
             DataRef::Memory(bundle) => {
@@ -694,37 +850,10 @@ impl Context {
                     .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
             }
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) => {
-                let record = bf
-                    .find(
-                        &BoxPath::new("pipeline.json")
-                            .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?,
-                    )
-                    .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
-                    .as_file()
-                    .unwrap();
-                let json: serde_json::Value = if record.compression == Compression::Stored {
-                    let m = bf
-                        .memory_map(&record)
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
-                    serde_json::from_slice(
-                        &m.as_slice()
-                            .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?,
-                    )
-                    .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
-                } else {
-                    let mut buf = Vec::with_capacity(record.decompressed_length as _);
-                    let mut reader = bf
-                        .read_bytes(record)
-                        .await
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
-                    reader
-                        .read_to_end(&mut buf)
-                        .await
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
-                    serde_json::from_slice(&buf)
-                        .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
-                };
+            DataRef::BoxFile(archive) => {
+                let bytes = archive.read(Path::new("pipeline.json"))?;
+                let json: serde_json::Value = serde_json::from_slice(&bytes.as_slice()?)
+                    .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?;
                 PipelineBundle::from_json(json)
                     .map_err(|e| Error::wrap(e).at_file("pipeline.json"))?
             }
@@ -744,60 +873,17 @@ impl Context {
         Ok(bundle)
     }
 
-    pub async fn load_pipeline_definition(&self) -> Result<PipelineDefinition, Error> {
-        let bundle = self.load_pipeline_bundle().await?;
-        self.enrich_pipeline(
-            bundle
-                .get_pipeline(None)
-                .ok_or_else(|| Error::msg("No default pipeline found").at_file("pipeline.json"))?
-                .clone(),
-        )
-    }
-
-    pub async fn load_pipeline_definition_named(
-        &self,
-        name: &str,
-    ) -> Result<PipelineDefinition, Error> {
-        let bundle = self.load_pipeline_bundle().await?;
-        self.enrich_pipeline(
-            bundle
-                .get_pipeline(Some(name))
-                .ok_or_else(|| {
-                    Error::msg(format!("Pipeline '{}' not found", name)).at_file("pipeline.json")
-                })?
-                .clone(),
-        )
-    }
-
-    fn enrich_pipeline(
-        &self,
-        mut pipeline: PipelineDefinition,
-    ) -> Result<PipelineDefinition, Error> {
-        let module_map = get_modules()
-            .iter()
-            .map(|x| x.commands.iter().map(|cmd| ((x.name, cmd.name), cmd)))
-            .flatten()
-            .collect::<HashMap<_, _>>();
-
-        // Enrich commands with metadata from CommandDefs
-        for (_key, command) in pipeline.commands.iter_mut() {
-            // If kind is not set in JSON, copy from CommandDef
-            if command.kind.is_none() {
-                if let Some(cmd_def) =
-                    module_map.get(&(command.module.as_str(), command.command.as_str()))
-                {
-                    if let Some(kind) = cmd_def.kind {
-                        command.kind = Some(kind.to_string());
-                    }
-                }
-            }
-        }
-
-        Ok(pipeline)
-    }
-
+    // [spec:drt:def:bundle.assets+1]
+    // [spec:drt:req:bundle.assets.dev-paths]
+    // [spec:drt:req:bundle.assets.confined+1]
+    // [spec:drt:req:bundle.assets.links]
+    /// Where the file `path` names lies: an asset path, read lexically, within
+    /// the assets, or a dev pipeline's `@` path within the bundle's directory.
+    /// Fails for an asset path that could name anything outside the assets,
+    /// in a directory through a link as well, and for an `@` path outside a
+    /// dev pipeline.
     fn resolve_path(&self, path: &str) -> Result<PathBuf, Error> {
-        if path.starts_with('@') {
+        if let Some(relative_path) = path.strip_prefix('@') {
             // @ prefix - only allowed in dev mode
             if !self.dev {
                 return Err(
@@ -805,54 +891,65 @@ impl Context {
                 );
             }
             // Drop the @ and resolve relative to pipeline.ts location
-            let relative_path = &path[1..];
             let base = self
                 .base_path
                 .as_ref()
                 .ok_or_else(|| Error::msg("base_path not set for dev context"))?;
             Ok(base.join(relative_path))
         } else {
-            // Regular path - loads from assets/
+            let refused =
+                |why: &str| Error::msg(format!("cannot read asset `{path}` ({why})")).at_file(path);
+            let asset = crate::util::asset_path::normalise(path).map_err(refused)?;
             match &self.data {
-                DataRef::Memory(_) => Ok(PathBuf::from(path)),
+                DataRef::Memory(_) => Ok(PathBuf::from(asset)),
                 #[cfg(feature = "fs")]
-                DataRef::BoxFile(_) => Ok(PathBuf::from(path)),
+                DataRef::BoxFile(_) => Ok(PathBuf::from(asset)),
                 #[cfg(feature = "fs")]
-                DataRef::Path(p) => Ok(p.join("assets").join(path)),
+                DataRef::Path(p) => {
+                    let assets = p.join("assets");
+                    crate::util::asset_path::linked_within(&assets, &asset)
+                        .map_err(|why| refused(&why))?;
+                    Ok(assets.join(asset))
+                }
             }
         }
     }
 
+    // [spec:drt:sem:bundle.assets.identity+1]
+    // [spec:drt:req:bundle.assets.identity.rebuilt]
+    // [spec:drt:req:bundle.archive.changed]
     /// A process-wide identity for the file `path` resolves to, stable across
-    /// `Context` instances over the same bundle or directory. Filesystem paths
-    /// include length and mtime so an edited model reads as a different file.
+    /// `Context` instances over the same bundle or directory. A file on the
+    /// host, and an archive file for its members, is known by its length and
+    /// mtime as well as its path, so that an edited model, or an archive
+    /// rebuilt at the same path, reads as a different file. An archive's are
+    /// those it had when this context opened it, and an archive that has
+    /// changed since fails.
+    #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
     pub(crate) fn file_identity(&self, path: &str) -> Result<String, Error> {
         let resolved = self.resolve_path(path)?;
+        #[cfg(feature = "fs")]
+        let stamped = |file: &Path| -> Result<String, Error> {
+            let meta = std::fs::metadata(file)
+                .map_err(|e| Error::wrap(e).at_file(file.display().to_string()))?;
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            Ok(format!("{}:{}:{}", file.display(), meta.len(), mtime))
+        };
         match &self.data {
             DataRef::Memory(bundle) => Ok(format!("mem:{}:{}", bundle.id, resolved.display())),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path.starts_with('@') => Ok(format!(
+            DataRef::BoxFile(archive) if !path.starts_with('@') => Ok(format!(
                 "box:{}:{}",
-                bf.path().display(),
+                archive.identity(path)?,
                 resolved.display()
             )),
             #[cfg(feature = "fs")]
-            _ => {
-                let meta = std::fs::metadata(&resolved)
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let mtime = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
-                Ok(format!(
-                    "fs:{}:{}:{}",
-                    resolved.display(),
-                    meta.len(),
-                    mtime
-                ))
-            }
+            _ => Ok(format!("fs:{}", stamped(&resolved)?)),
         }
     }
 
@@ -870,11 +967,9 @@ impl Context {
             DataRef::Memory(bundle) => T::from_path(&bundle.files, &resolved)
                 .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string())),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path_str.starts_with('@') => {
-                let reader = box_format::sync::BoxReader::open(bf.path())
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let fs = divvun_fst::vfs::boxf::Filesystem::new(&reader);
-                T::from_path(&fs, &resolved)
+            DataRef::BoxFile(archive) if !path_str.starts_with('@') => {
+                archive.check(&resolved.display().to_string())?;
+                T::from_path(&archive::Members(archive), &resolved)
                     .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))
             }
             #[cfg(feature = "fs")]
@@ -883,6 +978,10 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
+    // [spec:drt:req:bundle.path-errors+1]
+    /// Reads the whole of the asset at `path`. Fails if there is none, if it
+    /// is a directory, or if `path` is not valid UTF-8.
     pub async fn load_file(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, Error> {
         let path_str = path
             .as_ref()
@@ -893,26 +992,9 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(bundle.read(&resolved)?.to_vec()),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) => {
+            DataRef::BoxFile(archive) => {
                 tracing::debug!("Loading file from box file: {}", resolved.display());
-                let record = bf
-                    .find(
-                        &BoxPath::new(&resolved)
-                            .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?,
-                    )
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?
-                    .as_file()
-                    .unwrap();
-                let mut reader = bf
-                    .read_bytes(record)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let mut buf = Vec::new();
-                reader
-                    .read_to_end(&mut buf)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                Ok(buf)
+                Ok(archive.read(&resolved)?.as_slice()?.to_vec())
             }
             #[cfg(feature = "fs")]
             DataRef::Path(_) => {
@@ -924,6 +1006,9 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.read]
+    /// Reads the whole of the asset at `path`, or gives `None` if there is
+    /// none. Fails if it cannot be read, or if `path` is not valid UTF-8.
     pub async fn load_file_optional(
         &self,
         path: impl AsRef<Path>,
@@ -937,30 +1022,10 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(bundle.get(&resolved)?.map(|bytes| bytes.to_vec())),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path_str.starts_with('@') => {
-                let bpath = BoxPath::new(&resolved)
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let Some(index) = bf.metadata().index(&bpath) else {
-                    return Ok(None);
-                };
-                let record = bf
-                    .metadata()
-                    .record(index)
-                    .and_then(|record| record.as_file())
-                    .ok_or_else(|| {
-                        Error::msg("Not a file").at_file(resolved.display().to_string())
-                    })?;
-                let mut reader = bf
-                    .read_bytes(record)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                let mut buf = Vec::new();
-                reader
-                    .read_to_end(&mut buf)
-                    .await
-                    .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))?;
-                Ok(Some(buf))
-            }
+            DataRef::BoxFile(archive) if !path_str.starts_with('@') => archive
+                .get(&resolved)?
+                .map(|bytes| Ok(bytes.as_slice()?.to_vec()))
+                .transpose(),
             #[cfg(feature = "fs")]
             _ => match tokio::fs::read(&resolved).await {
                 Ok(contents) => Ok(Some(contents)),
@@ -970,67 +1035,76 @@ impl Context {
         }
     }
 
+    // [spec:drt:req:bundle.assets.glob+3]
+    // [spec:drt:req:bundle.assets.glob-uniform]
+    // [spec:drt:req:bundle.assets.confined+1]
+    // [spec:drt:req:bundle.assets.links]
+    /// Reads every asset whose path matches `pattern`, each with its asset
+    /// path, relative to the assets, sorted by path.
+    ///
+    /// `pattern` is a glob of `/`-separated components, empty ones and `.`
+    /// left out. In a component, `*` matches any run of characters and `?`
+    /// any one; a component that is `**` matches any number of components. It
+    /// matches alike in a bundle archive, in a file or in memory, and in a
+    /// bundle's directory, links followed there while they stay within the
+    /// assets, and a file that links reach by several paths given under each
+    /// of them. A pattern that starts with `@` matches the files a dev
+    /// pipeline's `@` paths name, and gives `@` paths; it fails as any other
+    /// `@` path does outside a dev pipeline. Any other pattern is read
+    /// lexically, as an asset path is, and fails as one that could name
+    /// anything outside the assets does.
     pub async fn load_files_glob(&self, pattern: &str) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
-        match &self.data {
-            DataRef::Memory(bundle) => {
-                let mut files = Vec::new();
-                for path in bundle
-                    .files
-                    .paths()
-                    .filter(|path| glob_match(pattern, path))
-                {
-                    let path = PathBuf::from(path);
-                    let contents = bundle.read(&path)?.to_vec();
-                    files.push((path, contents));
-                }
-                Ok(files)
-            }
+        let refused = |why: &str, file: &str| {
+            Error::msg(format!("cannot match assets against `{pattern}` ({why})")).at_file(file)
+        };
+        let normalised = if pattern.starts_with('@') {
+            pattern.to_string()
+        } else {
+            crate::util::asset_path::normalise(pattern).map_err(|why| refused(why, pattern))?
+        };
+        let glob = crate::util::asset_glob::AssetGlob::new(&normalised);
+        let mut paths: Vec<String> = match &self.data {
+            DataRef::Memory(bundle) if !glob.is_dev() => bundle
+                .files
+                .paths()
+                .filter(|path| glob.matches(path))
+                .map(str::to_owned)
+                .collect(),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) => {
-                // For box files, we need to iterate through entries and match the pattern
-                let mut files = Vec::new();
-                for entry in bf.metadata().iter() {
-                    let path_str = entry.path.to_string();
-                    if glob_match(pattern, &path_str) {
-                        if let Some(file_record) = entry.record.as_file() {
-                            let mut reader = bf
-                                .read_bytes(file_record)
-                                .await
-                                .map_err(|e| Error::wrap(e).at_file(&path_str))?;
-                            let mut buf = Vec::new();
-                            reader
-                                .read_to_end(&mut buf)
-                                .await
-                                .map_err(|e| Error::wrap(e).at_file(&path_str))?;
-                            files.push((PathBuf::from(path_str), buf));
+            DataRef::BoxFile(archive) if !glob.is_dev() => archive
+                .metadata(pattern)?
+                .iter()
+                .filter(|entry| entry.record.as_file().is_some())
+                .map(|entry| entry.path.iter().collect::<Vec<_>>().join("/"))
+                .filter(|path| glob.matches(path))
+                .collect(),
+            _ => {
+                let dir = self.resolve_path(&glob.dir())?;
+                #[cfg(feature = "fs")]
+                {
+                    glob.walk(&dir, &mut |link| match &self.data {
+                        DataRef::Path(p) if !glob.is_dev() => {
+                            crate::util::asset_path::linked_within(&p.join("assets"), link)
+                                .map_err(|why| refused(&why, link))
                         }
-                    }
+                        _ => Ok(()),
+                    })?
                 }
-                Ok(files)
+                #[cfg(not(feature = "fs"))]
+                return Err(Error::msg("no file system to match a glob in")
+                    .at_file(dir.display().to_string()));
             }
-            #[cfg(feature = "fs")]
-            DataRef::Path(p) => {
-                // For regular paths, use filesystem globbing
-                let assets_dir = p.join("assets");
-                let full_pattern = assets_dir.join(pattern);
-                let mut files = Vec::new();
-
-                for entry in glob::glob(full_pattern.to_str().unwrap())
-                    .map_err(|e| Error::wrap(e).at_file(pattern))?
-                {
-                    let path = entry.map_err(Error::wrap)?;
-                    if path.is_file() {
-                        let contents = tokio::fs::read(&path)
-                            .await
-                            .map_err(|e| Error::wrap(e).at_file(path.display().to_string()))?;
-                        files.push((path, contents));
-                    }
-                }
-                Ok(files)
-            }
+        };
+        paths.sort();
+        let mut files = Vec::with_capacity(paths.len());
+        for path in paths {
+            let contents = self.load_file(&path).await?;
+            files.push((PathBuf::from(path), contents));
         }
+        Ok(files)
     }
 
+    // [spec:drt:req:bundle.assets.read]
     /// The bytes of the asset at `path`, without copying them: memory-mapped
     /// from a file, or read in place from a bundle held in memory.
     pub async fn memory_map_file(&self, path: impl AsRef<Path>) -> Result<AssetBytes, Error> {
@@ -1042,21 +1116,9 @@ impl Context {
         match &self.data {
             DataRef::Memory(bundle) => Ok(AssetBytes::Memory(bundle.read(&resolved)?)),
             #[cfg(feature = "fs")]
-            DataRef::BoxFile(bf) if !path_str.starts_with('@') => {
-                let path_display = resolved.display().to_string();
+            DataRef::BoxFile(archive) if !path_str.starts_with('@') => {
                 tracing::debug!("Memory mapping file from box: {}", resolved.display());
-                let bpath =
-                    BoxPath::new(&resolved).map_err(|e| Error::wrap(e).at_file(&path_display))?;
-                let node = bf
-                    .find(&bpath)
-                    .map_err(|e| Error::wrap(e).at_file(&path_display))?;
-                let node = node
-                    .as_file()
-                    .ok_or_else(|| Error::msg("Not a file").at_file(&path_display))?;
-
-                bf.memory_map(node)
-                    .map(AssetBytes::Mapped)
-                    .map_err(|e| Error::wrap(e).at_file(&path_display))
+                archive.read(&resolved)
             }
             #[cfg(feature = "fs")]
             _ => {
@@ -1082,9 +1144,13 @@ impl Context {
     }
 }
 
+// [spec:drt:def:module]
+/// A module of commands, such as `hfst`, as [`get_modules`] lists it.
 #[derive(Debug, Clone, Copy)]
 pub struct Module {
+    /// The module's name, which a pipeline's commands give as their `module`.
     pub name: &'static str,
+    /// The module's commands, in no particular order.
     pub commands: &'static [CommandDef],
 }
 
@@ -1102,6 +1168,10 @@ impl Display for Module {
     }
 }
 
+// [spec:drt:req:module.init]
+/// Builds a command from its bundle's [`Context`] and the arguments its
+/// pipeline definition gives it, by name. `#[rt_command]` makes one of the
+/// command type's `new`.
 pub type InitFn = fn(
     Arc<Context>,
     HashMap<String, ast::Arg>,
@@ -1109,108 +1179,118 @@ pub type InitFn = fn(
     Box<dyn Future<Output = Result<Arc<dyn CommandRunner + Send + Sync>, Error>> + Send>,
 >;
 
+// [spec:drt:def:module.command+1]
+/// A command as its module registers it: what it takes and gives, and how
+/// to build it. `#[rt_command]` makes one for each command type, and
+/// [`get_modules`] gathers them; [`ts`](crate::ts) writes the TypeScript API
+/// pipelines are written in from them.
 #[derive(Debug, Clone)]
 pub struct CommandDef {
+    /// The command's name in its module, such as `tokenize`.
     pub name: &'static str,
+    /// The name of the module the command belongs to.
     pub module: &'static str,
-    pub input: &'static [Ty],
+    /// The arguments the command takes in its pipeline definition.
     pub args: &'static [Arg],
-    pub assets: &'static [AssetDep],
+    /// Builds the command.
     pub init: InitFn,
+    /// The type of value the command gives.
     pub returns: Ty,
+    /// The format of the command's output, for tools that show it: `cg3`
+    /// for a CG-3 stream, `audio` for speech. Loading a pipeline copies it
+    /// onto each command whose definition has none.
     pub kind: Option<&'static str>,
+    /// The name of the `#[rt_struct]` type the command's JSON output has,
+    /// such as `GrammarOutput`.
     pub schema: Option<&'static str>,
+    /// The name of the `#[rt_struct]` type of the configuration the command
+    /// reads, if it reads one: its entry in the configuration a pipeline is
+    /// created with, which [`CommandRunner::forward`] is given.
     pub config: Option<&'static str>,
+    /// The command type's shape, whose doc comments document the command
+    /// and its arguments in the TypeScript API.
     pub shape: Option<&'static facet::Shape>,
+    /// The shape of the [`config`](Self::config) type, which the playground
+    /// lists the fields of.
     pub config_shape: Option<&'static facet::Shape>,
 }
 
+// [spec:drt:def:module.arg+2]
+/// An argument a command takes in its pipeline definition.
 #[derive(Debug, Clone)]
 pub struct Arg {
+    /// The argument's name.
     pub name: &'static str,
+    /// The type of the argument's value.
     pub ty: Ty,
+    /// Whether a pipeline may leave the argument out.
     pub optional: bool,
 }
 
+// [spec:drt:def:module.struct]
+/// A type commands take or give, registered with `#[rt_struct]` so the
+/// TypeScript API declares an interface for it. [`get_structs`] lists them.
 #[derive(Debug, Clone)]
 pub struct StructDef {
+    /// The type's name, which the interface takes.
     pub name: &'static str,
+    /// The name of the module whose TypeScript file declares the interface.
     pub module: &'static str,
+    /// The type's fields.
     pub fields: &'static [StructField],
+    /// The type's shape, whose doc comments document the interface.
     pub shape: Option<&'static facet::Shape>,
 }
 
+// [spec:drt:def:module.struct]
+/// A field of a [`StructDef`].
 #[derive(Debug, Clone)]
 pub struct StructField {
+    /// The field's name.
     pub name: &'static str,
+    /// The field's TypeScript type, such as `string` or `number[]`.
     pub ty: &'static str,
+    /// Whether the field may be left out: it is an `Option`, or has
+    /// `#[serde(default)]`.
     pub optional: bool,
 }
 
-#[derive(Debug, Clone)]
-pub enum AssetDep {
-    Required(&'static str),      // required("file.json")
-    RequiredRegex(&'static str), // required(r"pattern")
-    Optional(&'static str),      // optional("file.json")
-    OptionalRegex(&'static str), // optional(r"pattern")
-}
-
+// [spec:drt:def:module.ty+2]
+/// The type of a command's output or of one of its arguments. A pipeline's
+/// JSON and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
 #[derive(Debug, Clone)]
 pub enum Ty {
+    /// The path of an asset of the bundle, as a string: `path`.
     Path,
+    /// Text: `string`.
     String,
+    /// A JSON value: `json`.
     Json,
+    /// Raw bytes: `bytes`.
     Bytes,
+    /// An integer: `int`.
     Int,
+    /// A list of strings: `[string]`.
     ArrayString,
+    /// A list of byte strings: `[bytes]`.
     ArrayBytes,
+    /// A map of strings to asset paths: `{path}`.
     MapPath,
+    /// A map of strings to strings: `{string}`.
     MapString,
+    /// A map of strings to byte strings: `{bytes}`.
     MapBytes,
-    Struct(&'static str), // Custom struct type with name
-    Union(Vec<Ty>),       // For supporting multiple types (replacing bitmask functionality)
-}
-
-impl FromStr for Ty {
-    type Err = ();
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.starts_with('[') && s.ends_with(']') {
-            let inner = Ty::from_str(&s[1..s.len() - 1])?;
-            return if matches!(inner, Ty::String) {
-                Ok(Ty::ArrayString)
-            } else if matches!(inner, Ty::Bytes) {
-                Ok(Ty::ArrayBytes)
-            } else {
-                Err(())
-            };
-        }
-
-        if s.starts_with("{") && s.ends_with("}") {
-            let inner = Ty::from_str(&s[1..s.len() - 1])?;
-            return if matches!(inner, Ty::Path) {
-                Ok(Ty::MapPath)
-            } else if matches!(inner, Ty::String) {
-                Ok(Ty::MapString)
-            } else if matches!(inner, Ty::Bytes) {
-                Ok(Ty::MapBytes)
-            } else {
-                Err(())
-            };
-        }
-
-        match s {
-            "path" => Ok(Ty::Path),
-            "string" => Ok(Ty::String),
-            "json" => Ok(Ty::Json),
-            "bytes" => Ok(Ty::Bytes),
-            "int" => Ok(Ty::Int),
-            _ => Err(()),
-        }
-    }
+    /// A type registered with `#[rt_struct]`, by its name.
+    Struct(&'static str),
+    /// A value of any of the types above, known only when the pipeline runs,
+    /// such as what another bundle's pipeline gives: `any`.
+    Any,
 }
 
 impl Ty {
+    // [spec:drt:def:module.ty+2]
+    /// The type's name in a pipeline's JSON, such as `string`, `[string]` or
+    /// `{path}`.
     pub fn as_dr_type(&self) -> Cow<'static, str> {
         match self {
             Ty::Path => "path".into(),
@@ -1224,17 +1304,16 @@ impl Ty {
             Ty::MapString => "{string}".into(),
             Ty::MapBytes => "{bytes}".into(),
             Ty::Struct(name) => Cow::Owned(name.to_string()),
-            Ty::Union(types) => {
-                let type_strs: Vec<_> = types.iter().map(|t| t.as_dr_type()).collect();
-                Cow::Owned(type_strs.join(" | "))
-            }
+            Ty::Any => "any".into(),
         }
     }
 }
 
+// [spec:drt:req:module.register+2]
 inventory::collect!(&'static CommandDef);
 inventory::collect!(&'static StructDef);
 
+// [spec:drt:def:module]
 static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
     let mut modules_map: HashMap<&str, Vec<&CommandDef>> = HashMap::new();
 
@@ -1242,7 +1321,7 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
     for command_def in inventory::iter::<&CommandDef>() {
         modules_map
             .entry(command_def.module)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(command_def);
     }
 
@@ -1263,37 +1342,74 @@ static MODULES: Lazy<Vec<Module>> = Lazy::new(|| {
     modules
 });
 
+// [spec:drt:def:module]
+// [spec:drt:req:module.register+2]
+/// Every module of commands in this build, sorted by name, gathered on the
+/// first call from the commands `#[rt_command]` registered.
 pub fn get_modules() -> &'static Vec<Module> {
-    &*MODULES
+    &MODULES
 }
 
+// [spec:drt:def:module.struct]
+/// Every type registered with `#[rt_struct]` in this build, in no particular
+/// order.
 pub fn get_structs() -> impl Iterator<Item = &'static StructDef> {
     inventory::iter::<&StructDef>().copied()
 }
 
+// [spec:drt:req:pipeline.config.tap]
+/// What a stage does with a value once its [`TapFn`] has seen it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TapOutput {
+    /// Sends the value on.
     #[default]
     Continue,
+    /// Holds the value back, with the values after it from the same call of
+    /// [`CommandRunner::forward`]. The input's stream goes on to its end.
     Stop,
 }
 
+// [spec:drt:req:pipeline.config.tap]
+/// A callback that sees each value a stage gives before the stage sends it
+/// on, given to
+/// [`Bundle::create_with_tap`](crate::bundle::Bundle::create_with_tap). It
+/// is called with the stage's key in the pipeline definition, the stage's
+/// command and the event, and its [`TapOutput`] says whether the value goes
+/// on. Only stages that keep the default
+/// [`CommandRunner::forward_stream`] call it.
 pub type TapFn = dyn Fn(&str, &Command, &PipelineEvent) -> Pin<Box<dyn Future<Output = TapOutput> + Send>>
     + Send
     + Sync;
 
+/// A [`TapFn`] together with the stage it is given to.
 #[derive(Clone)]
 pub struct Tap {
+    /// The stage's key in the pipeline definition.
     pub key: Arc<str>,
+    /// The stage's command, as the pipeline definition gives it.
     pub command: Arc<Command>,
+    /// The callback.
     pub tap: Arc<TapFn>,
 }
 
+// [spec:drt:sem:module.forward]
+/// A built command, which a pipeline runs as one of its stages.
+///
+/// A command implements [`forward`](Self::forward), which turns one value
+/// into the values it gives, and [`name`](Self::name). The default
+/// [`forward_stream`](Self::forward_stream) runs `forward` as a stage; a
+/// command that gives its values over time overrides it, as `debug::trickle`
+/// does.
 #[async_trait]
 pub trait CommandRunner: Any
 where
     Self: 'static,
 {
+    /// Runs the command on one value, and gives the values it makes of it.
+    /// `config` is the command's entry, by its key, in the configuration the
+    /// pipeline was created with, or `null` if there is none. An error fails
+    /// the value's input, and the stage carries on with the next. The
+    /// default gives `input` back unchanged.
     async fn forward(
         self: Arc<Self>,
         input: PipelineValue,
@@ -1302,6 +1418,21 @@ where
         Ok(input.into())
     }
 
+    // [spec:drt:def:pipeline.handle.stage+1]
+    // [spec:drt:sem:pipeline.handle.failure]
+    // [spec:drt:req:pipeline.handle.cancel]
+    // [spec:drt:req:pipeline.handle.lossless]
+    // [spec:drt:req:pipeline.config]
+    // [spec:drt:req:pipeline.config.tap]
+    /// Spawns the task that runs the command as a stage. It reads events from
+    /// `input_rx`, runs [`forward`](Self::forward) on each value with
+    /// `config`, and sends what it gives to `output`, each value past `tap`
+    /// first, waiting for room. Every other event goes on as it came. A
+    /// Cancel for an input stops the work in flight for it and drops its
+    /// values still to come; a Close is passed on and ends the task.
+    ///
+    /// The task fails if `input_rx` closes, or if every stage `output` feeds
+    /// has stopped.
     fn forward_stream(
         self: Arc<Self>,
         input_rx: PipelineValueRx,
@@ -1342,7 +1473,7 @@ where
                                         input,
                                         event: PipelineEvent::Error(e),
                                     })
-                                    .map_err(Error::wrap)?;
+                                    .await?;
                                 continue;
                             }
                             Err(Interrupt::Cancelled) => {
@@ -1350,7 +1481,7 @@ where
                                 continue;
                             }
                             Err(Interrupt::Closed) => {
-                                output.send(Envelope::close()).map_err(Error::wrap)?;
+                                output.send(Envelope::close()).await?;
                                 break;
                             }
                         };
@@ -1363,23 +1494,19 @@ where
                                     break;
                                 }
                             }
-                            output
-                                .send(Envelope { input, event })
-                                .map_err(Error::wrap)?;
+                            output.send(Envelope { input, event }).await?;
                         }
                     }
                     PipelineEvent::Close => {
                         tracing::debug!("{name}: received Close");
-                        output.send(Envelope::close()).map_err(Error::wrap)?;
+                        output.send(Envelope::close()).await?;
                         break;
                     }
                     // Finish, Cancel and an upstream Error end this input
                     // downstream too.
                     event => {
                         tracing::trace!("{name}: passing on {event} for input {input}");
-                        output
-                            .send(Envelope { input, event })
-                            .map_err(Error::wrap)?;
+                        output.send(Envelope { input, event }).await?;
                     }
                 }
             }
@@ -1387,73 +1514,13 @@ where
         })
     }
 
+    /// The command's name, `module::command`, for logs.
     fn name(&self) -> &'static str;
 }
 
 #[cfg(test)]
-mod context_tests {
-    use super::*;
+#[cfg(all(feature = "fs", any(feature = "mod-hfst", feature = "mod-cg3")))]
+mod identity_tests;
 
-    #[test]
-    fn audio_buffer_serializes_as_float_wav() {
-        let audio = AudioBuffer {
-            samples: vec![-0.5, 0.25],
-            sample_rate: 22_050,
-            channels: 1,
-            word_timings: vec![AudioWordTiming {
-                word: "test".into(),
-                start_sample: 0,
-                end_sample: 2,
-            }],
-        };
-        let wav = audio.to_wav_bytes().unwrap();
-        let mut reader = hound::WavReader::new(std::io::Cursor::new(wav)).unwrap();
-
-        assert_eq!(reader.spec().sample_rate, 22_050);
-        assert_eq!(reader.spec().channels, 1);
-        assert_eq!(reader.spec().bits_per_sample, 32);
-        assert_eq!(reader.spec().sample_format, hound::SampleFormat::Float);
-        assert_eq!(
-            reader
-                .samples::<f32>()
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap(),
-            audio.samples
-        );
-    }
-
-    #[cfg(feature = "fs")]
-    #[tokio::test]
-    async fn memory_map_file_resolves_asset_and_dev_paths() {
-        let temp = tempfile::tempdir().unwrap();
-        let assets = temp.path().join("assets");
-        std::fs::create_dir(&assets).unwrap();
-        std::fs::write(assets.join("model.bin"), b"asset model").unwrap();
-        std::fs::write(temp.path().join("dev-model.bin"), b"dev model").unwrap();
-
-        let context = Context {
-            data: DataRef::Path(temp.path().to_path_buf()),
-            dev: true,
-            base_path: Some(temp.path().to_path_buf()),
-        };
-
-        let asset = context.memory_map_file("model.bin").await.unwrap();
-        assert_eq!(&*asset.as_slice().unwrap(), b"asset model");
-
-        let dev = context.memory_map_file("@dev-model.bin").await.unwrap();
-        assert_eq!(&*dev.as_slice().unwrap(), b"dev model");
-
-        assert_eq!(
-            context.load_file_optional("model.bin").await.unwrap(),
-            Some(b"asset model".to_vec())
-        );
-        assert_eq!(
-            context.load_file_optional("@dev-model.bin").await.unwrap(),
-            Some(b"dev model".to_vec())
-        );
-        assert_eq!(
-            context.load_file_optional("missing.bin").await.unwrap(),
-            None
-        );
-    }
-}
+#[cfg(test)]
+mod context_tests;

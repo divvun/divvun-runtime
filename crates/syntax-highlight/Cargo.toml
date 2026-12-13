@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0"
 
+[lints]
+workspace = true
+
 [features]
 default = ["terminal"]
 # Highlighting itself, through syntect and its Oniguruma regex engine, which
@@ -20,3 +23,11 @@ once_cell = { version = "1.19", optional = true }
 html-escape = { version = "0.2", optional = true }
 
 [dev-dependencies]
+
+[[example]]
+name = "html_demo"
+required-features = ["html"]
+
+[[example]]
+name = "terminal_demo"
+required-features = ["terminal"]

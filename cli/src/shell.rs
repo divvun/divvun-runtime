@@ -419,6 +419,7 @@ impl Shell {
         Ok(())
     }
 
+    // [spec:drt:sem:cli.highlight]
     /// Prints syntax-highlighted content to stdout.
     /// If color is not supported, prints plain text.
     pub fn print_highlighted_stdout(&mut self, content: &str, syntax: &str) -> std::io::Result<()> {
@@ -436,6 +437,7 @@ impl Shell {
         }
     }
 
+    // [spec:drt:sem:cli.highlight]
     /// Prints syntax-highlighted content to stderr.
     /// If color is not supported, prints plain text.
     pub fn print_highlighted_stderr(&mut self, content: &str, syntax: &str) -> std::io::Result<()> {
