@@ -1,6 +1,7 @@
 {
   "real-override": [{ "id": "real-override" }],
   "msyn-compound": [{ "id": "msyn-compound" }],
+  "msyn-numphrase-sggen": [{ "id": "msyn-numphrase-sggen" }],
   "punct-rihkku": [{ "id": "punct-rihkku" }],
   "msyn-valency-ill": [{ "id": "msyn-valency-ill" }],
   "msyn-sme_interference_neg": [{ "id": "msyn-sme_interference_neg" }],

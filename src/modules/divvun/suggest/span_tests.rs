@@ -152,3 +152,43 @@ async fn suggestwf_combines_across_span_cohorts() -> Result<(), String> {
     }
     combines_suggestwf_across_span(step().await)
 }
+
+fn added_spacing_and_copycohort(seen: Vec<String>) -> Result<(), String> {
+    if seen == ["foo bar", "foo+N"] {
+        Ok(())
+    } else {
+        Err(format!("got {seen:?}"))
+    }
+}
+
+// [spec:drt:req:divvun.suggest.span.blanks+1/test]
+// [spec:drt:req:divvun.suggest.suggestions+2/test]
+#[tokio::test]
+async fn added_ensures_pre_blank_and_drops_copycohort() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let added_mid = concat!(
+            "\"<foo>\"\n",
+            "\t\"foo\" N &err ID:1 R:RIGHT:2\n",
+            "\"<bar>\"\n",
+            "\t\"bar\" N ADDED &err ID:2\n",
+        );
+        let report = plain_report(added_mid, None).await;
+        let suggestion = report
+            .errors
+            .into_iter()
+            .flat_map(|e| e.suggestions)
+            .next()
+            .unwrap_or_default();
+
+        let reading = crate::modules::cg3::Reading {
+            depth: 1,
+            base_form: "foo",
+            tags: vec!["N", "COPYCOHORT:12:rule", "SUGGEST"],
+            removed: false,
+            raw_line: "\t\"foo\" N COPYCOHORT:12:rule SUGGEST",
+        };
+        let parsed = super::proc_subreading(&reading, false);
+        vec![suggestion, parsed.ana]
+    }
+    added_spacing_and_copycohort(step().await)
+}

@@ -4,7 +4,7 @@ fn v(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1/test]
+// [spec:drt:req:divvun.suggest.suggestions+2/test]
 #[test]
 fn drops_non_adjacent_repeats() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -24,7 +24,7 @@ fn drops_non_adjacent_repeats() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1/test]
+// [spec:drt:req:divvun.suggest.suggestions+2/test]
 #[test]
 fn keeps_first_occurrence_position() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -42,7 +42,7 @@ fn keeps_first_occurrence_position() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1/test]
+// [spec:drt:req:divvun.suggest.suggestions+2/test]
 #[test]
 fn leaves_a_list_without_repeats_alone() -> Result<(), String> {
     fn step() -> Vec<String> {

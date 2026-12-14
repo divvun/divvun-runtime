@@ -288,7 +288,7 @@ builds with `mod-divvun`.
 > `utf-8` when they are byte offsets into the UTF-8 text, whatever other
 > string was configured (`"bytes"`, `"utf-32"`, …) and when none was.
 
-> [spec:drt:req:divvun.suggest.suggestions+1]
+> [spec:drt:req:divvun.suggest.suggestions+2]
 > The forms a reading (`divvun.suggest.error-tags`) offers MUST be, for
 > each of its kept parts tagged `SUGGESTWF` (or `&SUGGESTWF`,
 > `@SUGGESTWF`), deepest first, the form of its `"form"S` (or `"<form>"`)
@@ -296,17 +296,20 @@ builds with `mod-divvun`.
 > `@SUGGEST`), the generator's results for the analysis, its kept parts'
 > `lemma+Tag+Tag` joined with `#`, deepest part first. Those tags leave out the error and co-error tags,
 > `R:` and `ID:` tags, `"…"S`, `"<…>"` and `<…>` tags, tags starting with
-> `#`, `@`, `Sem/` or `§`, CG-3 rule-trace tags such as `MAP:` and
-> `SELECT:`, and `SUGGEST`, `SUGGESTWF`, `ADDED`, `COERROR`, `DELETE`,
-> `DROP-PRE-BLANK` and their variants; an analysis with `+?` in it that the
-> generator gives nothing for is looked up again as its first lemma alone.
-> A repeated form MUST be dropped, the first kept. Each form MUST take the
-> casing of the word form of the cohort it replaces: upper-cased for a word
-> form all in upper case, and its first letter upper-cased, the rest left as
-> it is, for one whose only capital is its first letter. A word form all in
-> lower case, of mixed case or with no letters leaves forms as they are,
-> and a reading tagged `<fixedcase>` or `SUGGESTWF` leaves its own forms as
-> they are.
+> `#`, `@`, `Sem/` or `§`, CG-3 rule-trace tags such as `MAP:`, `SELECT:`
+> and `COPYCOHORT:`, and `SUGGEST`, `SUGGESTWF`, `ADDED`, `COERROR`,
+> `DELETE`, `DROP-PRE-BLANK` and their variants; an analysis with `+?` in it
+> that the generator gives nothing for is looked up again as its first lemma
+> alone. A repeated form MUST be dropped, the first kept. Each form MUST
+> take the casing of the word form of the cohort it replaces (an added
+> cohort taking the casing of the first following non-added cohort in the
+> span, and giving its own casing to that cohort if it is not deleted):
+> upper-cased for a word form all in upper case, its first letter
+> upper-cased and the rest left as it is for one whose only capital is its
+> first letter, and its first letter lower-cased for one all in lower case.
+> A word form of mixed case or with no letters leaves forms as they are, and
+> a reading tagged `<fixedcase>` or `SUGGESTWF` leaves its own forms as they
+> are.
 
 > [spec:drt:req:divvun.suggest.weights]
 > Suggestions MUST be ordered by the weights the speller gave them (the
@@ -333,11 +336,12 @@ builds with `mod-divvun`.
 > no error tag; and from a cohort with no alternatives its own word form, in
 > its place (`divvun.suggest-span-cohorts`).
 
-> [spec:drt:req:divvun.suggest.span.blanks]
+> [spec:drt:req:divvun.suggest.span.blanks+1]
 > In each combination, after the span's first cohort, each alternative MUST
-> be put behind its cohort's unescaped blank, except for a cohort added
-> before the blank or tagged `DROP-PRE-BLANK`, whose blank goes after it
-> instead.
+> be put behind its cohort's unescaped blank (or a single space when the
+> cohort is tagged `ADDED`/`&ADDED` and has an empty blank), except for a
+> cohort added before the blank or tagged `DROP-PRE-BLANK`, whose blank goes
+> after it instead; every added cohort MUST put a space after its form.
 
 > [spec:drt:req:divvun.suggest.span.tidy]
 > Each combination MUST have its runs of whitespace made one space and its
@@ -389,7 +393,7 @@ builds with `mod-divvun`.
 > `errors.json` does not map has no entry. `Suggest::message_locales()`
 > MUST list the locales the bundle has a message file for, sorted.
 
-> [spec:drt:req:divvun.suggest.libdivvun-parity+1]
+> [spec:drt:req:divvun.suggest.libdivvun-parity+2]
 > `divvun.suggest` MUST give the text, errors, spans, messages and
 > suggestions libdivvun's `divvun-suggest --json` gives for each of
 > libdivvun's suggest regression fixtures, with the fixtures' `errors.xml`
@@ -398,6 +402,4 @@ builds with `mod-divvun`.
 > `errors.json` maps libdivvun's to (`divvun.suggest.errors-json`). Where
 > this specification departs from libdivvun on purpose, it MUST give what
 > the specification says instead: a `SUGGESTWF` form keeps the casing it is
-> written in (`divvun.suggest.suggestions`), and an error tag of a cohort
-> that a `LEFT`, `RIGHT` or `DELETE`*n* relation of another cohort with that
-> tag points at becomes a co-error tag (`divvun.suggest.error-tags`).
+> written in (`divvun.suggest.suggestions`).

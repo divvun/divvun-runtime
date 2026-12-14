@@ -7,6 +7,9 @@ real-override = cake instead of cheese
 msyn-compound = Compound error
     .desc = should be one word
 
+msyn-numphrase-sggen = Numeralphrase should be in genitive case
+    .desc = Long descriprion for the word "{$1}"
+
 punct-rihkku = Missing comma
     .desc = comma
 

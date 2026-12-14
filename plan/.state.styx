@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-14T15:50:40.403819Z
+last_sync_at 2026-12-14T16:12:06.068861Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -132,7 +132,7 @@ rule_versions (
     {id drt:req:divvun.suggest.blank-lines, version 1}
     {id drt:req:divvun.suggest.cg-format, version 0}
     {id drt:req:divvun.suggest.errors-json, version 0}
-    {id drt:req:divvun.suggest.libdivvun-parity, version 1}
+    {id drt:req:divvun.suggest.libdivvun-parity, version 2}
     {id drt:req:divvun.suggest.locale-fallback, version 0}
     {id drt:req:divvun.suggest.message-files-errors, version 0}
     {id drt:req:divvun.suggest.messages, version 1}
@@ -142,9 +142,9 @@ rule_versions (
     {id drt:req:divvun.suggest.relations-multi, version 0}
     {id drt:req:divvun.suggest.span, version 3}
     {id drt:req:divvun.suggest.span.alternatives, version 1}
-    {id drt:req:divvun.suggest.span.blanks, version 0}
+    {id drt:req:divvun.suggest.span.blanks, version 1}
     {id drt:req:divvun.suggest.span.tidy, version 0}
-    {id drt:req:divvun.suggest.suggestions, version 1}
+    {id drt:req:divvun.suggest.suggestions, version 2}
     {id drt:req:divvun.suggest.suggestwf-span, version 3}
     {id drt:req:divvun.suggest.weights, version 0}
     {id drt:req:ffi.abi.documented, version 0}
@@ -480,6 +480,7 @@ assertions (
     {id tests.shape.round2-tests, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:41:14.409241Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
     {id fixes.suggest-combine-suggestwf, kind @complete, author "brendan@necessary.nu", at 2026-12-14T14:37:47.464633Z}
+    {id hardening.modules.suggest.upstream-parity, kind @complete, author "brendan@necessary.nu", at 2026-12-14T16:12:06.367662Z}
 )
 
 impl_evidence (

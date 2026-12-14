@@ -415,12 +415,54 @@ impl Cohort {
 enum AddedStatus {
     #[default]
     NotAdded,
+    AddedEnsureBlanks,
     AddedAfterBlank,
     AddedBeforeBlank,
 }
 
+const CG_META_PREFIXES: &[&str] = &[
+    "#",
+    "@",
+    "Sem/",
+    "§",
+    "<",
+    "ADD:",
+    "PROTECT:",
+    "UNPROTECT:",
+    "MAP:",
+    "REPLACE:",
+    "SELECT:",
+    "REMOVE:",
+    "IFF:",
+    "APPEND:",
+    "SUBSTITUTE:",
+    "REMVARIABLE:",
+    "SETVARIABLE:",
+    "DELIMIT:",
+    "MATCH:",
+    "SETPARENT:",
+    "SETCHILD:",
+    "ADDRELATION",
+    "SETRELATION",
+    "REMRELATION",
+    "ADDRELATIONS",
+    "SETRELATIONS",
+    "REMRELATIONS",
+    "MOVE:",
+    "MOVE-AFTER:",
+    "MOVE-BEFORE:",
+    "SWITCH:",
+    "REMCOHORT:",
+    "UNMAP:",
+    "COPY:",
+    "COPYCOHORT:",
+    "ADDCOHORT",
+    "EXTERNAL",
+    "REOPEN-MAPPINGS:",
+];
+
 // [spec:drt:def:divvun.suggest.error-tags+1]
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 // [spec:drt:req:divvun.suggest.weights]
 fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Reading {
     let mut r = Reading::default();
@@ -451,7 +493,7 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
             // &SUGGESTWF kept for backward-compatibility
             r.suggestwf = true;
         } else if *tag == "&ADDED" || *tag == "ADDED" {
-            r.added = AddedStatus::AddedAfterBlank; // C++ uses AddedEnsureBlanks, but we'll use AddedAfterBlank
+            r.added = AddedStatus::AddedEnsureBlanks;
         } else if *tag == "&ADDED-AFTER-BLANK" || *tag == "ADDED-AFTER-BLANK" {
             r.added = AddedStatus::AddedAfterBlank;
         } else if *tag == "&ADDED-BEFORE-BLANK" || *tag == "ADDED-BEFORE-BLANK" {
@@ -497,43 +539,9 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
         } else if let Some(errtype) = tag.strip_prefix('&') {
             // Regular errtype
             r.errtypes.insert(errtype.to_string());
-        } else if tag.starts_with("#")
-            || tag.starts_with("@")
-            || tag.starts_with("Sem/")
-            || tag.starts_with("§")
-            || tag.starts_with("<")
-            || tag.starts_with("ADD:")
-            || tag.starts_with("PROTECT:")
-            || tag.starts_with("UNPROTECT:")
-            || tag.starts_with("MAP:")
-            || tag.starts_with("REPLACE:")
-            || tag.starts_with("SELECT:")
-            || tag.starts_with("REMOVE:")
-            || tag.starts_with("IFF:")
-            || tag.starts_with("APPEND:")
-            || tag.starts_with("SUBSTITUTE:")
-            || tag.starts_with("REMVARIABLE:")
-            || tag.starts_with("SETVARIABLE:")
-            || tag.starts_with("DELIMIT:")
-            || tag.starts_with("MATCH:")
-            || tag.starts_with("SETPARENT:")
-            || tag.starts_with("SETCHILD:")
-            || tag.starts_with("ADDRELATION")
-            || tag.starts_with("SETRELATION")
-            || tag.starts_with("REMRELATION")
-            || tag.starts_with("ADDRELATIONS")
-            || tag.starts_with("SETRELATIONS")
-            || tag.starts_with("REMRELATIONS")
-            || tag.starts_with("MOVE:")
-            || tag.starts_with("MOVE-AFTER:")
-            || tag.starts_with("MOVE-BEFORE:")
-            || tag.starts_with("SWITCH:")
-            || tag.starts_with("REMCOHORT:")
-            || tag.starts_with("UNMAP:")
-            || tag.starts_with("COPY:")
-            || tag.starts_with("ADDCOHORT")
-            || tag.starts_with("EXTERNAL")
-            || tag.starts_with("REOPEN-MAPPINGS:")
+        } else if CG_META_PREFIXES
+            .iter()
+            .any(|prefix| tag.starts_with(prefix))
         {
             // These are CG meta-tags that don't go into the generator
             // Skip them
@@ -560,7 +568,7 @@ fn proc_subreading(reading: &cg3::Reading, generate_all_readings: bool) -> Readi
 }
 
 // [spec:drt:def:divvun.suggest.error-tags+1]
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 // [spec:drt:req:divvun.suggest.per-reading]
 // [spec:drt:req:divvun.suggest.relations-multi]
 // [spec:drt:req:divvun.suggest.weights]
@@ -620,7 +628,7 @@ fn proc_reading(
     Some(r)
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 // [spec:drt:req:divvun.suggest.cg-format]
 /// Group a cohort's flat, depth-tagged readings into analyses: a depth-1
 /// reading starts a new analysis, deeper readings are its compound parts.
@@ -639,7 +647,7 @@ fn group_readings(cohort: &cg3::Cohort) -> Vec<Vec<usize>> {
     groups
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 // [spec:drt:req:divvun.suggest.cg-format]
 /// Build a group's full (possibly compound) analysis — innermost compound part
 /// first, head last, joined with '#' — and generate its surface forms. Returns
@@ -876,7 +884,7 @@ enum Casing {
     Mixed,
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 fn get_casing(input: &str) -> Casing {
     if input.is_empty() {
         return Casing::Mixed;
@@ -914,7 +922,7 @@ fn get_casing(input: &str) -> Casing {
     }
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 // [spec:drt:req:divvun.suggest.span.tidy]
 /// Drop repeated suggestions, keeping the first occurrence in place.
 ///
@@ -956,7 +964,7 @@ fn order_by_weight<T: Clone>(items: &mut [(Option<f64>, T)]) {
     }
 }
 
-// [spec:drt:req:divvun.suggest.suggestions+1]
+// [spec:drt:req:divvun.suggest.suggestions+2]
 fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
     if fixedcase {
         return input.to_string();
@@ -973,13 +981,20 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
             chars.into_iter().collect()
         }
         Casing::Upper => input.to_uppercase(),
-        Casing::Lower | Casing::Mixed => input.to_string(),
+        Casing::Lower => {
+            let mut chars = input.chars();
+            match chars.next() {
+                Some(first) => format!("{}{}", first.to_lowercase(), chars.as_str()),
+                None => String::new(),
+            }
+        }
+        Casing::Mixed => input.to_string(),
     }
 }
 
 // [spec:drt:req:divvun.suggest.span+3]
 // [spec:drt:req:divvun.suggest.span.alternatives+1]
-// [spec:drt:req:divvun.suggest.span.blanks]
+// [spec:drt:req:divvun.suggest.span.blanks+1]
 // [spec:drt:req:divvun.suggest.span.tidy]
 // [spec:drt:req:divvun.suggest-span-cohorts]
 // [spec:drt:req:divvun.suggest.suggestwf-span+3]
@@ -1012,9 +1027,10 @@ fn build_squiggle_replacement(
 
     let mut reps = vec![String::new()];
     let mut prev_added_before_blank = String::new();
+    let mut added_casing: Option<Casing> = None;
     for i in i_left..=i_right {
         let trg = &sentence.cohorts[i];
-        let casing = get_casing(&trg.form);
+        let mut casing = get_casing(&trg.form);
         tracing::debug!("Form: '{}' detected casing: {:?}", trg.form, casing);
 
         tracing::trace!("i=\t{}", i);
@@ -1028,7 +1044,21 @@ fn build_squiggle_replacement(
             rep_this_trg.push(String::new());
             tracing::trace!("\t\tdelete=\t{}", trg.form);
         }
+
+        if trg.added != AddedStatus::NotAdded {
+            for right_of_trg in &sentence.cohorts[i..=i_right] {
+                if right_of_trg.added == AddedStatus::NotAdded {
+                    added_casing = Some(casing);
+                    casing = get_casing(&right_of_trg.form);
+                    break;
+                }
+            }
+        } else if !del && let Some(prev_casing) = added_casing.take() {
+            casing = prev_casing;
+        }
+
         let mut added_before_blank = false;
+        let mut fixedcase = false;
         let applies_deletion = trg.id == src.id && src_applies_deletion;
         let mut trg_beg = trg.pos;
         let mut trg_end = trg.pos + trg.form.len();
@@ -1077,30 +1107,37 @@ fn build_squiggle_replacement(
                     tracing::trace!("\t\tsform=\t'{}'", sf);
                 }
             }
+            fixedcase |= tr.fixedcase;
         }
         order_by_weight(&mut weighted);
         rep_this_trg.extend(weighted.into_iter().map(|(_, form)| form));
+        if rep_this_trg.is_empty() {
+            rep_this_trg.push(with_casing(
+                fixedcase,
+                casing,
+                trg.form.trim_end_matches('"'),
+            ));
+        }
         beg = std::cmp::min(beg, trg_beg);
         end = std::cmp::max(end, trg_end);
         let mut reps_next = vec![];
+        let ensure_pre_blank = trg.added == AddedStatus::AddedEnsureBlanks;
+        let post_blank = if trg.added != AddedStatus::NotAdded {
+            " "
+        } else {
+            ""
+        };
         for rep in &reps {
             // Prepend blank unless at left edge or we have a drop_pre_blank/added_before_blank condition
-            let pre_blank = if i == i_left || added_before_blank {
+            let pre_blank = if i == i_left || added_before_blank || r.drop_pre_blank {
                 String::new()
+            } else if ensure_pre_blank && trg.pre_blank.is_empty() {
+                " ".to_string()
             } else {
                 format!("{}{}", prev_added_before_blank, trg.pre_blank)
             };
-            if rep_this_trg.is_empty() {
-                reps_next.push(format!(
-                    "{}{}{}",
-                    rep,
-                    pre_blank,
-                    trg.form.trim_end_matches('"')
-                ));
-            } else {
-                for form in &rep_this_trg {
-                    reps_next.push(format!("{}{}{}", rep, pre_blank, form));
-                }
+            for form in &rep_this_trg {
+                reps_next.push(format!("{}{}{}{}", rep, pre_blank, form, post_blank));
             }
         }
         reps = reps_next;
@@ -1388,13 +1425,7 @@ impl<'a> Suggester<'a> {
         text: &str,
     ) -> Option<GrammarErr> {
         tracing::debug!("COHORT ERRS: {text:?}");
-        if c.is_empty()
-            || matches!(
-                c.added,
-                AddedStatus::AddedAfterBlank | AddedStatus::AddedBeforeBlank
-            )
-            || self.ignores.matches(cg3_tag)
-        {
+        if c.is_empty() || c.added != AddedStatus::NotAdded || self.ignores.matches(cg3_tag) {
             return None;
         }
 
@@ -1411,6 +1442,7 @@ impl<'a> Suggester<'a> {
             if !r.errtypes.is_empty() && !r.errtypes.contains(cg3_tag) {
                 continue;
             }
+            let mut reading_args: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for (rel_name, target_id) in &r.rels {
                 // $1 is reserved for the error form, even if a "$1" relation exists.
                 if rel_name == "$1" || !MSG_TEMPLATE_REL.is_match(rel_name) {
@@ -1424,10 +1456,13 @@ impl<'a> Suggester<'a> {
                 };
                 // Relation "$2" fills Fluent variable "2".
                 let arg_key = rel_name.trim_start_matches('$').to_string();
-                template_args
+                reading_args
                     .entry(arg_key)
                     .or_default()
                     .push(target.form.clone());
+            }
+            for (key, forms) in reading_args {
+                template_args.entry(key).or_insert(forms);
             }
         }
         for (key, forms) in &template_args {
@@ -1568,7 +1603,7 @@ impl<'a> Suggester<'a> {
     }
 
     // [spec:drt:sem:divvun.suggest+3]
-    // [spec:drt:req:divvun.suggest.libdivvun-parity+1]
+    // [spec:drt:req:divvun.suggest.libdivvun-parity+2]
     // [spec:drt:req:divvun.suggest.blank-lines+1]
     // [spec:drt:req:divvun.suggest.added-blank]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {

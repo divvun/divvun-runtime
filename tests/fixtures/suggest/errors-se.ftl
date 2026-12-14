@@ -6,6 +6,9 @@ real-override = gáhkku iige vuostá
 
 msyn-compound = Orru leahkime goallossátni
 
+msyn-numphrase-sggen = Tállabáhko ij la rievtes hámen
+    .desc = Substantiiva "{$1}", tállabáhko "{$2}", valla demonstratiiva "{$3}" la boasto hámen
+
 punct-rihkku = Rihkku
     .desc = rihkku
 

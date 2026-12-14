@@ -25,11 +25,7 @@ const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sugg
 ///
 /// - `casing`: a `SUGGESTWF` form keeps the casing it is written in
 ///   (`divvun.suggest.suggestions`), where libdivvun recases it.
-/// - `multiple-alternatives-crossing`: `soaitá` and `boađán` point at each
-///   other with error tags both have, so `soaitá`'s, the first, make
-///   `boađán`'s co-error tags (`divvun.suggest.error-tags`), as later
-///   versions of libdivvun do; `boađán` gives no error of its own.
-const DELIBERATE: &[&str] = &["casing", "multiple-alternatives-crossing"];
+const DELIBERATE: &[&str] = &["casing"];
 
 /// The text of the fixture file `name`.
 fn fixture(name: &str) -> String {
@@ -166,9 +162,9 @@ fn expected(name: &str, errors: &serde_json::Map<String, Value>) -> Value {
 fn gives_libdivvun_results(given: BTreeMap<String, Value>) -> Result<(), String> {
     let errors: Value = serde_json::from_str(&fixture("errors.json")).unwrap();
     let errors = errors.as_object().unwrap();
-    if given.len() != 44 {
+    if given.len() != 48 {
         return Err(format!(
-            "libdivvun has 44 suggest fixtures, not {}",
+            "libdivvun has 48 suggest fixtures, not {}",
             given.len()
         ));
     }
@@ -186,7 +182,7 @@ fn gives_libdivvun_results(given: BTreeMap<String, Value>) -> Result<(), String>
     }
 }
 
-// [spec:drt:req:divvun.suggest.libdivvun-parity+1/test]
+// [spec:drt:req:divvun.suggest.libdivvun-parity+2/test]
 // [spec:drt:sem:divvun.suggest+3/test]
 // [spec:drt:req:divvun.suggest.per-reading/test]
 // [spec:drt:req:divvun.suggest.relations-multi/test]
@@ -194,10 +190,10 @@ fn gives_libdivvun_results(given: BTreeMap<String, Value>) -> Result<(), String>
 // [spec:drt:req:divvun.suggest.messages+1/test]
 // [spec:drt:req:divvun.suggest.span+3/test]
 // [spec:drt:req:divvun.suggest.span.alternatives+1/test]
-// [spec:drt:req:divvun.suggest.span.blanks/test]
+// [spec:drt:req:divvun.suggest.span.blanks+1/test]
 // [spec:drt:req:divvun.suggest.span.tidy/test]
 // [spec:drt:req:divvun.suggest.suggestwf-span+3/test]
-// [spec:drt:req:divvun.suggest.suggestions+1/test]
+// [spec:drt:req:divvun.suggest.suggestions+2/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn libdivvun_fixtures_give_libdivvun_results() -> Result<(), String> {
     async fn step() -> BTreeMap<String, Value> {
