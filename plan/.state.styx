@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-14T14:38:25.819601Z
+last_sync_at 2026-12-14T15:50:40.403819Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -381,6 +381,7 @@ derived_priorities (
     {id hardening.modules.suggest.per-reading, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.suggest.relations-multi, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.suggest.suggestwf-span, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.modules.suggest.upstream-parity, priority 8, derived_at 2026-12-14T15:50:40.403819Z}
     {id hardening.modules.suggest.weights, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.suggestion-order, priority 1, derived_at 2026-12-09T14:24:31.436137Z}
     {id hardening.modules.trickle-args, priority 2, derived_at 2026-11-21T13:51:46.272446Z}

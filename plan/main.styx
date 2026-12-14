@@ -1744,6 +1744,21 @@ children (
                                     }
                                 )
                             }
+
+                            {
+                                id hardening.modules.suggest.upstream-parity
+                                title "Port remaining upstream libdivvun suggest features (AddedEnsureBlanks, ADDED casing swap, COPYCOHORT) and sync the last 4 suggest fixtures"
+                                kind @feat
+                                deps (hardening.modules.suggest.parity fixes.suggest-combine-suggestwf)
+                                log (
+                                    {
+                                        at 2026-12-14T15:50:40.251692Z
+                                        author "brendan@necessary.nu"
+                                        kind @note
+                                        text "Audit against upstream divvun/libdivvun HEAD (79f0a3a, 2026-10-14). Already implemented: DELETE tag shorthand (5c03ee5), ADDED/ADDED-AFTER-BLANK/ADDED-BEFORE-BLANK without & (c5eb75c, 0d4ff7d), demote_error_to_coerror (4d079f2), and combining SUGGESTWF with DROP-PRE-BLANK (9ec735c, 84bc7bc). Remaining gaps: (1) AddedEnsureBlanks spacing: ensure space before when pre_blank is empty and append post_blank space after added cohorts (2d7d19b, 79f0a3a); (2) ADDED casing swap: added cohort takes casing from first following non-added cohort, which receives the added cohort's casing, and Casing::Lower lowercases first char unless fixedcase/suggestwf (9496db4, c33489a); (3) ignore COPYCOHORT: trace tags in CG_TAG_TYPE (019bf9b); (4) sync the last 4 upstream test/suggest fixtures (demote-err-to-co, move, move-after, multiple-alternatives-co) plus generator.strings/errors.xml entries and reconcile expected.multiple-alternatives-crossing.json."
+                                    }
+                                )
+                            }
                         )
                         log (
                             {
