@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-14T16:12:06.068861Z
+last_sync_at 2026-12-14T16:19:13.84952Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -1049,7 +1049,7 @@ impl_evidence (
     ), covered_claims (
         {impl_name main, rule drt:req:divvun.suggest.libdivvun-parity}
     ), rule_versions_seen (
-        {id drt:req:divvun.suggest.libdivvun-parity, version 1}
+        {id drt:req:divvun.suggest.libdivvun-parity, version 2}
     )}
     {id hardening.modules.suggest.per-reading, covered_rules (
         drt:req:divvun.suggest.per-reading
