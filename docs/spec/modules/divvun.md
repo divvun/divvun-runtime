@@ -321,7 +321,7 @@ builds with `mod-divvun`.
 > text, and one added before the blank sits at the end of the cohort before
 > it.
 
-> [spec:drt:req:divvun.suggest.span.alternatives]
+> [spec:drt:req:divvun.suggest.span.alternatives+1]
 > An error's suggestions MUST be, for each of the readings
 > `divvun.suggest.span` widens it by, every combination, left to right, of
 > one alternative from each cohort of its span: the empty string from a
@@ -331,9 +331,7 @@ builds with `mod-divvun`.
 > readings that carry the error's tag or co-error tag and change something
 > (are added, offer forms, or delete), else of its readings with that tag or
 > no error tag; and from a cohort with no alternatives its own word form, in
-> its place (`divvun.suggest-span-cohorts`). A reading's suggestions are
-> these combinations unless `divvun.suggest.suggestwf-span` makes them its
-> `SUGGESTWF` forms.
+> its place (`divvun.suggest-span-cohorts`).
 
 > [spec:drt:req:divvun.suggest.span.blanks]
 > In each combination, after the span's first cohort, each alternative MUST
@@ -355,15 +353,13 @@ builds with `mod-divvun`.
 > A cohort's relations MUST keep every target of a relation name: two
 > `R:LEFT:n` tags on one reading both widen the error and both supply forms.
 
-> [spec:drt:req:divvun.suggest.suggestwf-span+2]
-> A `SUGGESTWF` form of the error's own cohort is a correction of the whole
-> span, as libdivvun's `reps_suggestwf` has it: when the alternatives the
-> error's cohort gives for a reading with the error's tag
-> (`divvun.suggest.span.alternatives`) include forms of readings tagged
-> `SUGGESTWF`, those forms, in the order they come and as they are written,
-> MUST be that reading's suggestions instead of the combinations over its
-> span, so that no word of the span is repeated after them. A `SUGGESTWF` form of another
-> cohort of the span MUST be an alternative of that cohort like any other.
+> [spec:drt:req:divvun.suggest.suggestwf-span+3]
+> A `SUGGESTWF` form, whether on the error's own cohort or on another cohort
+> of the span, MUST be treated as an alternative of its own cohort and
+> combined with the other cohorts of the span
+> (`divvun.suggest.span.alternatives`), keeping its literal casing
+> (`divvun.suggest.suggestions`). It MUST NOT discard the combinations over
+> the rest of the span.
 
 > [spec:drt:req:divvun.suggest.overlap]
 > Errors that overlap MUST each be widened over the other: an error that

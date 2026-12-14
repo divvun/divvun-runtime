@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-06T22:33:41.142726Z
+last_sync_at 2026-12-14T14:37:47.172924Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -141,11 +141,11 @@ rule_versions (
     {id drt:req:divvun.suggest.preferences, version 0}
     {id drt:req:divvun.suggest.relations-multi, version 0}
     {id drt:req:divvun.suggest.span, version 3}
-    {id drt:req:divvun.suggest.span.alternatives, version 0}
+    {id drt:req:divvun.suggest.span.alternatives, version 1}
     {id drt:req:divvun.suggest.span.blanks, version 0}
     {id drt:req:divvun.suggest.span.tidy, version 0}
     {id drt:req:divvun.suggest.suggestions, version 1}
-    {id drt:req:divvun.suggest.suggestwf-span, version 2}
+    {id drt:req:divvun.suggest.suggestwf-span, version 3}
     {id drt:req:divvun.suggest.weights, version 0}
     {id drt:req:ffi.abi.documented, version 0}
     {id drt:req:ffi.abi.nullable, version 0}
@@ -325,6 +325,7 @@ derived_priorities (
     {id fixes.runtime-forward, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.sentences-mode, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.spell-suggest, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
+    {id fixes.suggest-combine-suggestwf, priority 7, derived_at 2026-12-14T14:37:47.172924Z}
     {id fixes.suggest-encoding, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.suggest-ignore, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.suggest-span, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
@@ -477,6 +478,7 @@ assertions (
     {id tests.shape.round2-crate, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:42:58.817046Z}
     {id tests.shape.round2-tests, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:41:14.409241Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
+    {id fixes.suggest-combine-suggestwf, kind @complete, author "brendan@necessary.nu", at 2026-12-14T14:37:47.464633Z}
 )
 
 impl_evidence (

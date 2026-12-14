@@ -1088,6 +1088,29 @@ children (
                     }
                 )
             }
+
+            {
+                id fixes.suggest-combine-suggestwf
+                title "Combine SUGGESTWF forms with other cohorts across the span instead of replacing reps (#58)"
+                kind @fix
+                deps (hardening.modules.suggest.suggestwf-span modules.divvun)
+                sealed true
+                log (
+                    {
+                        at 2026-12-14T14:27:56.68227Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-14T14:37:47.464633Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
         )
     }
 

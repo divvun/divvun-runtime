@@ -16,6 +16,9 @@ msyn-sme_interference_neg = sme interference neg
 
 msyn-valency-acc = accusative instead of nominative
 
+msyn-demphrase-congruence-pline = pline
+    .desc = pline
+
 msyn-valency-loc-com = msyn thing
     .desc = wrong word
 

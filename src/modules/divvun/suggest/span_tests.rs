@@ -92,3 +92,63 @@ async fn errors_that_only_touch_keep_their_own_spans() -> Result<(), String> {
     }
     keep_their_own_spans(step().await)
 }
+
+fn combines_suggestwf_across_span(seen: Vec<Vec<String>>) -> Result<(), String> {
+    let want = vec![
+        vec!["”guolli".to_string(), "”golli".to_string()],
+        vec!["7,5 miljárdda ruvnnuin".to_string()],
+        vec!["id.".to_string()],
+    ];
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("suggestions {seen:?}, want {want:?}"))
+    }
+}
+
+// [spec:drt:req:divvun.suggest.suggestwf-span+3/test]
+// [spec:drt:req:divvun.suggest.span.alternatives+1/test]
+#[tokio::test]
+async fn suggestwf_combines_across_span_cohorts() -> Result<(), String> {
+    async fn step() -> Vec<Vec<String>> {
+        let quote_and_typo = concat!(
+            "\"<\\\">\"\n",
+            "\t\"\\\"\" PUNCT <firstCohort> &punct-aistton-left ID:1 R:RIGHT:2\n",
+            "\t\"\\\"\" PUNCT <firstCohort> \"”\"S SUGGESTWF &punct-aistton-left ID:1 R:RIGHT:2\n",
+            "\"<goulli>\"\n",
+            "\t\"guolli\" N Sg Nom <W:53.4> <spelled> \"guolli\"S COERROR SUGGESTWF &punct-aistton-left ID:2\n",
+            "\t\"golli\" N Sg Nom <W:57.6> <spelled> \"golli\"S COERROR SUGGESTWF &punct-aistton-left ID:2\n",
+            "\"<.>\"\n",
+            "\t\".\" CLB <LastCohort>\n",
+        );
+        let central_in_wider_span = concat!(
+            "\"<7,5>\"\n",
+            "\t\"7,5\" Num Sg Nom ID:1\n",
+            ": \n",
+            "\"<milljárdda>\"\n",
+            "\t\"miljárdda\" N Sg Nom <spelled> \"miljárdda\"S SUGGESTWF &msyn-numphrase-sgcom ID:2 R:LEFT:1 R:RIGHT:3\n",
+            ": \n",
+            "\"<ruvnnuin>\"\n",
+            "\t\"ruvdno\" N Sg Com ID:3\n",
+        );
+        let split_double_stop = concat!(
+            "\"<id>\"\n",
+            "\t\"id\" N ABBR Sg Nom \"id\"S SUGGESTWF &punct-double-stop ID:3 R:RIGHT:4\n",
+            "\"<..>\"\n",
+            "\t\".\" CLB Err/Orth COERROR \".\"S SUGGESTWF &punct-double-stop ID:4\n",
+        );
+
+        let mut out = Vec::new();
+        for input in [quote_and_typo, central_in_wider_span, split_double_stop] {
+            let report = plain_report(input, None).await;
+            let suggestions = report
+                .errors
+                .into_iter()
+                .flat_map(|e| e.suggestions)
+                .collect();
+            out.push(suggestions);
+        }
+        out
+    }
+    combines_suggestwf_across_span(step().await)
+}

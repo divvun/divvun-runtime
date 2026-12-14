@@ -789,7 +789,7 @@ fn squiggle_bounds(
     (left, right)
 }
 
-// [spec:drt:req:divvun.suggest.span.alternatives]
+// [spec:drt:req:divvun.suggest.span.alternatives+1]
 /**
  * Return the readings of Cohort trg that have ErrId err_id and apply
  * some change; fallback to all the readings if no match.
@@ -823,7 +823,7 @@ fn readings_with_errtype(trg: &Cohort, err_id: &str, applies_deletion: bool) -> 
     }
 }
 
-// [spec:drt:req:divvun.suggest.span.alternatives]
+// [spec:drt:req:divvun.suggest.span.alternatives+1]
 /**
  * CG relations unfortunately go from Cohort to Cohort. But we may
  * have several readings on one cohort with different error tags, only
@@ -978,11 +978,11 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
 }
 
 // [spec:drt:req:divvun.suggest.span+3]
-// [spec:drt:req:divvun.suggest.span.alternatives]
+// [spec:drt:req:divvun.suggest.span.alternatives+1]
 // [spec:drt:req:divvun.suggest.span.blanks]
 // [spec:drt:req:divvun.suggest.span.tidy]
 // [spec:drt:req:divvun.suggest-span-cohorts]
-// [spec:drt:req:divvun.suggest.suggestwf-span+2]
+// [spec:drt:req:divvun.suggest.suggestwf-span+3]
 // [spec:drt:req:divvun.suggest.blank-lines+1]
 fn build_squiggle_replacement(
     r: &Reading,
@@ -1011,9 +1011,6 @@ fn build_squiggle_replacement(
     tracing::trace!("right=\t{}", i_right);
 
     let mut reps = vec![String::new()];
-    // The SUGGESTWF forms of the error's own cohort, each a correction of the
-    // whole span: when there are any, they are the suggestions, not `reps`.
-    let mut reps_suggestwf = vec![];
     let mut prev_added_before_blank = String::new();
     for i in i_left..=i_right {
         let trg = &sentence.cohorts[i];
@@ -1036,8 +1033,8 @@ fn build_squiggle_replacement(
         let mut trg_beg = trg.pos;
         let mut trg_end = trg.pos + trg.form.len();
         // Collected with their reading's <W:> so the list can be put in weight
-        // order below (see order_by_weight), and whether it is SUGGESTWF's.
-        let mut weighted: Vec<(Option<f64>, (String, bool))> = vec![];
+        // order below (see order_by_weight).
+        let mut weighted: Vec<(Option<f64>, String)> = vec![];
         for tr in readings_with_errtype(trg, err_id, applies_deletion) {
             tracing::trace!("tr.line=\t{}", tr.line);
 
@@ -1075,21 +1072,14 @@ fn build_squiggle_replacement(
                     // them back to match the input, or the case-only fix is lost (#44).
                     let form_with_casing = with_casing(tr.fixedcase || tr.suggestwf, casing, sf);
                     tracing::debug!("After casing: '{}'", form_with_casing);
-                    weighted.push((tr.weight, (form_with_casing, tr.suggestwf)));
+                    weighted.push((tr.weight, form_with_casing));
 
                     tracing::trace!("\t\tsform=\t'{}'", sf);
                 }
             }
         }
         order_by_weight(&mut weighted);
-        for (_, (form, suggestwf)) in weighted {
-            if suggestwf && i == i_c {
-                reps_suggestwf.push(form.clone());
-            } else if suggestwf {
-                tracing::warn!("Saw SUGGESTWF on non-central (co-)cohort, ignoring");
-            }
-            rep_this_trg.push(form);
-        }
+        rep_this_trg.extend(weighted.into_iter().map(|(_, form)| form));
         beg = std::cmp::min(beg, trg_beg);
         end = std::cmp::max(end, trg_end);
         let mut reps_next = vec![];
@@ -1132,11 +1122,7 @@ fn build_squiggle_replacement(
     for sf in &reps {
         tracing::debug!("reps sf=\t'{}'\t{},{}", sf, beg, end);
     }
-    if reps_suggestwf.is_empty() {
-        Some(((beg, end), reps))
-    } else {
-        Some(((beg, end), reps_suggestwf))
-    }
+    Some(((beg, end), reps))
 }
 
 // [spec:drt:req:divvun.suggest.blank-lines+1]

@@ -16,6 +16,9 @@ msyn-sme_interference_neg = davvi interference neg
 msyn-valency-acc = akkusatiiva iige nominatiiva
     .desc = illatiiva iige nominatiiva
 
+msyn-demphrase-congruence-pline = pline
+    .desc = pline
+
 msyn-valency-loc-com = msyn thingy
     .desc = boasttut sátni
 
