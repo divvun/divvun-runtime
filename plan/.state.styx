@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-14T14:37:47.172924Z
+last_sync_at 2026-12-14T14:38:25.819601Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -1068,7 +1068,7 @@ impl_evidence (
     ), covered_claims (
         {impl_name main, rule drt:req:divvun.suggest.suggestwf-span}
     ), rule_versions_seen (
-        {id drt:req:divvun.suggest.suggestwf-span, version 2}
+        {id drt:req:divvun.suggest.suggestwf-span, version 3}
     )}
     {id hardening.modules.suggest.weights, covered_rules (
         drt:req:divvun.suggest.weights
