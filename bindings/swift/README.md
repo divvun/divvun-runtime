@@ -11,6 +11,10 @@ let pipeline = try bundle.create()
 print(try pipeline.forward("Mun leat dás.").string)
 ```
 
+An iOS app takes the package `bindings/ios` builds from these sources, which
+has the runtime built in and needs nothing below. This one is for macOS, and
+is built by Swift 6 (Xcode 16) or later.
+
 ## The native library
 
 The package links `libdivvun_runtime`, which `crates/divvun-runtime-ffi`
@@ -51,10 +55,14 @@ or link the static `libdivvun_runtime.a` instead.
 
 A `PipelineBundle` is a loaded bundle: a `.drb` archive
 (`PipelineBundle.fromBundle`) or an unpacked bundle directory
-(`PipelineBundle.fromPath`). `create(config:)` starts its pipeline, a
-`PipelineHandle`, and `forward` runs an input through it. Both are freed
+(`PipelineBundle.fromPath`). `fromBundle(_:pipeline:)` loads a pipeline other
+than the default one, and `fromBundle(_:member:pipeline:)` reads an archive
+in place inside another, such as a package's box. `create(config:)` starts
+its pipeline, a `PipelineHandle`, and `forward` runs an input through it;
+`forwardLatest` does so in place of the inputs before it. Both are freed
 when the last reference to them goes, and both may be used from any number
-of threads at once. Every failure the runtime reports is a
+of threads at once. A `Speller` is a proofing bundle's `speller` pipeline
+with typed answers, and a `CursorContext` the words around a cursor. Every failure the runtime reports is a
 `DivvunRuntimeError`, with the runtime's message.
 
 `create(config:)` takes each command's configuration by the command's name

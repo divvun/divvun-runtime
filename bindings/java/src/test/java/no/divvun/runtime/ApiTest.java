@@ -56,16 +56,17 @@ class ApiTest {
         return names;
     }
 
-    // [spec:drt:def:java+1/test]
+    // [spec:drt:def:java+2/test]
     @Test
-    void theApiIsFourPublicTypes() throws Exception {
+    void theApiIsSevenPublicTypes() throws Exception {
         Set<Class<?>> api = classesBeside(Bundle.class);
         assertEquals(
-                Set.of("Bundle", "DivvunRuntimeException", "PipelineHandle", "PipelineResponse"),
+                Set.of("Bundle", "CursorContext", "DivvunRuntimeException", "PipelineHandle",
+                        "PipelineResponse", "SpelledWord", "Speller"),
                 publicNames(api));
         Set<String> all = new TreeSet<>();
         api.forEach(type -> all.add(type.getSimpleName()));
-        assertTrue(all.containsAll(List.of("DivvunRuntimeLibrary", "ErrorCallback", "Calls", "Json", "Handle")), all.toString());
+        assertTrue(all.containsAll(List.of("DivvunRuntimeLibrary", "ErrorCallback", "Calls", "Fields", "Json", "Handle")), all.toString());
 
         assertEquals(Set.of("RustSlice", "SizeT"), publicNames(classesBeside(RustSlice.class)));
         assertTrue(com.sun.jna.Structure.ByValue.class.isAssignableFrom(RustSlice.class));
@@ -90,7 +91,7 @@ class ApiTest {
         }
     }
 
-    // [spec:drt:req:java.bundle.null-arguments/test]
+    // [spec:drt:req:java.bundle.null-arguments+1/test]
     @Test
     void nullArgumentsAreRefusedBeforeTheLibrary() throws Throwable {
         WithoutJna loader = new WithoutJna();
@@ -99,6 +100,22 @@ class ApiTest {
             {"fromPath", null, "path"},
             {"metadataKeys", null, "path"},
         };
+        String[][] named = {
+            {"fromBundle", null, "speller", "path"},
+            {"fromBundle", "se.drb", null, "pipeline"},
+            {"fromBox", null, "se.drb", "path"},
+            {"fromBox", "package.pkt.box", null, "member"},
+        };
+        for (String[] call : named) {
+            NullPointerException error = assertThrows(NullPointerException.class,
+                    () -> callStatic(loader, call[0], call[1], call[2]));
+            assertEquals(call[3], error.getMessage(), call[0]);
+        }
+        NullPointerException pipeline = assertThrows(NullPointerException.class,
+                () -> callStatic(loader, "fromBox", "package.pkt.box", "se.drb", null));
+        assertEquals("pipeline", pipeline.getMessage());
+        assertNullRefused("before", () -> CursorContext.at(null, ""));
+        assertNullRefused("after", () -> CursorContext.at("", null));
         for (String[] call : calls) {
             NullPointerException error = assertThrows(NullPointerException.class,
                     () -> callStatic(loader, call[0], (Object) call[1]));

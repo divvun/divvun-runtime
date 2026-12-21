@@ -33,6 +33,21 @@ commands read the bundle's assets.
 > A file that is not a box archive MUST fail with the archive's open error.
 > Both need the `fs` feature.
 
+> [spec:drt:req:bundle.archive.embedded]
+> `Bundle::from_embedded_bundle(path, member, name)` MUST load the pipeline
+> `name`, or else the default one, of the bundle archive that the box archive
+> at `path` holds as its file `member`, such as a `.drb` in a package's box.
+> The bundle archive and its members MUST be read in place, through one memory
+> map of the file at `path`: nothing is extracted, and no asset is copied that
+> would not be from a bundle archive of its own. The embedded archive ends
+> where its member's data ends, so its index MUST be read from those bytes
+> alone, whatever the outer archive holds after them. `member` is read
+> lexically, as an asset path is. Loading MUST fail, with an error located at
+> `member`, when the outer archive has no file there, when that file is stored
+> compressed, and when it is not a box archive. What `bundle.archive.held` and
+> `bundle.archive.changed` say of a bundle archive file holds of the file at
+> `path`. It needs the `fs` feature.
+
 > [spec:drt:req:bundle.archive.held]
 > A context over a bundle archive file MUST hold the archive open for as long
 > as it lives, and read the archive's index and every member through that one
@@ -201,13 +216,15 @@ commands read the bundle's assets.
 > bundle is an archive on disk, an archive in memory or a directory, and a dev
 > pipeline's `@` paths MUST take the same patterns.
 
-> [spec:drt:sem:bundle.assets.identity+1]
+> [spec:drt:sem:bundle.assets.identity+2]
 > Each asset has a process-wide identity, `Context::file_identity`, that the
 > asset caches of the modules key loaded models by: `mem:<n>:<path>` for an
 > archive in memory, where `n` tells `MemoryBundle`s apart;
 > `box:<archive path>:<length>:<mtime>:<path>` for an archive file, with the
-> archive's length and modification time; and `fs:<path>:<length>:<mtime>`
-> for a file on the host. So two contexts over one bundle share a model, and
+> archive's length and modification time;
+> `box:<outer path>:<length>:<mtime>:<member>:<path>` for an archive embedded
+> in another at `member`, with the outer file's; and
+> `fs:<path>:<length>:<mtime>` for a file on the host. So two contexts over one bundle share a model, and
 > an edited model file reads as a different file
 > (`bundle.assets.identity.rebuilt`).
 

@@ -614,6 +614,12 @@ pub struct PipelineHandle {
     /// their Cancels into the entry: a drop cannot wait for room.
     cancels: mpsc::UnboundedSender<InputId>,
     next_input: AtomicU64,
+    /// The last input `forward_latest` was given. Any before it that has not
+    /// gone in yet never will.
+    latest: AtomicU64,
+    /// Held while an input goes into the entry, and while Cancels do, so that
+    /// no input's Cancel gets there before the input.
+    entering: tokio::sync::Mutex<()>,
     /// One permit per input in flight, given out in the order `forward` asks.
     slots: Arc<tokio::sync::Semaphore>,
 }
@@ -720,19 +726,62 @@ impl PipelineHandle {
     /// the pipeline's entry takes is not run: its stream gives an error
     /// naming both types, and ends.
     pub async fn forward(&self, input: PipelineValue) -> PipelineStream {
-        let given = ValueType::name_of(&input);
-        if given != self.entry.as_str() {
-            let error = crate::modules::Error::msg(format!(
-                "the pipeline takes {}, but was given {given}",
-                self.entry.as_str()
-            ));
-            return Box::pin(futures_util::stream::once(async move { Err(error) }));
+        if let Some(refused) = self.refuse(&input) {
+            return refused;
         }
+        let id = self.next_input.fetch_add(1, Ordering::Relaxed);
+        self.enter(id, input).await
+    }
+
+    // [spec:drt:req:pipeline.handle.latest]
+    /// Runs `input` as [`forward`](Self::forward) does, in place of every
+    /// input given before it: those whose streams have not ended are
+    /// cancelled, and one that was still waiting to go in never does, its
+    /// stream ending with no value. Whichever of several calls at once is
+    /// given last is the one that runs. This is for an input that makes the
+    /// ones before it worthless, such as the word being typed.
+    pub async fn forward_latest(&self, input: PipelineValue) -> PipelineStream {
+        if let Some(refused) = self.refuse(&input) {
+            return refused;
+        }
+        let id = self.next_input.fetch_add(1, Ordering::Relaxed);
+        self.latest.fetch_max(id, Ordering::Relaxed);
+        self.cancel_before(id).await;
+        self.enter(id, input).await
+    }
+
+    // [spec:drt:req:pipeline.entry-type]
+    /// The stream of an input that is not of the type the entry takes, if
+    /// `input` is one: an error that names both types.
+    fn refuse(&self, input: &PipelineValue) -> Option<PipelineStream> {
+        let given = ValueType::name_of(input);
+        if given == self.entry.as_str() {
+            return None;
+        }
+        let error = crate::modules::Error::msg(format!(
+            "the pipeline takes {}, but was given {given}",
+            self.entry.as_str()
+        ));
+        Some(Box::pin(futures_util::stream::once(
+            async move { Err(error) },
+        )))
+    }
+
+    // [spec:drt:req:pipeline.handle.forward+2]
+    // [spec:drt:req:pipeline.handle.in-flight+1]
+    // [spec:drt:req:pipeline.handle.latest]
+    /// Sends `input`, whose id is `id`, into the entry once there is a slot
+    /// for it, unless a later one has taken its place, and gives its stream.
+    async fn enter(&self, id: InputId, input: PipelineValue) -> PipelineStream {
         let slot = Arc::clone(&self.slots)
             .acquire_owned()
             .await
             .expect("the handle never closes its semaphore");
-        let id = self.next_input.fetch_add(1, Ordering::Relaxed);
+        let entering = self.entering.lock().await;
+        if id < self.latest.load(Ordering::Relaxed) {
+            tracing::debug!("pipeline: a later input took the place of input {id}");
+            return Box::pin(futures_util::stream::empty());
+        }
         // Routed before the input goes in, so no value of it is missed.
         let (stream, mut events) = mpsc::unbounded_channel();
         self.routes
@@ -761,6 +810,7 @@ impl PipelineHandle {
             }
             Err(e) => Err(e),
         };
+        drop(entering);
         if sent.is_err() {
             flight.ended = true;
         }
@@ -809,12 +859,20 @@ impl PipelineHandle {
     /// alive for the next input; drop the handle to end it. Infallible: a
     /// send error means the pipeline is already dead, which is fine.
     pub async fn cancel(&self) {
+        self.cancel_before(InputId::MAX).await;
+    }
+
+    // [spec:drt:req:pipeline.handle.cancel]
+    /// Cancels every input before `id` whose stream has not ended.
+    async fn cancel_before(&self, id: InputId) {
+        let _entering = self.entering.lock().await;
         let in_flight: Vec<InputId> = self
             .routes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .keys()
             .copied()
+            .filter(|input| *input < id)
             .collect();
         for id in in_flight {
             let event = PipelineEvent::Cancel;
@@ -982,6 +1040,8 @@ impl Pipe {
             routes,
             cancels,
             next_input: AtomicU64::new(1),
+            latest: AtomicU64::new(0),
+            entering: tokio::sync::Mutex::new(()),
             slots: Arc::new(tokio::sync::Semaphore::new(MAX_INPUTS_IN_FLIGHT)),
         })
     }

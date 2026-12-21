@@ -23,10 +23,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The bundles in {@code bindings/fixtures}: {@code cg3} runs a CG-3 grammar
- * that keeps only a cohort's {@code N} readings.
+ * that keeps only a cohort's {@code N} readings, and
+ * {@code proofing.pkt.box} holds a bundle of several pipelines, of which the
+ * default one cannot load.
  */
 class BundleTest {
     private static final String INPUT = "\"<viessu>\"\n\t\"viessu\" N\n\t\"viessu\" V\n";
+
+    private static final String MEMBER = "share/divvun/proofing/se.drb";
 
     private static String fixture(String name) {
         try {
@@ -41,7 +45,7 @@ class BundleTest {
         assertFalse(output.contains("\"viessu\" V"), output);
     }
 
-    // [spec:drt:def:java.bundle/test]
+    // [spec:drt:def:java.bundle+1/test]
     @Test
     void aPipelineRunsFromAnUnpackedBundle() {
         try (Bundle bundle = Bundle.fromPath(fixture("cg3"));
@@ -50,7 +54,7 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:def:java.bundle/test]
+    // [spec:drt:def:java.bundle+1/test]
     @Test
     void aPipelineRunsFromABundleArchive() {
         try (Bundle bundle = Bundle.fromBundle(fixture("cg3.drb"));
@@ -59,7 +63,150 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:def:java.pipeline/test]
+    // [spec:drt:def:java.bundle+1/test]
+    @Test
+    void aPipelineRunsFromInsideAPackagesBox() {
+        String box = fixture("proofing.pkt.box");
+        try (Bundle bundle = Bundle.fromBox(box, MEMBER, "nouns");
+             PipelineHandle pipeline = bundle.create()) {
+            assertDisambiguated(pipeline.forward(INPUT).string());
+        }
+
+        // Its default pipeline names a grammar the bundle does not have.
+        DivvunRuntimeException unnamed = assertThrows(DivvunRuntimeException.class, () -> Bundle.fromBox(box, MEMBER));
+        assertTrue(unnamed.getMessage().contains("absent.cg3"), unnamed.getMessage());
+        DivvunRuntimeException absent = assertThrows(DivvunRuntimeException.class,
+            () -> Bundle.fromBox(box, "share/fi.drb", "speller"));
+        assertTrue(absent.getMessage().contains("share/fi.drb"), absent.getMessage());
+    }
+
+    // [spec:drt:def:java.bundle+1/test]
+    @Test
+    void aPipelineLoadsByName() {
+        String archive = fixture("cg3.drb");
+        try (Bundle bundle = Bundle.fromBundle(archive, "disambiguate")) {
+            assertDisambiguated(bundle.run(INPUT).string());
+        }
+        DivvunRuntimeException absent = assertThrows(DivvunRuntimeException.class,
+            () -> Bundle.fromBundle(archive, "speller"));
+        assertTrue(absent.getMessage().contains("Pipeline 'speller' not found"), absent.getMessage());
+    }
+
+    /**
+     * The speller of the fixture whose pipeline gives its input back, so that
+     * a test gives it what a speller's pipeline would give.
+     */
+    private static Speller echoingSpeller() {
+        try (Bundle bundle = Bundle.fromBox(fixture("proofing.pkt.box"), MEMBER, "echo")) {
+            return new Speller(bundle);
+        }
+    }
+
+    // [spec:drt:def:java.speller/test]
+    @Test
+    void aSpellerGivesTheWordsOfAText() {
+        String text = "Áhčči lea boazzu";
+        String output = "[{\"index\": 0, \"word\": \"Áhčči\", \"is_correct\": true, \"suggestions\": []},"
+            + "{\"index\": 9, \"word\": \"lea\", \"is_correct\": true, \"suggestions\": []},"
+            + "{\"index\": 13, \"word\": \"boazzu\", \"is_correct\": false, \"suggestions\": ["
+            + "{\"value\": \"boazu\", \"weight\": 5.5}, {\"value\": \"boazzut\", \"weight\": 21}]}]";
+        try (Speller speller = echoingSpeller()) {
+            List<SpelledWord> words = speller.check(output);
+            assertEquals(3, words.size());
+            for (SpelledWord word : words) {
+                int start = word.startIn(text);
+                assertEquals(word.word(), text.substring(start, start + word.word().length()));
+            }
+            assertTrue(words.get(0).isCorrect());
+            SpelledWord wrong = words.get(2);
+            assertFalse(wrong.isCorrect());
+            assertEquals("[boazu 5.5, boazzut 21.0]", wrong.suggestions().toString());
+            assertEquals(13, wrong.index());
+            assertEquals(-1, wrong.startIn("Áhčči lea"));
+            assertEquals(-1, wrong.startIn("Áhčči lea bohccot"));
+
+            assertEquals(words.toString(), speller.checkLatest(output).get().toString());
+            assertEquals(List.of(), speller.check("[]"));
+            for (String other : List.of("{}", "[1]", "[{\"index\": 0, \"word\": \"a\"}]", "not JSON")) {
+                assertThrows(DivvunRuntimeException.class, () -> speller.check(other), other);
+            }
+        }
+    }
+
+    // [spec:drt:def:java.speller/test]
+    @Test
+    void aTextIsCorrectWhenEveryWordIs() {
+        String right = "{\"index\": 0, \"word\": \"a\", \"is_correct\": true, \"suggestions\": []}";
+        String wrong = right.replace("true", "false");
+        Speller speller = echoingSpeller();
+        try (speller) {
+            assertTrue(speller.isCorrect("[" + right + "," + right + "]"));
+            assertFalse(speller.isCorrect("[" + right + "," + wrong + "]"));
+            assertTrue(speller.isCorrect("[]"));
+        }
+        assertTrue(speller.isClosed());
+        assertThrows(IllegalStateException.class, () -> speller.isCorrect("[]"));
+        assertThrows(IllegalStateException.class, () -> speller.check("[]"));
+    }
+
+    // [spec:drt:req:java.speller.budget/test]
+    @Test
+    void everySearchOfASpellerIsLimited() {
+        assertEquals(30_000, Speller.DEFAULT_SEARCH_BUDGET);
+        Map<String, Object> settings =
+            Map.of("suggestions", "incorrect", "search_budget", 50_000, "max_concurrent_searches", 1);
+        assertEquals(Map.of("speller", settings), Speller.config(Speller.Suggestions.INCORRECT, 50_000));
+    }
+
+    // [spec:drt:req:java.speller.checks/test]
+    @Test
+    void aCancelLeavesCheckingOnlyAlone() throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        // Its first output comes ten seconds after the input.
+        Speller speller;
+        try (Bundle bundle = Bundle.fromPath(fixture("trickle"))) {
+            speller = new Speller(bundle);
+        }
+        try (speller) {
+            Future<Boolean> checking = threads.submit(() -> speller.isCorrect("a"));
+            Future<List<SpelledWord>> suggesting = threads.submit(() -> speller.check("a"));
+            Thread.sleep(500);
+            speller.cancel();
+            assertThrows(Exception.class, () -> suggesting.get(5, TimeUnit.SECONDS));
+            assertEquals(Optional.empty(), replaced(speller, threads));
+            assertFalse(checking.isDone());
+            assertTimeoutPreemptively(Duration.ofSeconds(5), speller::close);
+            assertThrows(Exception.class, () -> checking.get(5, TimeUnit.SECONDS));
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
+    /** What a text gives when it is cancelled as the latest one. */
+    private static Optional<List<SpelledWord>> replaced(Speller speller, ExecutorService threads) throws Exception {
+        Future<Optional<List<SpelledWord>>> latest = threads.submit(() -> speller.checkLatest("ab"));
+        Thread.sleep(500);
+        speller.cancel();
+        return latest.get(5, TimeUnit.SECONDS);
+    }
+
+    // [spec:drt:def:java.cursor-context/test]
+    @Test
+    void theCursorsWordComesWithItsNeighbours() {
+        CursorContext inside = CursorContext.at("Mun lean oaidnán bo", "azu ja guoli.");
+        assertEquals("boazu", inside.current());
+        assertEquals(Optional.of("oaidnán"), inside.firstBefore());
+        assertEquals(Optional.of("lean"), inside.secondBefore());
+        assertEquals(Optional.of("ja"), inside.firstAfter());
+        assertEquals(Optional.of("guoli"), inside.secondAfter());
+
+        CursorContext nowhere = CursorContext.at("", "");
+        assertEquals("", nowhere.current());
+        assertEquals(Optional.empty(), nowhere.firstBefore());
+        assertEquals(Optional.empty(), nowhere.firstAfter());
+    }
+
+    // [spec:drt:def:java.pipeline+1/test]
     @Test
     void aPipelineTakesOneInputAfterAnother() {
         try (Bundle bundle = Bundle.fromPath(fixture("cg3"));
@@ -70,7 +217,7 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:def:java.bundle/test]
+    // [spec:drt:def:java.bundle+1/test]
     @Test
     void runStartsThePipelineForOneInput() {
         try (Bundle bundle = Bundle.fromPath(fixture("cg3"))) {
@@ -79,7 +226,7 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:def:java.bundle/test]
+    // [spec:drt:def:java.bundle+1/test]
     @Test
     void theConfigurationNamesCommands() {
         try (Bundle bundle = Bundle.fromPath(fixture("cg3"));
@@ -88,7 +235,7 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:req:java.memory/test]
+    // [spec:drt:req:java.memory+1/test]
     @Test
     void anEmptyInputIsStillAnInput() {
         try (Bundle bundle = Bundle.fromPath(fixture("cg3"));
@@ -144,6 +291,30 @@ class BundleTest {
         }
     }
 
+    // [spec:drt:def:java.pipeline+1/test]
+    @Test
+    void theLatestInputReplacesTheOneBefore() throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        // Its first output comes ten seconds after the input.
+        try (Bundle bundle = Bundle.fromPath(fixture("trickle"));
+             PipelineHandle pipeline = bundle.create()) {
+            Future<Optional<PipelineResponse>> first = threads.submit(() -> pipeline.forwardLatest("b"));
+            Thread.sleep(500);
+            Future<Optional<PipelineResponse>> second = threads.submit(() -> pipeline.forwardLatest("bo"));
+            assertEquals(Optional.empty(), first.get(5, TimeUnit.SECONDS));
+            Thread.sleep(500);
+            assertFalse(second.isDone());
+            pipeline.cancel();
+            assertEquals(Optional.empty(), second.get(5, TimeUnit.SECONDS));
+        } finally {
+            threads.shutdownNow();
+        }
+        try (Bundle bundle = Bundle.fromPath(fixture("cg3"));
+             PipelineHandle pipeline = bundle.create()) {
+            assertDisambiguated(pipeline.forwardLatest(INPUT).get().string());
+        }
+    }
+
     // [spec:drt:sem:java.concurrency/test]
     @Test
     void aPipelineIsReadyAfterACancel() {
@@ -165,7 +336,7 @@ class BundleTest {
         assertFalse(archive.getMessage().isEmpty());
     }
 
-    // [spec:drt:def:java.bundle/test]
+    // [spec:drt:def:java.bundle+1/test]
     @Test
     void metadataIsReadOffTheArchive() {
         String archive = fixture("cg3.drb");
@@ -183,7 +354,7 @@ class BundleTest {
     }
 
     // [spec:drt:req:java.errors+1/test]
-    // [spec:drt:def:java.bundle/test]
+    // [spec:drt:def:java.bundle+1/test]
     @Test
     void missingCheckerOrSpellerIsReported() {
         try (Bundle bundle = Bundle.fromPath(fixture("cg3"))) {
@@ -256,7 +427,7 @@ class BundleTest {
         }
     }
 
-    // [spec:drt:def:java.pipeline/test]
+    // [spec:drt:def:java.pipeline+1/test]
     @Test
     void anOutputReadsAsJson() {
         PipelineResponse response = new PipelineResponse("{\"a\": [1, 2]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));

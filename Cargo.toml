@@ -123,6 +123,10 @@ tracing-subscriber = { workspace = true }
 
 # The examples read bundles and models from files.
 [[example]]
+name = "binding_fixtures"
+required-features = ["fs"]
+
+[[example]]
 name = "cgspell_is_correct"
 required-features = ["fs", "mod-divvun"]
 
@@ -162,6 +166,15 @@ strip = false # "symbols"
 incremental = true
 rpath = true
 
+# The library in the phone packages, which ./x build-ios and ./x build-android
+# build: the release profile, with debug information for a crash report's
+# symbols and no more.
+[profile.phone]
+inherits = "release"
+debug = "line-tables-only"
+split-debuginfo = "off"
+incremental = false
+
 # The module behind @divvun/runtime, which js/build.mjs builds. Its target
 # cannot unwind, and its std is built with panic_abort alone.
 [profile.wasm-release]
@@ -198,10 +211,11 @@ mod-divvun = ["mod-cg3", "mod-hfst", "dep:rayon", "dep:regex"]
 mod-speech = ["divvun-speech", "mod-hfst", "mod-cg3", "fs"]
 mod-ssml = ["ssml-parser"]
 mod-jq = ["jaq-core", "jaq-std", "jaq-json"]
-# The C-ABI surface drives pipelines, which needs the divvun module (and its
-# cg3/hfst dependencies) compiled in, on a multi-threaded runtime over bundles
-# opened by path.
-ffi = ["dep:cffi", "mod-divvun", "fs", "tokio/rt-multi-thread"]
+# The C-ABI surface, on a multi-threaded runtime over bundles opened by path.
+# It drives whatever modules the build has: alone it runs the `spell` module's
+# pipelines, which is what the phone packages are built of. Without mod-divvun
+# its functions that ask a grammar checker's commands find none.
+ffi = ["dep:cffi", "fs", "tokio/rt-multi-thread"]
 # Opening a TypeScript pipeline (`ts::pipeline`): its bindings written beside
 # it, then `deno check` and Deno itself run on it, so it needs the `deno`
 # executable when used. The CLI and the playground turn it on.

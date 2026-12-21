@@ -6,14 +6,15 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 
 ## The interface
 
-> [spec:drt:def:ffi.abi]
+> [spec:drt:def:ffi.abi+1]
 > The C ABI is the set of functions `bindings/c/divvun_runtime.h` declares:
-> `DRT_Bundle_fromBundle`, `DRT_Bundle_fromPath`, `DRT_Bundle_drop`,
-> `DRT_Bundle_create`, `DRT_Bundle_runPipeline`, `DRT_Bundle_metadataAttr`,
-> `DRT_Bundle_metadataKeys`, `DRT_Bundle_errorPreferences`,
-> `DRT_Bundle_messageLocales`, `DRT_Bundle_isCorrect`,
-> `DRT_PipelineHandle_forward`, `DRT_PipelineHandle_cancel`,
-> `DRT_PipelineHandle_drop` and `DRT_Vec_drop`. The `ffi` feature of
+> `DRT_Bundle_fromBundle`, `DRT_Bundle_fromPath`, `DRT_Bundle_fromArchive`,
+> `DRT_Bundle_drop`, `DRT_Bundle_create`, `DRT_Bundle_runPipeline`,
+> `DRT_Bundle_metadataAttr`, `DRT_Bundle_metadataKeys`,
+> `DRT_Bundle_errorPreferences`, `DRT_Bundle_messageLocales`,
+> `DRT_Bundle_isCorrect`, `DRT_PipelineHandle_forward`,
+> `DRT_PipelineHandle_forwardLatest`, `DRT_PipelineHandle_cancel`,
+> `DRT_PipelineHandle_drop`, `DRT_cursorContext` and `DRT_Vec_drop`. The `ffi` feature of
 > `divvun-runtime` exports them from its static library, and
 > `crates/divvun-runtime-ffi` re-exports them from the shared library
 > `divvun_runtime`. Strings go in, and bytes come out, as a `rust_slice_t`,
@@ -39,11 +40,12 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > null for, the handles the drop and cancel functions take among them, and
 > non-null the rest.
 
-> [spec:drt:req:ffi.abi.strings]
+> [spec:drt:req:ffi.abi.strings+1]
 > Each string argument MUST be a slice of valid UTF-8 whose data is not null; a
-> call given one that is not MUST fail through its error callback. The
-> `config` of `DRT_Bundle_create` and `DRT_Bundle_runPipeline` alone MAY have
-> null data, which means `{}`.
+> call given one that is not MUST fail through its error callback. Only these
+> MAY have null data: the `config` of `DRT_Bundle_create` and
+> `DRT_Bundle_runPipeline`, which then means `{}`, and the `member` and
+> `pipeline` of `DRT_Bundle_fromArchive`, which then name none.
 
 > [spec:drt:req:ffi.errors+1]
 > Each function that can fail MUST end with two arguments: an error callback,
@@ -108,6 +110,16 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > directory or a file in it, as `Bundle::from_path` does. Each gives a bundle
 > handle, or fails with the error loading gave.
 
+> [spec:drt:req:ffi.bundle.archive]
+> `DRT_Bundle_fromArchive(path, member, pipeline)` MUST load the pipeline
+> `pipeline` of the bundle archive at `path`, or the default one when
+> `pipeline` has null data, and MUST load no other pipeline of the bundle, so
+> that a host can use a small pipeline of a bundle whose default one is large.
+> When `member` has data, the file at `path` is a box archive, and the bundle
+> archive is the one it holds at `member`, read in place as
+> `Bundle::from_embedded_bundle` reads it. It gives a bundle handle, or fails
+> with the error loading gave.
+
 > [spec:drt:req:ffi.bundle.metadata]
 > `DRT_Bundle_metadataAttr(path, key)` MUST give the bytes of the metadata
 > attribute `key` of the bundle archive at `path`, or an empty slice when it has
@@ -154,8 +166,28 @@ bindings call: how strings, bytes, handles and errors cross it, and what each
 > MUST fail with that error, and one that gives no value MUST fail with
 > `the pipeline gave no output`.
 
+> [spec:drt:req:ffi.pipeline.latest]
+> `DRT_PipelineHandle_forwardLatest(handle, input)` MUST run `input` as
+> `PipelineHandle::forward_latest` does and give its first value as
+> `ffi.pipeline.first-value` says, but an input that ends without a value, as
+> one does when a later call takes its place or a cancel ends it, is not a
+> failure: the slice's data is then null, and the error callback MUST NOT be
+> called. The data of a slice that holds an output is never null, even when
+> the output is empty.
+
 > [spec:drt:req:ffi.pipeline.cancel]
 > `DRT_PipelineHandle_cancel(handle)` MUST cancel every input of the pipeline
 > still in flight, as `PipelineHandle::cancel` does, so that a
 > `DRT_PipelineHandle_forward` waiting for its first value on another thread
 > fails (`the pipeline gave no output`). The pipeline MUST stay usable.
+
+## Text at a cursor
+
+> [spec:drt:req:ffi.cursor-context]
+> `DRT_cursorContext(before, after)` MUST give, for a text whose cursor has
+> `before` on one side and `after` on the other, the words divvun-fst's
+> `cursor_context` finds, as a JSON object: `current`, the word the cursor is
+> in or beside, its two sides joined, or empty when there is none; and
+> `first_before`, `second_before`, `first_after` and `second_after`, the two
+> words nearest it on each side, each null when there is none. It needs no
+> bundle.

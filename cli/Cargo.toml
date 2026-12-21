@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 default = ["ffi"]
-ffi = ["divvun-runtime/ffi"]
+ffi = ["divvun-runtime/ffi", "divvun-runtime/mod-divvun"]
 
 [dependencies]
 divvun-runtime = { default-features = false, features = ["fs", "deno"], path = ".." }

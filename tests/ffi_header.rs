@@ -18,7 +18,7 @@ const NULL_HANDLES: [&str; 3] = [
 /// Each declaration's name, then its arguments, of the C-ABI functions the
 /// header declares.
 fn each_marked_as_it_takes_null(declarations: Vec<Vec<String>>) -> Result<(), String> {
-    if declarations.len() != 14 {
+    if declarations.len() != 17 {
         return Err(format!(
             "the header declares {} C-ABI functions, not every one",
             declarations.len()

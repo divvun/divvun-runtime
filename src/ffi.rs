@@ -58,7 +58,7 @@ use std::fmt;
 use std::sync::{Arc, LazyLock};
 
 use cffi::{FromForeign, ToForeign, marshal};
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use miette::MietteDiagnostic as Message;
 
 use crate::{ast::PipelineHandle, bundle::Bundle, modules::PipelineValue};
@@ -100,6 +100,36 @@ impl ToForeign<Result<bool>, u8> for BoolResultMarshaler {
     }
 }
 
+// [spec:drt:req:ffi.pipeline.latest]
+/// How a function that may have no bytes to give without having failed, such
+/// as [`DRT_PipelineHandle_forwardLatest`], returns: `None` crosses as a slice
+/// with null data, and bytes as [`cffi::VecMarshaler`] hands them out, whose
+/// data is never null. On failure the function calls the error callback, and
+/// the slice's data is null too.
+pub struct OptionalBytesMarshaler;
+
+impl cffi::ReturnType for OptionalBytesMarshaler {
+    type Foreign = cffi::Slice<u8>;
+    type ForeignTraitObject = ();
+
+    fn foreign_default() -> cffi::Slice<u8> {
+        <U8VecMarshaler as cffi::ReturnType>::foreign_default()
+    }
+}
+
+impl ToForeign<Result<Option<Vec<u8>>>, cffi::Slice<u8>> for OptionalBytesMarshaler {
+    type Error = Box<dyn std::error::Error>;
+
+    fn to_foreign(
+        local: Result<Option<Vec<u8>>>,
+    ) -> std::result::Result<cffi::Slice<u8>, Self::Error> {
+        match local? {
+            Some(bytes) => U8VecMarshaler::to_foreign(Ok(bytes)),
+            None => Ok(<Self as cffi::ReturnType>::foreign_default()),
+        }
+    }
+}
+
 // [spec:drt:req:ffi.errors+1]
 /// An error as the error callback receives it: `#[marshal]` hands the callback
 /// its `Display` text.
@@ -138,13 +168,17 @@ static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
         .expect("Failed building the Runtime")
 });
 
-// [spec:drt:def:ffi.abi]
+// [spec:drt:def:ffi.abi+1]
 /// Every C-ABI function, by its name in `bindings/c/divvun_runtime.h`, with
 /// its address in this library.
-fn exports() -> [(&'static str, *const ()); 14] {
+fn exports() -> [(&'static str, *const ()); 17] {
     [
         ("DRT_Bundle_fromBundle", DRT_Bundle_fromBundle as *const ()),
         ("DRT_Bundle_fromPath", DRT_Bundle_fromPath as *const ()),
+        (
+            "DRT_Bundle_fromArchive",
+            DRT_Bundle_fromArchive as *const (),
+        ),
         ("DRT_Bundle_drop", DRT_Bundle_drop as *const ()),
         ("DRT_Bundle_create", DRT_Bundle_create as *const ()),
         (
@@ -173,6 +207,10 @@ fn exports() -> [(&'static str, *const ()); 14] {
             DRT_PipelineHandle_forward as *const (),
         ),
         (
+            "DRT_PipelineHandle_forwardLatest",
+            DRT_PipelineHandle_forwardLatest as *const (),
+        ),
+        (
             "DRT_PipelineHandle_cancel",
             DRT_PipelineHandle_cancel as *const (),
         ),
@@ -180,11 +218,12 @@ fn exports() -> [(&'static str, *const ()); 14] {
             "DRT_PipelineHandle_drop",
             DRT_PipelineHandle_drop as *const (),
         ),
+        ("DRT_cursorContext", DRT_cursorContext as *const ()),
         ("DRT_Vec_drop", DRT_Vec_drop as *const ()),
     ]
 }
 
-// [spec:drt:def:ffi.abi]
+// [spec:drt:def:ffi.abi+1]
 /// Force every C-ABI export into the final binary. Nothing in the CLI calls
 /// these, so without a live reference the linker never extracts their object
 /// file from the rlib and the `-exported_symbol` flags in cli/build.rs come
@@ -251,12 +290,56 @@ pub fn DRT_Bundle_fromPath(#[marshal(cffi::StrMarshaler)] path: &str) -> Result<
     })
 }
 
+// [spec:drt:req:ffi.bundle.archive]
+// [spec:drt:req:ffi.abi.nullable]
+// [spec:drt:req:ffi.abi.strings+1]
+// [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
+/// Loads the pipeline `pipeline`, or the default one if its data is null, of
+/// the bundle archive (`.drb`) at `path`, and returns the bundle, or null if
+/// it fails. No other pipeline of the bundle is loaded. If `member`'s data is
+/// not null, the file at `path` is a box archive that holds the bundle at
+/// `member`, stored uncompressed, and the bundle is read in place there. Free
+/// the bundle with [`DRT_Bundle_drop`].
+///
+/// # Safety
+///
+/// `path`'s data is null, which fails, or points to `len` bytes that stay
+/// valid until this returns; `member`'s and `pipeline`'s are each null, or
+/// the same. `__exception` is null or a function to call with a message and
+/// `__context`, which this does not read.
+#[marshal(return_marshaler = BundleArcMarshaler)]
+pub fn DRT_Bundle_fromArchive(
+    #[marshal(cffi::StrMarshaler)] path: &str,
+    #[marshal(cffi::StrMarshaler)] member: Option<&str>,
+    #[marshal(cffi::StrMarshaler)] pipeline: Option<&str>,
+) -> Result<Arc<Bundle>> {
+    let path = path.to_string();
+    let member = member.map(str::to_string);
+    let pipeline = pipeline.map(str::to_string);
+    RT.block_on(async move {
+        match (member, pipeline) {
+            (Some(member), pipeline) => {
+                Bundle::from_embedded_bundle(&path, &member, pipeline.as_deref()).await
+            }
+            (None, Some(pipeline)) => Bundle::from_bundle_named(&path, &pipeline).await,
+            (None, None) => Bundle::from_bundle(&path).await,
+        }
+        .map(Arc::new)
+        .map_err(failure)
+    })
+}
+
 // [spec:drt:req:ffi.memory]
 // [spec:drt:req:ffi.memory.drop]
 // [spec:drt:req:ffi.abi.nullable]
 // [spec:drt:req:ffi.abi.unsafe]
-/// Frees a bundle that [`DRT_Bundle_fromBundle`] or [`DRT_Bundle_fromPath`]
-/// returned. Pipelines created from it live on. Null does nothing.
+/// Frees a bundle that [`DRT_Bundle_fromBundle`], [`DRT_Bundle_fromPath`] or
+/// [`DRT_Bundle_fromArchive`] returned. Pipelines created from it live on.
+/// Null does nothing.
 ///
 /// This and the other functions that free or cancel take exactly the
 /// arguments the header declares: `#[marshal]` would add an error callback
@@ -274,7 +357,7 @@ pub unsafe extern "C" fn DRT_Bundle_drop(bundle: *const Bundle) {
 }
 
 // [spec:drt:sem:ffi.pipeline]
-// [spec:drt:req:ffi.abi.strings]
+// [spec:drt:req:ffi.abi.strings+1]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
 // [spec:drt:req:ffi.errors+1]
@@ -361,23 +444,34 @@ pub unsafe extern "C" fn DRT_Vec_drop(vec: cffi::Slice<u8>) {
 }
 
 // [spec:drt:req:ffi.pipeline.first-value]
-/// The first value `pipe` gives for `input`, as bytes: a string as UTF-8,
-/// JSON as its text, and audio as a WAV file. The rest of the input's
-/// values are dropped.
-async fn first_output(pipe: &PipelineHandle, input: String) -> Result<Vec<u8>> {
-    let mut stream = pipe.forward(PipelineValue::String(input)).await;
+/// The first value of an input's `stream`, as bytes: a string as UTF-8, JSON
+/// as its text, and audio as a WAV file; or `None` if the stream ends without
+/// one. The rest of the input's values are dropped.
+async fn first_value(
+    mut stream: impl Stream<Item = std::result::Result<PipelineValue, crate::modules::Error>> + Unpin,
+) -> Result<Option<Vec<u8>>> {
     match stream.next().await {
-        Some(Ok(PipelineValue::Bytes(bytes))) => Ok(bytes),
-        Some(Ok(PipelineValue::String(s))) => Ok(s.into_bytes()),
-        Some(Ok(PipelineValue::Json(value))) => {
-            serde_json::to_vec(&value).map_err(|e| failure(Message::new(e.to_string())))
-        }
+        Some(Ok(PipelineValue::Bytes(bytes))) => Ok(Some(bytes)),
+        Some(Ok(PipelineValue::String(s))) => Ok(Some(s.into_bytes())),
+        Some(Ok(PipelineValue::Json(value))) => serde_json::to_vec(&value)
+            .map(Some)
+            .map_err(|e| failure(Message::new(e.to_string()))),
         Some(Ok(PipelineValue::Audio(audio))) => audio
             .to_wav_bytes()
+            .map(Some)
             .map_err(|e| failure(Message::new(e.to_string()))),
         Some(Err(e)) => Err(failure(e)),
-        None => Err(failure(Message::new("the pipeline gave no output"))),
+        None => Ok(None),
     }
+}
+
+// [spec:drt:req:ffi.pipeline.first-value]
+/// The first value `pipe` gives for `input`, as [`first_value`] gives it.
+/// Fails if there is none.
+async fn first_output(pipe: &PipelineHandle, input: String) -> Result<Vec<u8>> {
+    first_value(pipe.forward(PipelineValue::String(input)).await)
+        .await?
+        .ok_or_else(|| failure(Message::new("the pipeline gave no output")))
 }
 
 // [spec:drt:sem:ffi.pipeline]
@@ -408,8 +502,38 @@ pub fn DRT_PipelineHandle_forward(
     RT.block_on(first_output(handle, input))
 }
 
+// [spec:drt:req:ffi.pipeline.latest]
+// [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+// [spec:drt:def:ffi.abi.handles]
+// [spec:drt:req:ffi.threads]
+/// Runs `input` through the pipeline as [`DRT_PipelineHandle_forward`] does,
+/// in place of every input given before it, whichever function gave it: those
+/// still in flight are cancelled. If the input ends without an output, as it
+/// does when a later call takes its place or [`DRT_PipelineHandle_cancel`]
+/// cancels it, the slice's data is null and the error callback is not
+/// called. Free the bytes with [`DRT_Vec_drop`]. If it fails, the error
+/// callback is called, and the slice's data is null.
+///
+/// # Safety
+///
+/// `handle` is null, which fails, or a pipeline this library returned that
+/// nothing frees before this returns. `input`'s data is null, which fails, or
+/// points to `len` bytes that stay valid until this returns. `__exception` is
+/// null or a function to call with a message and `__context`, which this does
+/// not read.
+#[marshal(return_marshaler = OptionalBytesMarshaler)]
+pub fn DRT_PipelineHandle_forwardLatest(
+    #[marshal(PipelineHandleBoxRefMarshaler)] handle: &PipelineHandle,
+    #[marshal(cffi::StrMarshaler)] input: &str,
+) -> Result<Option<Vec<u8>>> {
+    let input = PipelineValue::String(input.to_string());
+    RT.block_on(async move { first_value(handle.forward_latest(input).await).await })
+}
+
 // [spec:drt:sem:ffi.pipeline]
-// [spec:drt:req:ffi.abi.strings]
+// [spec:drt:req:ffi.abi.strings+1]
 // [spec:drt:req:ffi.abi.unsafe]
 // [spec:drt:req:ffi.errors.arguments+1]
 // [spec:drt:req:ffi.errors+1]
@@ -537,12 +661,15 @@ pub fn DRT_Bundle_errorPreferences(
             "the locales are not a JSON array of strings: {e}"
         )))
     })?;
-    let locale_refs: Vec<&str> = locales.iter().map(|s| s.as_str()).collect();
-    let Some((_, suggest)) = bundle.command::<crate::modules::divvun::Suggest>(None) else {
-        return Err(failure(Message::new("the bundle has no suggest command")));
-    };
-    serde_json::to_vec(&suggest.error_preferences(&locale_refs))
-        .map_err(|e| failure(Message::new(e.to_string())))
+    #[cfg(feature = "mod-divvun")]
+    if let Some((_, suggest)) = bundle.command::<crate::modules::divvun::Suggest>(None) {
+        let locales: Vec<&str> = locales.iter().map(|s| s.as_str()).collect();
+        return serde_json::to_vec(&suggest.error_preferences(&locales))
+            .map_err(|e| failure(Message::new(e.to_string())));
+    }
+    #[cfg(not(feature = "mod-divvun"))]
+    drop((bundle, locales));
+    Err(failure(Message::new("the bundle has no suggest command")))
 }
 
 // [spec:drt:req:ffi.bundle.commands]
@@ -563,10 +690,14 @@ pub fn DRT_Bundle_errorPreferences(
 pub fn DRT_Bundle_messageLocales(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
 ) -> Result<Vec<u8>> {
-    let Some((_, suggest)) = bundle.command::<crate::modules::divvun::Suggest>(None) else {
-        return Err(failure(Message::new("the bundle has no suggest command")));
-    };
-    serde_json::to_vec(&suggest.message_locales()).map_err(|e| failure(Message::new(e.to_string())))
+    #[cfg(feature = "mod-divvun")]
+    if let Some((_, suggest)) = bundle.command::<crate::modules::divvun::Suggest>(None) {
+        return serde_json::to_vec(&suggest.message_locales())
+            .map_err(|e| failure(Message::new(e.to_string())));
+    }
+    #[cfg(not(feature = "mod-divvun"))]
+    drop(bundle);
+    Err(failure(Message::new("the bundle has no suggest command")))
 }
 
 // [spec:drt:req:ffi.bundle.commands]
@@ -594,13 +725,52 @@ pub fn DRT_Bundle_isCorrect(
     #[marshal(BundleArcRefMarshaler)] bundle: Arc<Bundle>,
     #[marshal(cffi::StrMarshaler)] word: &str,
 ) -> Result<bool> {
-    let Some((_, cgspell)) = bundle.command::<crate::modules::divvun::Cgspell>(None) else {
-        return Err(failure(Message::new("the bundle has no cgspell command")));
-    };
-    cgspell.is_correct(word).map_err(failure)
+    #[cfg(feature = "mod-divvun")]
+    if let Some((_, cgspell)) = bundle.command::<crate::modules::divvun::Cgspell>(None) {
+        return cgspell.is_correct(word).map_err(failure);
+    }
+    #[cfg(not(feature = "mod-divvun"))]
+    let _ = (bundle, word);
+    Err(failure(Message::new("the bundle has no cgspell command")))
 }
 
+// [spec:drt:req:ffi.cursor-context]
+// [spec:drt:req:ffi.abi.unsafe]
+// [spec:drt:req:ffi.errors.arguments+1]
+// [spec:drt:req:ffi.errors+1]
+/// Returns, as a JSON object, the word at a cursor in a text and the words
+/// around it, where `before` is the text before the cursor and `after` the
+/// text after it. `current` is the word the cursor is in or beside, empty if
+/// there is none; `first_before` and `second_before` are the nearest word
+/// before that and the one before it; and `first_after` and `second_after`
+/// those after it, each null if there is none. Free the bytes with
+/// [`DRT_Vec_drop`].
+///
+/// # Safety
+///
+/// `before`'s and `after`'s data are each null, which fails, or point to
+/// `len` bytes that stay valid until this returns. `__exception` is null or a
+/// function to call with a message and `__context`, which this does not read.
+#[marshal(return_marshaler = U8VecMarshaler)]
+pub fn DRT_cursorContext(
+    #[marshal(cffi::StrMarshaler)] before: &str,
+    #[marshal(cffi::StrMarshaler)] after: &str,
+) -> Result<Vec<u8>> {
+    let context = divvun_fst::tokenizer::cursor_context(before, after);
+    let word = |found: Option<(usize, &str)>| found.map(|(_, word)| word.to_string());
+    serde_json::to_vec(&serde_json::json!({
+        "current": context.current.1,
+        "first_before": word(context.first_before),
+        "second_before": word(context.second_before),
+        "first_after": word(context.first_after),
+        "second_after": word(context.second_after),
+    }))
+    .map_err(|e| failure(Message::new(e.to_string())))
+}
+
+// These load the grammar checker's fixtures among others.
 #[cfg(test)]
+#[cfg(feature = "mod-divvun")]
 mod tests {
     use std::ffi::c_void;
     use std::result::Result;
@@ -900,8 +1070,11 @@ mod tests {
 }
 
 #[cfg(test)]
+#[cfg(feature = "mod-divvun")]
 mod abi_tests;
 #[cfg(test)]
+#[cfg(feature = "mod-divvun")]
 mod bundle_tests;
 #[cfg(test)]
+#[cfg(feature = "mod-divvun")]
 mod pipeline_tests;

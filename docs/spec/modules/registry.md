@@ -15,15 +15,17 @@ configuration, and the errors commands fail with.
 > a module is in a build exactly when one of its commands is, and the list
 > does not change after that first call.
 
-> [spec:drt:req:module.features]
+> [spec:drt:req:module.features+1]
 > A module's commands MUST be compiled into a build only when the build has
 > the module's feature: `cg3` with `mod-cg3`; `hfst` with `mod-hfst`;
 > `divvun` with `mod-divvun`, which brings `mod-cg3` and `mod-hfst`;
 > `speech` with `mod-speech`, which brings `mod-hfst`, `mod-cg3` and `fs`;
 > `ssml` with `mod-ssml`; `jq` with `mod-jq`; and `runtime` with `fs`.
-> `all-mods` turns on all six `mod-*` features, and `ffi` brings
-> `mod-divvun`. `debug`, `example` and `spell` have no feature and are in
-> every build. A pipeline with a command whose module, or whose command in
+> `all-mods` turns on all six `mod-*` features. `ffi` brings `fs`, and no
+> `mod-*` feature: the shared library `crates/divvun-runtime-ffi` builds
+> takes `mod-divvun` itself, in every build of it, and the CLI takes it with
+> its own `ffi`. `debug`, `example` and
+> `spell` have no feature and are in every build. A pipeline with a command whose module, or whose command in
 > that module, is not in the build fails to load, naming what it could not
 > find.
 

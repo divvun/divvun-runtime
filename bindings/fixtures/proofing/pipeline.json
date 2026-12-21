@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "default": "grammar",
+  "pipelines": {
+    "grammar": {
+      "entry": {
+        "value_type": "string"
+      },
+      "output": {
+        "ref": "cg"
+      },
+      "commands": {
+        "cg": {
+          "module": "cg3",
+          "command": "vislcg3",
+          "args": {
+            "model_path": {
+              "type": "path",
+              "value": "absent.cg3"
+            }
+          },
+          "input": {
+            "ref": "#/entry"
+          },
+          "returns": "string"
+        }
+      }
+    },
+    "nouns": {
+      "entry": {
+        "value_type": "string"
+      },
+      "output": {
+        "ref": "cg"
+      },
+      "commands": {
+        "cg": {
+          "module": "cg3",
+          "command": "vislcg3",
+          "args": {
+            "model_path": {
+              "type": "path",
+              "value": "grammar.cg3"
+            }
+          },
+          "input": {
+            "ref": "#/entry"
+          },
+          "returns": "string"
+        }
+      }
+    },
+    "speller": {
+      "entry": {
+        "value_type": "string"
+      },
+      "output": {
+        "ref": "speller"
+      },
+      "commands": {
+        "speller": {
+          "module": "spell",
+          "command": "suggest",
+          "args": {
+            "lexicon_path": {
+              "type": "path",
+              "value": "lexicon.thfst"
+            },
+            "mutator_path": {
+              "type": "path",
+              "value": "mutator.thfst"
+            }
+          },
+          "input": {
+            "ref": "#/entry"
+          },
+          "returns": "json"
+        }
+      }
+    },
+    "echo": {
+      "entry": {
+        "value_type": "string"
+      },
+      "output": {
+        "ref": "#/entry"
+      },
+      "commands": {}
+    }
+  }
+}

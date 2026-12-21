@@ -24,7 +24,7 @@ public class RustSlice extends Structure implements Structure.ByValue {
         len = new SizeT();
     }
 
-    // [spec:drt:req:java.memory]
+    // [spec:drt:req:java.memory+1]
     /**
      * A slice of a copy of {@code text} as UTF-8, in memory that lives as
      * long as the slice. Its data is never null, even when the text is
@@ -43,7 +43,7 @@ public class RustSlice extends Structure implements Structure.ByValue {
         return slice;
     }
 
-    // [spec:drt:req:java.memory]
+    // [spec:drt:req:java.memory+1]
     /**
      * A slice whose data is null, which a parameter the library declares
      * optional reads as none.

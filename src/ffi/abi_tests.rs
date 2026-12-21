@@ -16,7 +16,7 @@ pub(super) fn text(output: Result<Vec<u8>, String>) -> Result<String, String> {
     output.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-// [spec:drt:def:ffi.abi/test]
+// [spec:drt:def:ffi.abi+1/test]
 #[test]
 fn the_header_declares_what_the_library_exports() -> Result<(), String> {
     fn step() -> Vec<&'static str> {
@@ -104,7 +104,7 @@ fn calls_leave_the_callers_handles_theirs() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:ffi.abi.strings/test]
+// [spec:drt:req:ffi.abi.strings+1/test]
 #[test]
 fn every_string_is_utf8_with_data() -> Result<(), String> {
     fn step() -> serde_json::Value {

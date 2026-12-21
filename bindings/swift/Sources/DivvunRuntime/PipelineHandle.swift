@@ -1,8 +1,8 @@
-// [spec:drt:req:swift.c-module+1]
-import CDivvunRuntime
+// [spec:drt:req:swift.c-module+2]
+internal import CDivvunRuntime
 import Foundation
 
-// [spec:drt:def:swift.pipeline]
+// [spec:drt:def:swift.pipeline+1]
 // [spec:drt:sem:swift.concurrency+1]
 /// A running pipeline, which ``PipelineBundle/create(config:)`` starts.
 ///
@@ -17,7 +17,7 @@ public final class PipelineHandle: @unchecked Sendable {
         self.handle = handle
     }
 
-    // [spec:drt:req:swift.lifetime+1]
+    // [spec:drt:req:swift.lifetime+2]
     deinit {
         DRT_PipelineHandle_drop(handle)
     }
@@ -43,8 +43,33 @@ public final class PipelineHandle: @unchecked Sendable {
     }
 
     // [spec:drt:sem:swift.concurrency+1]
+    /// Runs `input` through the pipeline as ``forward(_:)`` does, in place of
+    /// every input given before it: those still in flight are cancelled.
+    ///
+    /// This is for an input that makes the ones before it worthless, such as
+    /// the word being typed, whatever threads they were given on. The
+    /// pipeline drops the work queued for them, so it comes to this one as
+    /// soon as it can.
+    ///
+    /// - Parameter input: The text to run through the pipeline.
+    /// - Returns: The pipeline's output, or nil if the input ended without
+    ///   one, because a later call took its place or ``cancel()`` cancelled
+    ///   it.
+    /// - Throws: ``DivvunRuntimeError`` if the pipeline fails on the input.
+    public func forwardLatest(_ input: String) throws -> PipelineResponse? {
+        let data: Data? = try withSlice(input) { input in
+            try call { error, context in
+                let output = DRT_PipelineHandle_forwardLatest(handle, input, error, context)
+                return output.data == nil ? nil : take(output)
+            }
+        }
+        return data.map(PipelineResponse.init(data:))
+    }
+
+    // [spec:drt:sem:swift.concurrency+1]
     /// Cancels every input in flight, so that each ``forward(_:)`` still
-    /// waiting for one throws. The pipeline stays ready for the next input.
+    /// waiting for one throws, and each ``forwardLatest(_:)`` returns nil. The
+    /// pipeline stays ready for the next input.
     public func cancel() {
         DRT_PipelineHandle_cancel(handle)
     }

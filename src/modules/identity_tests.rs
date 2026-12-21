@@ -69,7 +69,7 @@ fn shared_by_contexts(
     }
 }
 
-// [spec:drt:sem:bundle.assets.identity+1/test]
+// [spec:drt:sem:bundle.assets.identity+2/test]
 #[tokio::test]
 async fn contexts_over_one_archive_share_identities() -> Result<(), String> {
     async fn step() -> [String; 7] {
@@ -94,7 +94,7 @@ async fn contexts_over_one_archive_share_identities() -> Result<(), String> {
     shared_by_contexts(step().await)
 }
 
-// [spec:drt:sem:bundle.assets.identity+1/test]
+// [spec:drt:sem:bundle.assets.identity+2/test]
 #[test]
 fn host_files_are_known_by_length_and_mtime() -> Result<(), String> {
     fn step() -> [String; 4] {

@@ -5,9 +5,11 @@ order 3
 # Java and Kotlin
 
 The Java package is `no.divvun:divvun-runtime`, built from
-`bindings/java`, for Java 11 or later and Android. It calls
+`bindings/java`, for Java 11 or later. It calls
 `libdivvun_runtime` through JNA; `bindings/java/README.md` says how JNA
-finds the library, and how to ship it in an Android app.
+finds the library. For Android 8 or later there is
+`no.divvun:divvun-runtime-android`, with the runtime built in, which
+`./x build-android` builds from the same sources: `bindings/android/README.md`.
 
 ```kotlin
 dependencies {
@@ -37,11 +39,19 @@ Bundle.fromBundle("/path/to/se.drb").use { bundle ->
 
 - `Bundle.fromBundle` loads a `.drb` and `Bundle.fromPath` an unpacked
   bundle directory.
+- `Bundle.fromBundle(path, pipeline)` loads a pipeline other than the default
+  one, and `Bundle.fromBox` reads the `.drb` in place inside another box
+  archive, such as an installed package's.
 - `create` starts the pipeline, a `PipelineHandle`, and `run` runs one
   input through a pipeline it starts and stops.
 - `forward` blocks until the pipeline gives its first value for the input,
   and returns it as a `PipelineResponse`: `bytes()`, `string()`, or
-  `json()` and `json(Class)` for JSON output.
+  `json()` and `json(Class)` for JSON output. `forwardLatest` cancels the
+  inputs before it, and gives nothing if a later call replaces it in turn.
+- A `Speller` takes a bundle loaded with its `speller` pipeline, and gives
+  each word of a text as a `SpelledWord`: `check`, `checkLatest` for a word as
+  it is typed, and `isCorrect`, which looks for no suggestions.
+- `CursorContext.at` gives the word at a cursor and those around it.
 - A grammar checker's bundle has `errorPreferences` and `messageLocales`,
   and a speller's `isCorrect`, which throws a `DivvunRuntimeException` for
   the empty string and accepts a string with no letter in it, such as a

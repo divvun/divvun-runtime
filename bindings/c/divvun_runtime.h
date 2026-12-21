@@ -38,6 +38,11 @@ typedef void* pipeline_handle_t;
 // Bundle functions
 bundle_handle_t _Nullable DRT_Bundle_fromBundle(rust_slice_t bundle_path, error_callback_t _Nullable error_callback, void *_Nullable context);
 bundle_handle_t _Nullable DRT_Bundle_fromPath(rust_slice_t path, error_callback_t _Nullable error_callback, void *_Nullable context);
+// Loads one pipeline of a bundle archive (.drb), and no other: the one named,
+// or the default one if pipeline's data is null. If member's data is not null,
+// the file at path is a box archive holding the bundle at member, stored
+// uncompressed, and the bundle is read in place there.
+bundle_handle_t _Nullable DRT_Bundle_fromArchive(rust_slice_t path, rust_slice_t member, rust_slice_t pipeline, error_callback_t _Nullable error_callback, void *_Nullable context);
 // Frees a bundle. Null does nothing.
 void DRT_Bundle_drop(bundle_handle_t _Nullable bundle);
 
@@ -48,6 +53,11 @@ void DRT_PipelineHandle_drop(pipeline_handle_t _Nullable handle);
 
 // Forward function returns a rust_slice_t with the output data
 rust_slice_t DRT_PipelineHandle_forward(pipeline_handle_t _Nonnull handle, rust_slice_t input, error_callback_t _Nullable error_callback, void *_Nullable context);
+
+// Forwards the input in place of every input given before it: those still in
+// flight are cancelled. Data is null, with no call to error_callback, if the
+// input ends without an output, as when a later call takes its place.
+rust_slice_t DRT_PipelineHandle_forwardLatest(pipeline_handle_t _Nonnull handle, rust_slice_t input, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Cancels every forward in progress on the pipeline. Null does nothing.
 void DRT_PipelineHandle_cancel(pipeline_handle_t _Nullable handle);
@@ -79,6 +89,12 @@ bool DRT_Bundle_isCorrect(bundle_handle_t _Nonnull bundle, rust_slice_t word, er
 // metadataAttr returns an empty slice for an absent key; free with DRT_Vec_drop.
 rust_slice_t DRT_Bundle_metadataAttr(rust_slice_t bundle_path, rust_slice_t key, error_callback_t _Nullable error_callback, void *_Nullable context);
 rust_slice_t DRT_Bundle_metadataKeys(rust_slice_t bundle_path, error_callback_t _Nullable error_callback, void *_Nullable context);
+
+// The word at a cursor and the words around it, given the text on each side
+// of the cursor, as a JSON object: "current", empty if there is no word there,
+// and "first_before", "second_before", "first_after" and "second_after", null
+// where there is none. Free with DRT_Vec_drop.
+rust_slice_t DRT_cursorContext(rust_slice_t before, rust_slice_t after, error_callback_t _Nullable error_callback, void *_Nullable context);
 
 // Memory management for Rust-allocated vectors
 void DRT_Vec_drop(rust_slice_t vec);

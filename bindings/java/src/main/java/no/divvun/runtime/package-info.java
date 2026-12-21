@@ -1,4 +1,4 @@
-// [spec:drt:def:java+1]
+// [spec:drt:def:java+2]
 /**
  * Divvun Runtime for Java and Kotlin: load a pipeline bundle, start its
  * pipeline, and run text through it.

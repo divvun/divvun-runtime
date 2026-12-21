@@ -189,6 +189,15 @@ and that inputs are forwarded through.
 > streams end. The pipeline MUST stay usable: an input forwarded after the
 > cancel runs to its end.
 
+> [spec:drt:req:pipeline.handle.latest]
+> `PipelineHandle::forward_latest(input)` MUST run `input` as
+> `PipelineHandle::forward` does, in place of every input given before it by
+> either: it MUST cancel each whose stream has not ended, as
+> `PipelineHandle::cancel` does, and one still waiting to go into the pipeline
+> MUST never go in, its stream ending with no value. Of calls made at once,
+> only the one given last runs to its end. An input that is not of the type
+> the entry takes fails as `forward`'s does, and cancels nothing.
+
 > [spec:drt:sem:pipeline.handle.failure]
 > An input that fails fails alone. When a command's `forward` gives an error
 > for an input, its stage sends an `Error` for that input and carries on with
