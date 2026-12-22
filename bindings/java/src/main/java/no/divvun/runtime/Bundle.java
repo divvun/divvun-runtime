@@ -1,6 +1,5 @@
 package no.divvun.runtime;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.sun.jna.Pointer;
 
 import java.nio.charset.StandardCharsets;
@@ -11,7 +10,7 @@ import java.util.Optional;
 
 import no.divvun.runtime.internal.RustSlice;
 
-// [spec:drt:def:java.bundle]
+// [spec:drt:def:java.bundle+1]
 /**
  * A loaded pipeline bundle: a pipeline definition and the models and other
  * files its commands use. {@link #create()} starts its pipeline, and
@@ -23,21 +22,22 @@ import no.divvun.runtime.internal.RustSlice;
  * and an {@code assets} directory of the files it names, loaded with
  * {@link #fromPath(String)}. Either way
  * the bundle's default pipeline is the one loaded.
+ * {@link #fromBundle(String, String)} loads another pipeline of an archive
+ * instead, and {@link #fromBox(String, String, String)} reads an archive
+ * where it lies inside another, such as a package's box.
  *
- * <p>A bundle holds native memory until it is closed. Any number of threads
- * may use one at once; {@link #close()} waits until none is.
+ * <p>A bundle holds native memory, and its files open and mapped, until it
+ * and each pipeline started from it are closed. Any number of threads may use
+ * one at once; {@link #close()} waits until none is.
  */
 public final class Bundle implements AutoCloseable {
-    private static final TypeReference<List<String>> STRINGS = new TypeReference<List<String>>() {};
-    private static final TypeReference<Map<String, String>> TITLES = new TypeReference<Map<String, String>>() {};
-
     private final Handle handle;
 
     private Bundle(Pointer pointer) {
         handle = new Handle("bundle", pointer, Calls.LIB::DRT_Bundle_drop);
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * Loads the default pipeline of the bundle archive ({@code .drb}) at
      * {@code path}.
@@ -52,7 +52,78 @@ public final class Bundle implements AutoCloseable {
         return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromBundle(RustSlice.of(path), Calls.ERROR, Calls.NO_CONTEXT)));
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
+    /**
+     * Loads the pipeline {@code pipeline} of the bundle archive
+     * ({@code .drb}) at {@code path}, and no other: the default pipeline and
+     * its models are left alone.
+     *
+     * @param path the archive's path
+     * @param pipeline the pipeline's name, such as {@code speller}
+     * @return the loaded bundle
+     * @throws DivvunRuntimeException if the archive does not open, has no
+     *     such pipeline, or the pipeline does not load
+     */
+    public static Bundle fromBundle(String path, String pipeline) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(pipeline, "pipeline");
+        return fromArchive(path, null, pipeline);
+    }
+
+    // [spec:drt:req:java.bundle.null-arguments+1]
+    /**
+     * Loads the default pipeline of the bundle archive ({@code .drb}) that
+     * lies at {@code member} inside the box archive at {@code path}, as
+     * {@link #fromBox(String, String, String)} does.
+     *
+     * @param path the path of the box
+     * @param member the bundle's path in the box
+     * @return the loaded bundle
+     * @throws DivvunRuntimeException if the box does not open or holds no
+     *     uncompressed bundle at {@code member}, or its pipeline does not
+     *     load
+     */
+    public static Bundle fromBox(String path, String member) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(member, "member");
+        return fromArchive(path, member, null);
+    }
+
+    // [spec:drt:req:java.bundle.null-arguments+1]
+    /**
+     * Loads one pipeline of a bundle archive ({@code .drb}) that lies inside
+     * another box archive, such as the box of an installed package, and no
+     * other. The bundle is read where it lies, its models memory-mapped from
+     * the box: nothing is extracted. The box must hold it uncompressed.
+     *
+     * @param path the path of the box
+     * @param member the bundle's path in the box, such as
+     *     {@code share/divvun/proofing/se.drb}
+     * @param pipeline the pipeline's name, such as {@code speller}
+     * @return the loaded bundle
+     * @throws DivvunRuntimeException if the box does not open or holds no
+     *     uncompressed bundle at {@code member}, or if the bundle has no
+     *     such pipeline or it does not load
+     */
+    public static Bundle fromBox(String path, String member, String pipeline) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(member, "member");
+        Objects.requireNonNull(pipeline, "pipeline");
+        return fromArchive(path, member, pipeline);
+    }
+
+    /** As the C ABI's function loads one: a null member or pipeline names none. */
+    private static Bundle fromArchive(String path, String member, String pipeline) {
+        return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromArchive(
+            RustSlice.of(path), optional(member), optional(pipeline), Calls.ERROR, Calls.NO_CONTEXT)));
+    }
+
+    // [spec:drt:req:java.memory+1]
+    private static RustSlice optional(String text) {
+        return text == null ? RustSlice.none() : RustSlice.of(text);
+    }
+
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * Loads the default pipeline of an unpacked bundle: a directory holding
      * {@code pipeline.json} and an {@code assets} directory of the files it
@@ -67,7 +138,7 @@ public final class Bundle implements AutoCloseable {
         return new Bundle(Calls.call(() -> Calls.LIB.DRT_Bundle_fromPath(RustSlice.of(path), Calls.ERROR, Calls.NO_CONTEXT)));
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * The value of the metadata attribute {@code key} of the bundle archive
      * at {@code path}. It reads only the archive's index, without loading
@@ -90,7 +161,7 @@ public final class Bundle implements AutoCloseable {
         return value.length == 0 ? Optional.empty() : Optional.of(new String(value, StandardCharsets.UTF_8));
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * The keys of the metadata attributes of the bundle archive at
      * {@code path}, read as {@link #metadata(String, String)} reads them.
@@ -102,7 +173,7 @@ public final class Bundle implements AutoCloseable {
     public static List<String> metadataKeys(String path) {
         Objects.requireNonNull(path, "path");
         byte[] keys = Calls.call(() -> Calls.take(Calls.LIB.DRT_Bundle_metadataKeys(RustSlice.of(path), Calls.ERROR, Calls.NO_CONTEXT)));
-        return Calls.parse(keys, STRINGS);
+        return Fields.of(keys).strings();
     }
 
     /**
@@ -151,7 +222,7 @@ public final class Bundle implements AutoCloseable {
         return run(input, null);
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * Starts the bundle's pipeline with {@code config}, as
      * {@link #create(Map)} takes it, runs {@code input} through it as
@@ -173,7 +244,7 @@ public final class Bundle implements AutoCloseable {
             Calls.LIB.DRT_Bundle_runPipeline(pointer, RustSlice.of(input), json, Calls.ERROR, Calls.NO_CONTEXT)))));
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * The errors the bundle's grammar checker reports, each with its title
      * in the first of {@code locales} that has one. An app shows these so
@@ -187,10 +258,10 @@ public final class Bundle implements AutoCloseable {
      */
     public Map<String, String> errorPreferences(List<String> locales) {
         Objects.requireNonNull(locales, "locales");
-        RustSlice json = Calls.json(locales);
+        RustSlice json = RustSlice.of(Json.write("value", locales));
         byte[] titles = handle.use(pointer -> Calls.call(() -> Calls.take(
             Calls.LIB.DRT_Bundle_errorPreferences(pointer, json, Calls.ERROR, Calls.NO_CONTEXT))));
-        return Calls.parse(titles, TITLES);
+        return Fields.of(titles).stringsByName();
     }
 
     /**
@@ -204,10 +275,10 @@ public final class Bundle implements AutoCloseable {
     public List<String> messageLocales() {
         byte[] locales = handle.use(pointer -> Calls.call(() -> Calls.take(
             Calls.LIB.DRT_Bundle_messageLocales(pointer, Calls.ERROR, Calls.NO_CONTEXT))));
-        return Calls.parse(locales, STRINGS);
+        return Fields.of(locales).strings();
     }
 
-    // [spec:drt:req:java.bundle.null-arguments]
+    // [spec:drt:req:java.bundle.null-arguments+1]
     /**
      * Whether the bundle's speller accepts {@code word}, looked up directly
      * rather than by running the pipeline. A string with a space in it is

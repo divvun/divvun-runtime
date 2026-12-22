@@ -17,7 +17,7 @@ name = "divvun_runtime"
 crate-type = ["cdylib"]
 
 [dependencies]
-divvun-runtime = { path = "../..", default-features = false, features = ["ffi"] }
+divvun-runtime = { path = "../..", default-features = false, features = ["ffi", "mod-divvun"] }
 
 [features]
 default = ["all-mods"]

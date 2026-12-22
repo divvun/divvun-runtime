@@ -43,7 +43,7 @@ pub mod debug;
 /// The `example` module: `reverse` and `upper`, which reverse and upper-case
 /// a string.
 pub mod example;
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `runtime` module: `forward`, which runs its input through the
 /// pipeline of another bundle, a `.drb` archive among the bundle's assets.
 #[cfg(feature = "fs")]
@@ -52,7 +52,7 @@ pub mod runtime;
 /// word of a text from a divvun-fst speller.
 pub mod spell;
 
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `cg3` module: Constraint Grammar commands over CG-3 streams, such as
 /// `vislcg3`, which runs a grammar, and `sentences` and `to_json`, which
 /// turn a stream into sentences and JSON.
@@ -62,31 +62,31 @@ pub mod cg3;
 #[cfg(feature = "mod-cg3")]
 pub(crate) mod cg3_util;
 
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `divvun` module: grammar and spelling checking. `blanktag` and
 /// `cgspell` annotate a CG-3 stream, and `suggest` turns it into errors and
 /// their suggestions.
 #[cfg(feature = "mod-divvun")]
 pub mod divvun;
 
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `hfst` module: `tokenize`, which analyses text into a CG-3 stream
 /// with an HFST tokenizer.
 #[cfg(feature = "mod-hfst")]
 pub mod hfst;
 
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `jq` module: `jq`, which runs a jq filter over JSON.
 #[cfg(feature = "mod-jq")]
 pub mod jq;
 
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `speech` module: text to speech. `normalize` and `phon` prepare text,
 /// and `tts` synthesizes it into audio.
 #[cfg(feature = "mod-speech")]
 pub mod speech;
 
-// [spec:drt:req:module.features]
+// [spec:drt:req:module.features+1]
 /// The `ssml` module: `strip`, which removes SSML tags from text.
 #[cfg(feature = "mod-ssml")]
 pub mod ssml;
@@ -890,7 +890,7 @@ impl Context {
         }
     }
 
-    // [spec:drt:sem:bundle.assets.identity+1]
+    // [spec:drt:sem:bundle.assets.identity+2]
     // [spec:drt:req:bundle.assets.identity.rebuilt]
     // [spec:drt:req:bundle.archive.changed]
     /// A process-wide identity for the file `path` resolves to, stable across
@@ -919,9 +919,8 @@ impl Context {
             DataRef::Memory(bundle) => Ok(format!("mem:{}:{}", bundle.id, resolved.display())),
             #[cfg(feature = "fs")]
             DataRef::BoxFile(archive) if !path.starts_with('@') => Ok(format!(
-                "box:{}:{}",
-                archive.identity(path)?,
-                resolved.display()
+                "box:{}",
+                archive.identity(&resolved.display().to_string())?
             )),
             #[cfg(feature = "fs")]
             _ => Ok(format!("fs:{}", stamped(&resolved)?)),

@@ -123,7 +123,7 @@ fn modules_are_sorted_and_hold_their_commands() -> Result<(), String> {
     sorted_and_holding_their_commands(step())
 }
 
-// [spec:drt:req:module.features/test]
+// [spec:drt:req:module.features+1/test]
 #[tokio::test]
 async fn a_build_has_the_modules_of_its_features() -> Result<(), String> {
     async fn seen() -> Vec<String> {

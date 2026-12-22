@@ -1,5 +1,5 @@
-// [spec:drt:req:swift.c-module+1]
-import CDivvunRuntime
+// [spec:drt:req:swift.c-module+2]
+internal import CDivvunRuntime
 import Foundation
 
 // [spec:drt:req:swift.errors+1]
@@ -39,7 +39,7 @@ func call<T>(_ body: (error_callback_t, UnsafeMutableRawPointer) throws -> T) th
     return result
 }
 
-// [spec:drt:req:swift.memory]
+// [spec:drt:req:swift.memory+1]
 /// Runs `body` with `string` as a slice of UTF-8 that lives for the call.
 /// Its data is never null, even for an empty string: the library reads null
 /// as no string at all.
@@ -54,14 +54,21 @@ func withSlice<T>(_ string: String, _ body: (rust_slice_t) throws -> T) rethrows
     }
 }
 
-// [spec:drt:req:swift.memory]
+// [spec:drt:req:swift.memory+1]
+/// As ``withSlice(_:_:)``, for an argument the library lets be absent: nil
+/// crosses with null data, which an empty string never has.
+func withOptionalSlice<T>(_ string: String?, _ body: (rust_slice_t) throws -> T) rethrows -> T {
+    guard let string = string else {
+        return try body(rust_slice_t(data: nil, len: 0))
+    }
+    return try withSlice(string, body)
+}
+
+// [spec:drt:req:swift.memory+1]
 /// Runs `body` with `config` as the JSON object the library takes, or with
 /// no slice when it is empty.
 func withConfig<T>(_ config: [String: Any], _ body: (rust_slice_t) throws -> T) throws -> T {
-    if config.isEmpty {
-        return try body(rust_slice_t(data: nil, len: 0))
-    }
-    return try withSlice(try json(config), body)
+    try withOptionalSlice(config.isEmpty ? nil : try json(config), body)
 }
 
 // [spec:drt:req:swift.errors+1]
@@ -73,7 +80,7 @@ func json(_ value: Any) throws -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
-// [spec:drt:req:swift.memory]
+// [spec:drt:req:swift.memory+1]
 /// A copy of bytes the library returned, which it then frees.
 func take(_ slice: rust_slice_t) -> Data {
     defer { DRT_Vec_drop(slice) }

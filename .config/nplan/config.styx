@@ -80,7 +80,7 @@ platforms (
                 cmd "cd js && deno check && cd ../build && deno check"
             }
             test {
-                cmd "cd js && deno test runtime/"
+                cmd "cd js && deno test runtime/ && cd ../build && deno test -A"
             }
         }
     }

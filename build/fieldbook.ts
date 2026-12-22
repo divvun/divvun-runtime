@@ -16,7 +16,7 @@ export type Producer = typeof PRODUCERS[number];
 const root = path.join(import.meta.dirname ?? "", "..");
 
 /** The version of the divvun-runtime crate, which the bindings share. */
-function crateVersion(): string {
+export function crateVersion(): string {
   const manifest = Deno.readTextFileSync(path.join(root, "Cargo.toml"));
   const pkg = manifest.split("[package]")[1]?.split("\n[")[0] ?? "";
   const version = /^version\s*=\s*"([^"]+)"/m.exec(pkg)?.[1];

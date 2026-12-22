@@ -2,6 +2,7 @@
 //! however inputs overlap, a stream dropped early cancels its input without
 //! touching the next, and an input that fails leaves the pipeline running.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
@@ -327,6 +328,170 @@ async fn cancel_is_prompt_with_inputs_queued_behind() -> Result<(), String> {
         }
     }
     cancel_ends_the_queued_soon(step().await)
+}
+
+/// The input that ran to its end, those it took the place of, and how long
+/// all of them took to end, if they did within five seconds.
+struct Latest {
+    replaced: Vec<Vec<String>>,
+    latest: Vec<String>,
+    took: Option<Duration>,
+}
+
+// [spec:drt:req:pipeline.handle.latest/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_latest_input_replaces_all_before_it() -> Result<(), String> {
+    /// 16 inputs in flight, as many as there may be, and one waiting to go
+    /// in, then the latest.
+    async fn step() -> Latest {
+        // Left to run, the inputs before the latest would take eight seconds.
+        let (_bundle, handle) = trickle(5, 100).await;
+        let handle = Arc::new(handle);
+        let mut before = Vec::new();
+        for i in 0..16 {
+            let input = PipelineValue::String(format!("in flight {i}"));
+            before.push(tokio::spawn(strings(handle.forward(input).await)));
+        }
+        let waiting = Arc::clone(&handle);
+        before.push(tokio::spawn(async move {
+            let input = PipelineValue::String("waiting".into());
+            strings(waiting.forward(input).await).await
+        }));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let started = Instant::now();
+        let ran = tokio::time::timeout(Duration::from_secs(5), async {
+            let input = PipelineValue::String("latest".into());
+            let latest = strings(handle.forward_latest(input).await).await;
+            let mut replaced = Vec::new();
+            for input in before {
+                replaced.push(input.await.unwrap());
+            }
+            (replaced, latest)
+        })
+        .await;
+        let took = ran.is_ok().then(|| started.elapsed());
+        let (replaced, latest) = ran.unwrap_or_default();
+        Latest {
+            replaced,
+            latest,
+            took,
+        }
+    }
+    only_the_latest_ran(step().await)
+}
+
+// [spec:drt:req:pipeline.handle.latest/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_at_once_leave_the_last_one_running() -> Result<(), String> {
+    /// 100 inputs, given one after another from tasks that overlap, each
+    /// taking the place of those before it.
+    async fn step() -> Latest {
+        // Left to run, each input would take a second.
+        let (_bundle, handle) = trickle(5, 200).await;
+        let handle = Arc::new(handle);
+        let started = Instant::now();
+        let mut given = Vec::new();
+        for i in 0..100 {
+            let handle = Arc::clone(&handle);
+            given.push(tokio::spawn(async move {
+                let input = PipelineValue::String(format!("{i}"));
+                strings(handle.forward_latest(input).await).await
+            }));
+        }
+        let ran = tokio::time::timeout(
+            Duration::from_secs(5),
+            futures_util::future::join_all(given),
+        )
+        .await;
+        let took = ran.is_ok().then(|| started.elapsed());
+        let mut outputs: Vec<Vec<String>> = (ran.into_iter().flatten())
+            .map(|output| output.unwrap())
+            .collect();
+        outputs.sort_by_key(Vec::len);
+        let latest = outputs.pop().unwrap_or_default();
+        Latest {
+            replaced: outputs,
+            latest,
+            took,
+        }
+    }
+    one_ran_to_its_end(step().await)
+}
+
+// [spec:drt:req:pipeline.handle.latest/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_input_of_another_type_replaces_nothing() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let (_bundle, handle) = trickle(3, 20).await;
+        let running = handle.forward(PipelineValue::String("a".into())).await;
+        let mut refused = handle.forward_latest(PipelineValue::Json(json!(1))).await;
+        let error = refused.next().await.expect("an item").unwrap_err();
+        let mut seen = strings(running).await;
+        seen.push(error.to_string());
+        seen
+    }
+    refused_and_the_other_ran(step().await)
+}
+
+fn only_the_latest_ran(
+    Latest {
+        replaced,
+        latest,
+        took,
+    }: Latest,
+) -> Result<(), String> {
+    let Some(took) = took else {
+        return Err("the inputs did not end within five seconds".into());
+    };
+    if latest != values("latest", 5) {
+        return Err(format!("the latest input gave {latest:?}"));
+    }
+    let Some((waiting, in_flight)) = replaced.split_last() else {
+        return Err("no input came before the latest".into());
+    };
+    if !waiting.is_empty() {
+        return Err(format!("the input still waiting ran: {waiting:?}"));
+    }
+    if let Some(ended) = in_flight.iter().find(|output| output.len() == 5) {
+        return Err(format!("{ended:?} ran to its end"));
+    }
+    if took > Duration::from_millis(1500) {
+        return Err(format!("the latest input took {took:?}"));
+    }
+    Ok(())
+}
+
+fn one_ran_to_its_end(
+    Latest {
+        replaced,
+        latest,
+        took,
+    }: Latest,
+) -> Result<(), String> {
+    let Some(took) = took else {
+        return Err("the inputs did not end within five seconds".into());
+    };
+    if latest.len() != 5 || replaced.len() != 99 {
+        return Err(format!("{latest:?} ran, in place of {}", replaced.len()));
+    }
+    if let Some(ended) = replaced.iter().find(|output| output.len() == 5) {
+        return Err(format!("{ended:?} ran to its end too"));
+    }
+    if took > Duration::from_millis(3000) {
+        return Err(format!("the last input took {took:?}"));
+    }
+    Ok(())
+}
+
+fn refused_and_the_other_ran(seen: Vec<String>) -> Result<(), String> {
+    let mut want = values("a", 3);
+    want.push("the pipeline takes string, but was given json".into());
+    if seen == want {
+        Ok(())
+    } else {
+        Err(format!("{seen:?}"))
+    }
 }
 
 fn each_gets_its_five_values(outputs: Vec<Vec<String>>) -> Result<(), String> {

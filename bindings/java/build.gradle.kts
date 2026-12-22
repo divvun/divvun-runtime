@@ -31,6 +31,11 @@ java {
 }
 
 sourceSets {
+    main {
+        // What only this package has: the Android package, bindings/android,
+        // is built from src/main/java and a `Json` of its own.
+        java.srcDir("src/jackson/java")
+    }
     test {
         // The bundles the Swift binding's tests load too.
         resources.srcDir("../fixtures")

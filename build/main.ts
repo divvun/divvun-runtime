@@ -18,6 +18,7 @@ import * as path from "jsr:@std/path@1";
 import { build, buildLib, check, doc, test } from "./build.ts";
 import { produce, PRODUCERS } from "./fieldbook.ts";
 import { install } from "./install.ts";
+import { buildAndroid, buildIos, testAndroid, testIos } from "./mobile.ts";
 import { buildUi, runUi } from "./ui.ts";
 import { assertHostToolchain } from "./util.ts";
 
@@ -37,6 +38,10 @@ const verboseOption = object({
   verbose: optional(flag("--verbose")),
 });
 
+const grammarOption = object({
+  grammar: optional(flag("--grammar")),
+});
+
 const buildOptions = merge(targetOption, merge(debugOption, verboseOption));
 
 enum Subcommand {
@@ -49,6 +54,10 @@ enum Subcommand {
   BuildUi = "build-ui",
   RunUi = "run-ui",
   Produce = "produce",
+  BuildIos = "build-ios",
+  TestIos = "test-ios",
+  BuildAndroid = "build-android",
+  TestAndroid = "test-android",
 }
 
 const subcommand = <T, S>(
@@ -123,17 +132,44 @@ const produceCommand = subcommand(
   }),
 );
 
+const buildIosCommand = subcommand(
+  Subcommand.BuildIos,
+  "Build the Swift package for iOS, with the speller's modules (--grammar: and the grammar checker's)",
+  grammarOption,
+);
+
+const testIosCommand = subcommand(
+  Subcommand.TestIos,
+  "Build the Swift package for iOS and test it on a simulator",
+  merge(grammarOption, object({ device: optional(option("--device", string({ metavar: "UDID" }))) })),
+);
+
+const buildAndroidCommand = subcommand(
+  Subcommand.BuildAndroid,
+  "Build the Android library, with the speller's modules (--grammar: and the grammar checker's)",
+  grammarOption,
+);
+
+const testAndroidCommand = subcommand(
+  Subcommand.TestAndroid,
+  "Build the Android library and test it on the connected device or emulator",
+  grammarOption,
+);
+
 // Main CLI parser
 const parser = or(
-  buildLibCommand,
-  buildCommand,
-  checkCommand,
-  testCommand,
-  docCommand,
-  installCommand,
-  buildUiCommand,
-  runUiCommand,
-  produceCommand,
+  or(
+    buildLibCommand,
+    buildCommand,
+    checkCommand,
+    testCommand,
+    docCommand,
+    installCommand,
+    buildUiCommand,
+    runUiCommand,
+    produceCommand,
+  ),
+  or(buildIosCommand, testIosCommand, buildAndroidCommand, testAndroidCommand),
 );
 
 const VERSION = (() => {
@@ -215,6 +251,21 @@ switch (config.command) {
       const locale = "locale" in config ? config.locale : undefined;
       await produce(config.producer, config.out, locale ?? "en");
     }
+    break;
+  case Subcommand.BuildIos:
+    await buildIos("grammar" in config && config.grammar === true);
+    break;
+  case Subcommand.TestIos:
+    await testIos(
+      "grammar" in config && config.grammar === true,
+      "device" in config ? config.device : undefined,
+    );
+    break;
+  case Subcommand.BuildAndroid:
+    await buildAndroid("grammar" in config && config.grammar === true);
+    break;
+  case Subcommand.TestAndroid:
+    await testAndroid("grammar" in config && config.grammar === true);
     break;
   case Subcommand.RunUi:
     await runUi();

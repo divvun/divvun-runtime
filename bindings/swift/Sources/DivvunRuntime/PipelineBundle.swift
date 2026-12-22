@@ -1,9 +1,9 @@
-// [spec:drt:req:swift.c-module+1]
-import CDivvunRuntime
+// [spec:drt:req:swift.c-module+2]
+internal import CDivvunRuntime
 import Foundation
 
-// [spec:drt:def:swift+1]
-// [spec:drt:def:swift.bundle+1]
+// [spec:drt:def:swift+2]
+// [spec:drt:def:swift.bundle+2]
 // [spec:drt:req:swift.names]
 /// A loaded pipeline bundle: a pipeline definition and the models and other
 /// files its commands use.
@@ -12,11 +12,16 @@ import Foundation
 /// one, loaded with ``fromBundle(_:)``, or a directory holding
 /// `pipeline.json` and an `assets` directory of the files it names, loaded
 /// with ``fromPath(_:)``. Either way the bundle's default pipeline is the
-/// one loaded. ``create(config:)`` starts it, and ``run(_:config:)`` runs
-/// one input through it.
+/// one loaded. ``fromBundle(_:pipeline:)`` loads another pipeline of an
+/// archive instead, and ``fromBundle(_:member:pipeline:)`` reads an archive
+/// where it lies inside another, such as a package's box.
+/// ``create(config:)`` starts the pipeline, and ``run(_:config:)`` runs one
+/// input through it.
 ///
-/// The bundle is freed when the last reference to it goes. Any number of
-/// threads may use it at once.
+/// The bundle is freed, and its files are closed and unmapped, when the last
+/// reference to it and to each pipeline started from it goes. To load a new
+/// version of a bundle, load it beside the old one, and let go of the old.
+/// Any number of threads may use a bundle at once.
 public final class PipelineBundle: @unchecked Sendable {
     private let handle: UnsafeMutableRawPointer
 
@@ -24,7 +29,7 @@ public final class PipelineBundle: @unchecked Sendable {
         self.handle = handle
     }
 
-    // [spec:drt:req:swift.lifetime+1]
+    // [spec:drt:req:swift.lifetime+2]
     deinit {
         DRT_Bundle_drop(handle)
     }
@@ -39,6 +44,42 @@ public final class PipelineBundle: @unchecked Sendable {
         try load(path, DRT_Bundle_fromBundle)
     }
 
+    /// Loads the pipeline `pipeline` of the bundle archive (`.drb`) at
+    /// `path`, and no other: the default pipeline and its models are left
+    /// alone.
+    ///
+    /// - Parameters:
+    ///   - path: The archive's path.
+    ///   - pipeline: The pipeline's name, such as `speller`.
+    /// - Returns: The loaded bundle.
+    /// - Throws: ``DivvunRuntimeError`` if the archive does not open, has no
+    ///   such pipeline, or the pipeline does not load.
+    public static func fromBundle(_ path: String, pipeline: String) throws -> PipelineBundle {
+        try load(path, member: nil, pipeline: pipeline)
+    }
+
+    /// Loads one pipeline of a bundle archive (`.drb`) that lies inside
+    /// another box archive, such as the box of an installed package.
+    ///
+    /// The bundle is read where it lies, its models memory-mapped from the
+    /// box: nothing is extracted. The box must hold it uncompressed.
+    ///
+    /// - Parameters:
+    ///   - path: The path of the box.
+    ///   - member: The bundle's path in the box, such as
+    ///     `share/divvun/proofing/se.drb`.
+    ///   - pipeline: The pipeline's name, such as `speller`, or nil for the
+    ///     bundle's default one. No other pipeline is loaded.
+    /// - Returns: The loaded bundle.
+    /// - Throws: ``DivvunRuntimeError`` if the box does not open, holds no
+    ///   uncompressed bundle at `member`, or the bundle has no such pipeline
+    ///   or it does not load.
+    public static func fromBundle(
+        _ path: String, member: String, pipeline: String? = nil
+    ) throws -> PipelineBundle {
+        try load(path, member: member, pipeline: pipeline)
+    }
+
     /// Loads the default pipeline of an unpacked bundle: a directory holding
     /// `pipeline.json` and an `assets` directory of the files it names, or a
     /// file in that directory.
@@ -48,6 +89,16 @@ public final class PipelineBundle: @unchecked Sendable {
     /// - Throws: ``DivvunRuntimeError`` if the pipeline does not load.
     public static func fromPath(_ path: String) throws -> PipelineBundle {
         try load(path, DRT_Bundle_fromPath)
+    }
+
+    private static func load(_ path: String, member: String?, pipeline: String?) throws -> PipelineBundle {
+        try withOptionalSlice(member) { member in
+            try withOptionalSlice(pipeline) { pipeline in
+                try load(path) { path, error, context in
+                    DRT_Bundle_fromArchive(path, member, pipeline, error, context)
+                }
+            }
+        }
     }
 
     // [spec:drt:req:swift.errors+1]

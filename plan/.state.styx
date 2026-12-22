@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-22T00:01:47.063697Z
+last_sync_at 2026-12-22T01:35:47.743475Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -17,11 +17,16 @@ rule_versions (
     {id drt:def:divvun.suggest.error-tags, version 1}
     {id drt:def:divvun.suggest.message-files, version 0}
     {id drt:def:divvun.suggest.report, version 0}
-    {id drt:def:ffi.abi, version 0}
+    {id drt:def:ffi.abi, version 1}
     {id drt:def:ffi.abi.handles, version 0}
-    {id drt:def:java, version 1}
-    {id drt:def:java.bundle, version 0}
-    {id drt:def:java.pipeline, version 0}
+    {id drt:def:java, version 2}
+    {id drt:def:java.bundle, version 1}
+    {id drt:def:java.cursor-context, version 0}
+    {id drt:def:java.pipeline, version 1}
+    {id drt:def:java.speller, version 0}
+    {id drt:def:mobile.android, version 1}
+    {id drt:def:mobile.ios, version 1}
+    {id drt:def:mobile.notices.list, version 0}
     {id drt:def:module, version 0}
     {id drt:def:module.arg, version 3}
     {id drt:def:module.asset-cache, version 0}
@@ -41,9 +46,11 @@ rule_versions (
     {id drt:def:pipeline.handle.stage, version 1}
     {id drt:def:speech.phon.models, version 0}
     {id drt:def:speech.tts.args, version 1}
-    {id drt:def:swift, version 1}
-    {id drt:def:swift.bundle, version 1}
-    {id drt:def:swift.pipeline, version 0}
+    {id drt:def:swift, version 2}
+    {id drt:def:swift.bundle, version 2}
+    {id drt:def:swift.cursor-context, version 0}
+    {id drt:def:swift.pipeline, version 1}
+    {id drt:def:swift.speller, version 0}
     {id drt:def:ts-api, version 1}
     {id drt:def:ts-api.command-fn, version 3}
     {id drt:def:ts-api.core, version 1}
@@ -55,6 +62,7 @@ rule_versions (
     {id drt:def:wasm.package.glue, version 0}
     {id drt:req:bundle.archive, version 0}
     {id drt:req:bundle.archive.changed, version 0}
+    {id drt:req:bundle.archive.embedded, version 0}
     {id drt:req:bundle.archive.held, version 0}
     {id drt:req:bundle.assets.confined, version 1}
     {id drt:req:bundle.assets.dev-paths, version 0}
@@ -152,10 +160,12 @@ rule_versions (
     {id drt:req:divvun.suggest.weights, version 0}
     {id drt:req:ffi.abi.documented, version 0}
     {id drt:req:ffi.abi.nullable, version 0}
-    {id drt:req:ffi.abi.strings, version 0}
+    {id drt:req:ffi.abi.strings, version 1}
     {id drt:req:ffi.abi.unsafe, version 0}
+    {id drt:req:ffi.bundle.archive, version 0}
     {id drt:req:ffi.bundle.commands, version 0}
     {id drt:req:ffi.bundle.metadata, version 0}
+    {id drt:req:ffi.cursor-context, version 0}
     {id drt:req:ffi.errors, version 1}
     {id drt:req:ffi.errors.arguments, version 1}
     {id drt:req:ffi.memory, version 0}
@@ -164,6 +174,7 @@ rule_versions (
     {id drt:req:ffi.panics, version 0}
     {id drt:req:ffi.pipeline.cancel, version 0}
     {id drt:req:ffi.pipeline.first-value, version 0}
+    {id drt:req:ffi.pipeline.latest, version 0}
     {id drt:req:ffi.threads, version 0}
     {id drt:req:hfst.lookup, version 0}
     {id drt:req:hfst.tokenize.model, version 0}
@@ -174,21 +185,30 @@ rule_versions (
     {id drt:req:hfst.tokenize.ssml.leading-break, version 0}
     {id drt:req:hfst.tokenize.ssml.sub, version 0}
     {id drt:req:hfst.tokenize.ssml.tags, version 0}
-    {id drt:req:java.bundle.null-arguments, version 0}
+    {id drt:req:java.bundle.null-arguments, version 1}
     {id drt:req:java.close, version 0}
     {id drt:req:java.close-cancels, version 0}
+    {id drt:req:java.close-unmaps, version 0}
     {id drt:req:java.errors, version 1}
+    {id drt:req:java.json, version 0}
     {id drt:req:java.library, version 0}
-    {id drt:req:java.memory, version 0}
+    {id drt:req:java.memory, version 1}
     {id drt:req:java.response-pure, version 0}
+    {id drt:req:java.speller.budget, version 0}
+    {id drt:req:java.speller.checks, version 0}
     {id drt:req:jq.filter.results, version 0}
+    {id drt:req:mobile.android.pages, version 0}
+    {id drt:req:mobile.ios.framework, version 0}
+    {id drt:req:mobile.licences, version 1}
+    {id drt:req:mobile.modules, version 1}
+    {id drt:req:mobile.notices, version 0}
     {id drt:req:module.asset-cache.retry, version 0}
     {id drt:req:module.asset-cache.single-flight, version 0}
     {id drt:req:module.asset-cache.weak, version 0}
     {id drt:req:module.blocking-errors, version 0}
     {id drt:req:module.error.asset-location, version 0}
     {id drt:req:module.error.location, version 1}
-    {id drt:req:module.features, version 0}
+    {id drt:req:module.features, version 1}
     {id drt:req:module.init, version 0}
     {id drt:req:module.register, version 2}
     {id drt:req:module.worker.gone, version 0}
@@ -207,6 +227,7 @@ rule_versions (
     {id drt:req:pipeline.handle.drop-stream, version 0}
     {id drt:req:pipeline.handle.forward, version 2}
     {id drt:req:pipeline.handle.in-flight, version 1}
+    {id drt:req:pipeline.handle.latest, version 0}
     {id drt:req:pipeline.handle.lossless, version 0}
     {id drt:req:pipeline.handle.routing, version 0}
     {id drt:req:pipeline.handle.wiring, version 1}
@@ -238,11 +259,13 @@ rule_versions (
     {id drt:req:spell.suggest.searches, version 0}
     {id drt:req:spell.suggest.shared, version 0}
     {id drt:req:spell.suggest.suggestions, version 0}
-    {id drt:req:swift.c-module, version 1}
+    {id drt:req:swift.c-module, version 2}
     {id drt:req:swift.errors, version 1}
-    {id drt:req:swift.lifetime, version 1}
-    {id drt:req:swift.memory, version 0}
+    {id drt:req:swift.lifetime, version 2}
+    {id drt:req:swift.memory, version 1}
     {id drt:req:swift.names, version 0}
+    {id drt:req:swift.speller.budget, version 0}
+    {id drt:req:swift.speller.checks, version 0}
     {id drt:req:ts-api.command-fn.optional-options, version 0}
     {id drt:req:ts-api.core.registry, version 0}
     {id drt:req:ts-api.generate, version 1}
@@ -263,7 +286,7 @@ rule_versions (
     {id drt:req:wasm.sink, version 1}
     {id drt:req:wasm.sink.panics, version 0}
     {id drt:req:wasm.sleep, version 0}
-    {id drt:sem:bundle.assets.identity, version 1}
+    {id drt:sem:bundle.assets.identity, version 2}
     {id drt:sem:cg3.mwesplit, version 0}
     {id drt:sem:cg3.sentences, version 1}
     {id drt:sem:cg3.streamcmd, version 0}
@@ -416,6 +439,14 @@ derived_priorities (
     {id hardening.ts-api.package-tsconfig, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
     {id hardening.warnings, priority 3, derived_at 2026-12-03T09:50:21.617169Z}
     {id hardening.wasm-deps, priority 0, derived_at 2026-12-04T10:28:35.108725Z}
+    {id mobile.embedded, priority 2, derived_at 2026-12-21T23:17:02.989704Z}
+    {id mobile.ffi, priority 3, derived_at 2026-12-21T23:17:02.989704Z}
+    {id mobile.java, priority 4, derived_at 2026-12-21T23:17:02.989704Z}
+    {id mobile.latest, priority 2, derived_at 2026-12-21T23:17:02.989704Z}
+    {id mobile.licences, priority 6, derived_at 2026-12-22T00:07:23.51264Z}
+    {id mobile.notices, priority 7, derived_at 2026-12-22T01:35:47.743475Z}
+    {id mobile.packages, priority 5, derived_at 2026-12-21T23:17:02.989704Z}
+    {id mobile.swift, priority 4, derived_at 2026-12-21T23:17:02.989704Z}
     {id modules.cg3, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id modules.divvun, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id modules.hfst, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
@@ -448,6 +479,8 @@ derived_priorities (
 )
 
 assertions (
+    {id dhfst-spellers.real-models, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:30.285282Z}
+    {id dhfst-spellers.windows-cross, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:29.905151Z}
     {id docs.fieldbook, kind @complete, author "brendan@necessary.nu", at 2026-11-21T10:54:55.89339Z}
     {id docs.fieldbook-gaps.package-names, kind @complete, author "brendan@necessary.nu", at 2026-12-03T14:37:33.817579Z}
     {id docs.fieldbook-gaps.swift-modulemaps, kind @complete, author "brendan@necessary.nu", at 2026-12-03T12:04:43.050934Z}
@@ -458,6 +491,7 @@ assertions (
     {id docs.rust-deps, kind @complete, author "brendan@necessary.nu", at 2026-12-03T14:52:13.428887Z}
     {id docs.spec-guides, kind @complete, author "brendan@necessary.nu", at 2026-12-03T16:26:15.946297Z}
     {id docs.troubleshooting, kind @complete, author "brendan@necessary.nu", at 2026-12-03T23:40:13.96534Z}
+    {id fixes.suggest-combine-suggestwf, kind @complete, author "brendan@necessary.nu", at 2026-12-14T14:37:47.464633Z}
     {id hardening.checks, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:50:32.988505Z}
     {id hardening.checks-macros, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:40:46.957443Z}
     {id hardening.cleanup.commands, kind @complete, author "brendan@necessary.nu", at 2026-11-21T19:49:55.734843Z}
@@ -472,6 +506,7 @@ assertions (
     {id hardening.modules.cg3-tag-hash, kind @complete, author "brendan@necessary.nu", at 2026-12-09T14:24:21.758552Z}
     {id hardening.modules.suggest-overlap, kind @complete, author "brendan@necessary.nu", at 2026-12-06T23:19:11.714725Z}
     {id hardening.modules.suggest.harness, kind @complete, author "brendan@necessary.nu", at 2026-11-21T20:01:48.317733Z}
+    {id hardening.modules.suggest.upstream-parity, kind @complete, author "brendan@necessary.nu", at 2026-12-14T16:12:06.367662Z}
     {id hardening.pipeline.parse-once, kind @complete, author "brendan@necessary.nu", at 2026-11-21T17:26:17.222164Z}
     {id hardening.pipeline.test-barrier, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:32:56.931089Z}
     {id hardening.warnings, kind @complete, author "brendan@necessary.nu", at 2026-12-03T17:02:03.491733Z}
@@ -493,10 +528,6 @@ assertions (
     {id tests.shape.round2-crate, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:42:58.817046Z}
     {id tests.shape.round2-tests, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:41:14.409241Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
-    {id fixes.suggest-combine-suggestwf, kind @complete, author "brendan@necessary.nu", at 2026-12-14T14:37:47.464633Z}
-    {id hardening.modules.suggest.upstream-parity, kind @complete, author "brendan@necessary.nu", at 2026-12-14T16:12:06.367662Z}
-    {id dhfst-spellers.windows-cross, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:29.905151Z}
-    {id dhfst-spellers.real-models, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:30.285282Z}
 )
 
 impl_evidence (
@@ -619,6 +650,31 @@ impl_evidence (
         {impl_name main, rule drt:sem:cli.list}
         {impl_name main, rule drt:sem:cli.repl}
         {impl_name main, rule drt:sem:cli.repl.commands}
+    ), rule_versions_seen (
+        {id drt:def:cli, version 0}
+        {id drt:def:cli.ast, version 1}
+        {id drt:req:cli.bundle, version 1}
+        {id drt:req:cli.bundle.archive, version 0}
+        {id drt:req:cli.bundle.attributes, version 0}
+        {id drt:req:cli.bundle.dev, version 0}
+        {id drt:req:cli.bundle.missing-assets, version 0}
+        {id drt:req:cli.no-command, version 0}
+        {id drt:req:cli.repl.breakpoint, version 0}
+        {id drt:req:cli.repl.output, version 0}
+        {id drt:req:cli.repl.save, version 0}
+        {id drt:req:cli.repl.set, version 0}
+        {id drt:req:cli.repl.step, version 0}
+        {id drt:req:cli.run, version 3}
+        {id drt:req:cli.run.break-after, version 0}
+        {id drt:req:cli.run.config, version 0}
+        {id drt:req:cli.run.print, version 0}
+        {id drt:req:cli.run.stdin, version 0}
+        {id drt:req:cli.sync, version 1}
+        {id drt:sem:cli.external, version 1}
+        {id drt:sem:cli.highlight, version 0}
+        {id drt:sem:cli.list, version 1}
+        {id drt:sem:cli.repl, version 2}
+        {id drt:sem:cli.repl.commands, version 1}
     )}
     {id dhfst-spellers.cgspell, covered_rules (
         drt:req:divvun.cgspell.error-model
@@ -1237,6 +1293,108 @@ impl_evidence (
         {impl_name main, rule drt:req:ts-api.package.tsconfig}
     ), rule_versions_seen (
         {id drt:req:ts-api.package.tsconfig, version 0}
+    )}
+    {id mobile.embedded, covered_rules (
+        drt:req:bundle.archive.embedded
+    ), covered_claims (
+        {impl_name main, rule drt:req:bundle.archive.embedded}
+    ), rule_versions_seen (
+        {id drt:req:bundle.archive.embedded, version 0}
+    )}
+    {id mobile.ffi, covered_rules (
+        drt:req:ffi.bundle.archive
+        drt:req:ffi.cursor-context
+        drt:req:ffi.pipeline.latest
+    ), covered_claims (
+        {impl_name main, rule drt:req:ffi.bundle.archive}
+        {impl_name main, rule drt:req:ffi.cursor-context}
+        {impl_name main, rule drt:req:ffi.pipeline.latest}
+    ), rule_versions_seen (
+        {id drt:req:ffi.bundle.archive, version 0}
+        {id drt:req:ffi.cursor-context, version 0}
+        {id drt:req:ffi.pipeline.latest, version 0}
+    )}
+    {id mobile.java, covered_rules (
+        drt:def:java.cursor-context
+        drt:def:java.speller
+        drt:req:java.close-unmaps
+        drt:req:java.json
+        drt:req:java.speller.budget
+        drt:req:java.speller.checks
+    ), covered_claims (
+        {impl_name java, rule drt:def:java.cursor-context}
+        {impl_name java, rule drt:def:java.speller}
+        {impl_name java, rule drt:req:java.close-unmaps}
+        {impl_name java, rule drt:req:java.json}
+        {impl_name java, rule drt:req:java.speller.budget}
+        {impl_name java, rule drt:req:java.speller.checks}
+    ), rule_versions_seen (
+        {id drt:def:java.cursor-context, version 0}
+        {id drt:def:java.speller, version 0}
+        {id drt:req:java.close-unmaps, version 0}
+        {id drt:req:java.json, version 0}
+        {id drt:req:java.speller.budget, version 0}
+        {id drt:req:java.speller.checks, version 0}
+    )}
+    {id mobile.latest, covered_rules (
+        drt:req:pipeline.handle.latest
+    ), covered_claims (
+        {impl_name main, rule drt:req:pipeline.handle.latest}
+    ), rule_versions_seen (
+        {id drt:req:pipeline.handle.latest, version 0}
+    )}
+    {id mobile.licences, covered_rules (
+        drt:req:mobile.licences
+    ), covered_claims (
+        {impl_name mobile, rule drt:req:mobile.licences}
+    ), rule_versions_seen (
+        {id drt:req:mobile.licences, version 1}
+    )}
+    {id mobile.notices, covered_rules (
+        drt:def:mobile.notices.list
+        drt:req:mobile.notices
+    ), covered_claims (
+        {impl_name java, rule drt:def:mobile.notices.list}
+        {impl_name mobile, rule drt:req:mobile.notices}
+        {impl_name swift, rule drt:def:mobile.notices.list}
+    ), rule_versions_seen (
+        {id drt:def:mobile.notices.list, version 0}
+        {id drt:req:mobile.notices, version 0}
+    )}
+    {id mobile.packages, covered_rules (
+        drt:def:mobile.android
+        drt:def:mobile.ios
+        drt:req:mobile.android.pages
+        drt:req:mobile.ios.framework
+        drt:req:mobile.modules
+    ), covered_claims (
+        {impl_name mobile, rule drt:def:mobile.android}
+        {impl_name mobile, rule drt:def:mobile.ios}
+        {impl_name mobile, rule drt:req:mobile.android.pages}
+        {impl_name mobile, rule drt:req:mobile.ios.framework}
+        {impl_name mobile, rule drt:req:mobile.modules}
+    ), rule_versions_seen (
+        {id drt:def:mobile.android, version 1}
+        {id drt:def:mobile.ios, version 1}
+        {id drt:req:mobile.android.pages, version 0}
+        {id drt:req:mobile.ios.framework, version 0}
+        {id drt:req:mobile.modules, version 1}
+    )}
+    {id mobile.swift, covered_rules (
+        drt:def:swift.cursor-context
+        drt:def:swift.speller
+        drt:req:swift.speller.budget
+        drt:req:swift.speller.checks
+    ), covered_claims (
+        {impl_name swift, rule drt:def:swift.cursor-context}
+        {impl_name swift, rule drt:def:swift.speller}
+        {impl_name swift, rule drt:req:swift.speller.budget}
+        {impl_name swift, rule drt:req:swift.speller.checks}
+    ), rule_versions_seen (
+        {id drt:def:swift.cursor-context, version 0}
+        {id drt:def:swift.speller, version 0}
+        {id drt:req:swift.speller.budget, version 0}
+        {id drt:req:swift.speller.checks, version 0}
     )}
     {id modules.cg3, covered_rules (
         drt:def:cg3.stream

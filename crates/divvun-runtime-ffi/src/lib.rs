@@ -10,7 +10,7 @@
 
 #![allow(non_snake_case)]
 
-// [spec:drt:def:ffi.abi]
+// [spec:drt:def:ffi.abi+1]
 pub use divvun_runtime::ffi::*;
 
 // [spec:drt:req:ffi.panics]

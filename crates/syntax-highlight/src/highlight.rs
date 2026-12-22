@@ -1,12 +1,9 @@
 use once_cell::sync::Lazy;
 use std::str::FromStr;
-use syntect::highlighting::{Color, Highlighter, Style, Theme, ThemeSet};
-use syntect::parsing::{SyntaxDefinition, SyntaxSet, SyntaxSetBuilder};
+use syntect::highlighting::{Color, Highlighter, Style, ThemeSet};
+use syntect::parsing::{Scope, ScopeStack, SyntaxDefinition, SyntaxSet, SyntaxSetBuilder};
 
-use crate::CommandColors;
-
-// Re-export Color for use in CLI
-pub use syntect::highlighting::Color as ThemeColor;
+pub use syntect::highlighting::{Color as ThemeColor, Theme};
 
 // [spec:drt:sem:cli.highlight]
 static CUSTOM_SYNTAX_SET: Lazy<SyntaxSet> = Lazy::new(|| {
@@ -137,61 +134,32 @@ pub fn style_to_ansi_fg_only(style: Style) -> String {
 
 pub const ANSI_RESET: &str = "\x1b[0m";
 
-fn color_to_ansi_fg(color: Color) -> String {
+pub fn ansi_foreground(color: Color) -> String {
     format!("\x1b[38;2;{};{};{}m", color.r, color.g, color.b)
 }
 
-fn color_to_ansi_bg(color: Color) -> String {
+pub fn ansi_background(color: Color) -> String {
     format!("\x1b[48;2;{};{};{}m", color.r, color.g, color.b)
 }
 
-// [spec:drt:sem:cli.repl+2]
-pub fn extract_command_colors(theme: &Theme) -> (CommandColors, Color) {
+/// `theme`'s background, or black if it names none.
+pub fn theme_background(theme: &Theme) -> Color {
+    theme.settings.background.unwrap_or(Color::BLACK)
+}
+
+/// `theme`'s colour for text, or white if it names none.
+pub fn theme_foreground(theme: &Theme) -> Color {
+    theme.settings.foreground.unwrap_or(Color::WHITE)
+}
+
+/// The colour `theme` gives text in `scope`, such as `storage.type`, or its
+/// colour for text if `scope` names no scope.
+pub fn scope_color(theme: &Theme, scope: &str) -> Color {
+    let Ok(scope) = Scope::from_str(scope) else {
+        return theme_foreground(theme);
+    };
+    let mut stack = ScopeStack::new();
+    stack.push(scope);
     let highlighter = Highlighter::new(theme);
-
-    // Helper to get color for a scope, falling back to foreground
-    let get_scope_color = |scope_str: &str| -> Color {
-        use syntect::parsing::{Scope, ScopeStack};
-        if let Ok(scope) = Scope::from_str(scope_str) {
-            let mut stack = ScopeStack::new();
-            stack.push(scope);
-            let style = highlighter.style_for_stack(stack.as_slice());
-            style.foreground
-        } else {
-            theme.settings.foreground.unwrap_or(Color {
-                r: 255,
-                g: 255,
-                b: 255,
-                a: 255,
-            })
-        }
-    };
-
-    let background = theme.settings.background.unwrap_or(Color {
-        r: 0,
-        g: 0,
-        b: 0,
-        a: 255,
-    });
-
-    let foreground = theme.settings.foreground.unwrap_or(Color {
-        r: 255,
-        g: 255,
-        b: 255,
-        a: 255,
-    });
-
-    let colors = CommandColors {
-        background: color_to_ansi_bg(background),
-        foreground: color_to_ansi_fg(foreground),
-        module: color_to_ansi_fg(get_scope_color("entity.name.namespace")),
-        command: color_to_ansi_fg(get_scope_color("entity.name.function")),
-        type_ann: color_to_ansi_fg(get_scope_color("storage.type")),
-        string: color_to_ansi_fg(get_scope_color("string")),
-        number: color_to_ansi_fg(get_scope_color("constant.numeric")),
-        boolean: color_to_ansi_fg(get_scope_color("constant.language")),
-        returns: color_to_ansi_fg(get_scope_color("comment")),
-    };
-
-    (colors, background)
+    highlighter.style_for_stack(stack.as_slice()).foreground
 }

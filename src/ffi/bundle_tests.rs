@@ -112,6 +112,164 @@ fn bundles_load_from_archives_and_directories() -> Result<(), String> {
     assert(step())
 }
 
+/// What a bundle that [`DRT_Bundle_fromArchive`] loads gives for `abc`, or
+/// the error it fails with.
+fn from_archive(
+    path: &Path,
+    member: Option<&str>,
+    pipeline: Option<&str>,
+) -> Result<String, String> {
+    let named = |name: Option<&str>| {
+        name.map_or(
+            cffi::Slice {
+                data: std::ptr::null_mut(),
+                len: 0,
+            },
+            slice,
+        )
+    };
+    let path = slice(path.to_str().unwrap());
+    let Called { returned, error } = calling(|e, c| unsafe {
+        DRT_Bundle_fromArchive(path, named(member), named(pipeline), e, c)
+    });
+    if returned.is_null() {
+        return Err(error.unwrap());
+    }
+    let output = text(run(returned, "abc", "{}"));
+    unsafe { DRT_Bundle_drop(returned) };
+    output
+}
+
+// [spec:drt:req:ffi.bundle.archive/test]
+// [spec:drt:req:ffi.abi.strings+1/test]
+#[test]
+fn archives_load_one_pipeline_and_no_other() -> Result<(), String> {
+    fn step() -> serde_json::Value {
+        let dir = tempfile::tempdir().unwrap();
+        let example = |command: &str| {
+            json!({
+                "entry": { "value_type": "string" },
+                "output": { "ref": "c" },
+                "commands": { "c": {
+                    "module": "example",
+                    "command": command,
+                    "input": { "ref": "#/entry" },
+                    "returns": "string"
+                } }
+            })
+        };
+        let write = |name: &str, default: &str| {
+            // `absent` cannot be loaded: no build has its command.
+            let pipelines = json!({
+                "absent": example("absent"),
+                "reverse": example("reverse"),
+                "upper": example("upper"),
+            });
+            let bundle = json!({ "version": 1, "default": default, "pipelines": pipelines });
+            let path = dir.path().join(name);
+            archive(
+                &path,
+                &[("pipeline.json", bundle.to_string().as_bytes())],
+                &[],
+            );
+            path
+        };
+        let large = write("large.drb", "absent");
+        let small = write("small.drb", "reverse");
+        let packed = dir.path().join("package.pkt.box");
+        let bytes = [
+            std::fs::read(&large).unwrap(),
+            std::fs::read(&small).unwrap(),
+        ];
+        let members = [("large.drb", &bytes[0][..]), ("small.drb", &bytes[1][..])];
+        archive(&packed, &members, &[]);
+
+        json!({
+            "named": [
+                from_archive(&large, None, Some("reverse")),
+                from_archive(&large, None, Some("upper")),
+                from_archive(&packed, Some("large.drb"), Some("upper")),
+            ],
+            "default": [
+                from_archive(&small, None, None),
+                from_archive(&packed, Some("small.drb"), None),
+            ],
+            "refused": [
+                from_archive(&large, None, None),
+                from_archive(&packed, Some("large.drb"), None),
+                from_archive(&packed, Some("large.drb"), Some("lower")),
+                from_archive(&packed, Some("medium.drb"), None),
+            ],
+        })
+    }
+    fn assert(seen: serde_json::Value) -> Result<(), String> {
+        let ok = |output: &str| json!({ "Ok": output });
+        if seen["named"] != json!([ok("cba"), ok("ABC"), ok("ABC")]) {
+            return Err(format!("named: {}", seen["named"]));
+        }
+        if seen["default"] != json!([ok("cba"), ok("cba")]) {
+            return Err(format!("default: {}", seen["default"]));
+        }
+        let says = [
+            "command absent not found",
+            "command absent not found",
+            "Pipeline 'lower' not found",
+            "there is no such file in it) (at medium.drb)",
+        ];
+        for (at, says) in says.into_iter().enumerate() {
+            let refused = &seen["refused"][at]["Err"];
+            if !refused.as_str().is_some_and(|e| e.contains(says)) {
+                return Err(format!("{refused} does not say {says:?}"));
+            }
+        }
+        Ok(())
+    }
+    assert(step())
+}
+
+// [spec:drt:req:ffi.cursor-context/test]
+#[test]
+fn a_cursors_word_comes_with_its_neighbours() -> Result<(), String> {
+    fn step() -> Vec<serde_json::Value> {
+        [
+            ("Mun lean oahppan bo", "azu leat. Buorre!"),
+            ("Mun lean ", ""),
+            ("", ""),
+            ("bures, ", "ustit"),
+        ]
+        .into_iter()
+        .map(|(before, after)| {
+            let Called { returned, error } =
+                calling(|e, c| unsafe { DRT_cursorContext(slice(before), slice(after), e, c) });
+            assert!(error.is_none(), "{error:?}");
+            let words = taken(returned).expect("an object, however few words there are");
+            let words: serde_json::Value = serde_json::from_slice(&words).unwrap();
+            json!([
+                words["second_before"],
+                words["first_before"],
+                words["current"],
+                words["first_after"],
+                words["second_after"],
+            ])
+        })
+        .collect()
+    }
+    fn assert(seen: Vec<serde_json::Value>) -> Result<(), String> {
+        let expected = [
+            json!(["lean", "oahppan", "boazu", "leat", "Buorre"]),
+            json!(["Mun", "lean", "", null, null]),
+            json!([null, null, "", null, null]),
+            json!([null, "bures", "ustit", null, null]),
+        ];
+        if seen == expected {
+            Ok(())
+        } else {
+            Err(format!("{seen:?}"))
+        }
+    }
+    assert(step())
+}
+
 // [spec:drt:req:ffi.bundle.metadata/test]
 #[test]
 fn metadata_is_read_without_loading_the_pipeline() -> Result<(), String> {

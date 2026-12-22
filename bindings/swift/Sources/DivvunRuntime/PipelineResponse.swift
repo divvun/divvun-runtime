@@ -1,6 +1,6 @@
 import Foundation
 
-// [spec:drt:def:swift.pipeline]
+// [spec:drt:def:swift.pipeline+1]
 /// What a pipeline gave for one input, as bytes.
 ///
 /// How to read them depends on the pipeline's last command: text for most,

@@ -21,6 +21,8 @@ interface DivvunRuntimeLibrary extends Library {
 
     Pointer DRT_Bundle_fromPath(RustSlice path, ErrorCallback error, Pointer context);
 
+    Pointer DRT_Bundle_fromArchive(RustSlice path, RustSlice member, RustSlice pipeline, ErrorCallback error, Pointer context);
+
     void DRT_Bundle_drop(Pointer bundle);
 
     Pointer DRT_Bundle_create(Pointer bundle, RustSlice config, ErrorCallback error, Pointer context);
@@ -28,6 +30,8 @@ interface DivvunRuntimeLibrary extends Library {
     void DRT_PipelineHandle_drop(Pointer handle);
 
     RustSlice DRT_PipelineHandle_forward(Pointer handle, RustSlice input, ErrorCallback error, Pointer context);
+
+    RustSlice DRT_PipelineHandle_forwardLatest(Pointer handle, RustSlice input, ErrorCallback error, Pointer context);
 
     void DRT_PipelineHandle_cancel(Pointer handle);
 
@@ -43,6 +47,8 @@ interface DivvunRuntimeLibrary extends Library {
     RustSlice DRT_Bundle_metadataAttr(RustSlice bundlePath, RustSlice key, ErrorCallback error, Pointer context);
 
     RustSlice DRT_Bundle_metadataKeys(RustSlice bundlePath, ErrorCallback error, Pointer context);
+
+    RustSlice DRT_cursorContext(RustSlice before, RustSlice after, ErrorCallback error, Pointer context);
 
     void DRT_Vec_drop(RustSlice vec);
 }

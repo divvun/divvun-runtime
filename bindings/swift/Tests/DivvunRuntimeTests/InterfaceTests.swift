@@ -1,11 +1,10 @@
 import Foundation
 import XCTest
 
-/// The binding's public interface, read from its sources. With a plain
-/// `import CDivvunRuntime` the compiler lets C types into it, so only this
-/// keeps them out.
+/// The binding's public interface, read from its sources.
 final class InterfaceTests: XCTestCase {
     private let package = URL(fileURLWithPath: #filePath)
+        .resolvingSymlinksInPath()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
@@ -39,7 +38,7 @@ final class InterfaceTests: XCTestCase {
             .filter { $0.hasPrefix("public ") }
     }
 
-    // [spec:drt:req:swift.c-module+1/test]
+    // [spec:drt:req:swift.c-module+2/test]
     func testNoCTypeIsInThePublicInterface() throws {
         let header = try read("include/divvun_runtime.h")
         let cNames = Set(matches(#"\b(rust_\w+|\w+_t|DRT_\w+)\b"#, in: header))
@@ -48,7 +47,7 @@ final class InterfaceTests: XCTestCase {
         for (name, source) in try sources() {
             let imports = matches(#"^(.*\bimport\b.*CDivvunRuntime.*)$"#, in: source)
             let usesC = cNames.contains { source.contains($0) }
-            XCTAssertEqual(imports, usesC ? ["import CDivvunRuntime"] : [], name)
+            XCTAssertEqual(imports, usesC ? ["internal import CDivvunRuntime"] : [], name)
             for declaration in publicDeclarations(source) {
                 let leaked = cNames.filter { declaration.contains($0) }
                 XCTAssertTrue(leaked.isEmpty, "\(name): \(declaration) shows \(leaked)")
@@ -59,13 +58,18 @@ final class InterfaceTests: XCTestCase {
         }
     }
 
-    // [spec:drt:def:swift+1/test]
-    func testThePackageHasFourPublicTypes() throws {
+    // [spec:drt:def:swift+2/test]
+    func testThePackageHasSevenPublicTypes() throws {
+        // Types that start a line, so none that lies inside another.
         let types = try sources().values.flatMap {
             matches(#"^public (?:final )?(?:class|struct|enum|protocol|actor) (\w+)"#, in: $0)
         }
         XCTAssertEqual(
-            Set(types), ["PipelineBundle", "PipelineHandle", "PipelineResponse", "DivvunRuntimeError"])
+            Set(types),
+            [
+                "PipelineBundle", "PipelineHandle", "PipelineResponse", "Speller", "SpelledWord",
+                "CursorContext", "DivvunRuntimeError",
+            ])
 
         let manifest = try read("Package.swift")
         for needed in [".macOS(.v10_15)", ".iOS(.v13)", "pkgConfig: \"divvun-runtime\"", "\"CDivvunRuntime\""] {

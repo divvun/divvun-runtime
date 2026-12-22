@@ -253,6 +253,28 @@ impl Bundle {
         Self::_from_bundle_named(bundle_path, Some(pipeline_name)).await
     }
 
+    // [spec:drt:req:bundle.archive.embedded]
+    /// Loads the pipeline `pipeline_name`, or else the default one, of the
+    /// bundle archive (a `.drb`) stored at `member` in the box archive at
+    /// `archive_path`, such as a package's box. The bundle is read in place,
+    /// through one memory map of the box: nothing is extracted. Fails if the
+    /// box has no file at `member`, if that file is compressed or no bundle
+    /// archive, or if the bundle has no such pipeline.
+    #[cfg(feature = "fs")]
+    pub async fn from_embedded_bundle<P: AsRef<Path>>(
+        archive_path: P,
+        member: &str,
+        pipeline_name: Option<&str>,
+    ) -> Result<Bundle, Error> {
+        let archive = modules::archive::Archive::open(archive_path)?.embedded(member)?;
+        let context = Context {
+            data: modules::DataRef::BoxFile(Box::new(archive)),
+            dev: false,
+            base_path: None,
+        };
+        Self::from_context(context, pipeline_name).await
+    }
+
     // [spec:drt:req:bundle.directory]
     /// Loads the default pipeline of the unpacked bundle in the directory
     /// `contents_path`, or in the directory of the file it names: the

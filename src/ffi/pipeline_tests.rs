@@ -325,3 +325,62 @@ fn cancel_fails_waiting_forwards_but_keeps_pipelines() -> Result<(), String> {
     }
     assert(step())
 }
+
+// [spec:drt:req:ffi.pipeline.latest/test]
+#[test]
+fn a_replaced_input_ends_without_output_or_error() -> Result<(), String> {
+    /// What two inputs gave, the second in the place of the first, then one
+    /// that is cancelled, then one whose output is empty.
+    fn step() -> Vec<Called<Option<Vec<u8>>>> {
+        fn latest(pipe: usize, input: &str) -> Called<Option<Vec<u8>>> {
+            let pipe = pipe as *mut PipelineHandle;
+            let Called { returned, error } = calling(|e, c| unsafe {
+                DRT_PipelineHandle_forwardLatest(pipe, slice(input), e, c)
+            });
+            Called {
+                returned: taken(returned),
+                error,
+            }
+        }
+        let wait = || std::thread::sleep(Duration::from_millis(300));
+        let dir = trickling(1, 1000);
+        let bundle = loaded(dir.path());
+        let pipe = created(bundle, "{}").unwrap();
+        let first = std::thread::spawn(move || latest(pipe, "a"));
+        wait();
+        let second = latest(pipe, "ab");
+        let third = std::thread::spawn(move || latest(pipe, "abc"));
+        wait();
+        unsafe { DRT_PipelineHandle_cancel(pipe as *const PipelineHandle) };
+        let mut called = vec![first.join().unwrap(), second, third.join().unwrap()];
+        unsafe {
+            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+            DRT_Bundle_drop(bundle);
+        }
+
+        let dir = reversing_bundle();
+        let bundle = loaded(dir.path());
+        let pipe = created(bundle, "{}").unwrap();
+        called.push(latest(pipe, ""));
+        unsafe {
+            DRT_PipelineHandle_drop(pipe as *mut PipelineHandle);
+            DRT_Bundle_drop(bundle);
+        }
+        called
+    }
+    fn assert(called: Vec<Called<Option<Vec<u8>>>>) -> Result<(), String> {
+        let gave: Vec<Option<String>> = called
+            .iter()
+            .map(|c| (c.returned.as_ref()).map(|b| String::from_utf8_lossy(b).into_owned()))
+            .collect();
+        let expected = [None, Some("ab#0".to_string()), None, Some(String::new())];
+        if gave != expected {
+            return Err(format!("{gave:?}"));
+        }
+        match called.into_iter().find_map(|c| c.error) {
+            Some(error) => Err(format!("the error callback was called: {error}")),
+            None => Ok(()),
+        }
+    }
+    assert(step())
+}

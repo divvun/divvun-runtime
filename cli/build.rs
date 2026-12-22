@@ -10,10 +10,12 @@ fn main() {
             "_DRT_Bundle_fromBundle",
             "_DRT_Bundle_drop",
             "_DRT_Bundle_fromPath",
+            "_DRT_Bundle_fromArchive",
             "_DRT_Bundle_create",
             "_DRT_PipelineHandle_drop",
             "_DRT_Vec_drop",
             "_DRT_PipelineHandle_forward",
+            "_DRT_PipelineHandle_forwardLatest",
             "_DRT_PipelineHandle_cancel",
             "_DRT_Bundle_runPipeline",
             "_DRT_Bundle_metadataAttr",
@@ -21,6 +23,7 @@ fn main() {
             "_DRT_Bundle_errorPreferences",
             "_DRT_Bundle_messageLocales",
             "_DRT_Bundle_isCorrect",
+            "_DRT_cursorContext",
         ];
 
         for exp in EXPORT {

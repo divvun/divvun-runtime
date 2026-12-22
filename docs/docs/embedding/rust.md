@@ -44,7 +44,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - `Bundle::from_bundle` loads a `.drb`, `Bundle::from_path` an unpacked
   bundle directory, and `Bundle::from_bytes` a `.drb` held in memory,
   which is how a build without the `fs` feature loads one. The `_named`
-  variants load a pipeline other than the default. A command's path
+  variants load a pipeline other than the default.
+  `Bundle::from_embedded_bundle` reads a `.drb` in place inside another box
+  archive, such as a package's. A command's path
   arguments name files within the bundle's assets: one that leaves them,
   or an `@` path outside a development pipeline, fails the load.
 - `Bundle::create` starts the pipeline, a `PipelineHandle`, with each
@@ -56,6 +58,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
   stream gets its own input's values, and dropping a stream before it
   ends cancels its input. With `MAX_INPUTS_IN_FLIGHT` (16) inputs in
   flight, `forward` waits until the stream of one of them ends or is
-  dropped. `PipelineHandle::cancel` cancels every input in flight.
+  dropped. `PipelineHandle::cancel` cancels every input in flight, and
+  `PipelineHandle::forward_latest` runs an input in place of every one given
+  before it.
 
 The runtime runs on Tokio, so it is driven from a Tokio runtime.

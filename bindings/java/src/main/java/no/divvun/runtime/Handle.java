@@ -82,6 +82,7 @@ final class Handle {
     }
 
     // [spec:drt:req:java.close]
+    // [spec:drt:req:java.close-unmaps]
     // [spec:drt:req:java.close-cancels]
     /**
      * Frees the pointer once no call holds it, running {@code interrupt}

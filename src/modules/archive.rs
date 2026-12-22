@@ -45,9 +45,15 @@ impl Stamp {
 /// its own. Every read first checks that the file's length and modification
 /// time are those it was opened with, and fails if not, since in a file
 /// rewritten in place the index's offsets point at other bytes.
+///
+/// The archive is a file, or a member stored in another archive
+/// ([`embedded`](Self::embedded)), which is read in place all the same.
 pub struct Archive {
-    /// The archive's real path.
+    /// The real path of the file.
     path: PathBuf,
+    /// The path in the file of the member this archive is, each archive it
+    /// lies in followed by `:`, or empty for an archive that is the file.
+    member: String,
     /// The handle the archive was opened through. The map holds a clone of
     /// it; this one is what [`Stamp::of`] asks, and what models are mapped
     /// from.
@@ -81,35 +87,11 @@ impl Archive {
         }
         .map_err(|e| failed(std::io::Error::other(e)))?;
         let map = Arc::new(map);
-        let length = map.len();
-
-        let head = Segment::new(Arc::clone(&map), 0, length.min(32))
-            .and_then(|head| head.as_slice().map(|s| s.to_vec()))
-            .map_err(|e| OpenError::MissingHeader(std::io::Error::other(e)))?;
-        let header =
-            ArchiveReader::parse_header(&head).map_err(|e| OpenError::MissingHeader(e.into()))?;
-        let trailer = header.trailer.ok_or(OpenError::MissingTrailer)?.get();
-        let trailer = length
-            .checked_sub(trailer)
-            .ok_or_else(|| {
-                OpenError::InvalidTrailer(std::io::Error::new(
-                    std::io::ErrorKind::UnexpectedEof,
-                    format!("the metadata trailer starts at byte {trailer}, past the end of the archive at byte {length}"),
-                ))
-            })
-            .and_then(|len| {
-                Segment::new(Arc::clone(&map), trailer, len)
-                    .map_err(|e| OpenError::InvalidTrailer(std::io::Error::other(e)))
-            })?;
-        let trailer = trailer
-            .as_slice()
-            .map_err(|e| OpenError::InvalidTrailer(std::io::Error::other(e)))?;
-        let meta = ArchiveReader::parse_metadata(&trailer, header.version)
-            .map_err(OpenError::InvalidTrailer)?;
-        let index = ArchiveReader::new(header, meta, 0).into_owned();
+        let index = read_index(&map, 0, map.len())?;
 
         Ok(Archive {
             path,
+            member: String::new(),
             file,
             map,
             index,
@@ -117,25 +99,61 @@ impl Archive {
         })
     }
 
-    /// The archive's real path.
+    // [spec:drt:req:bundle.archive.embedded]
+    /// The archive stored in this one at `member`, read from this one's map
+    /// of the file: nothing is copied out. Fails, as an error in `member`,
+    /// if there is no file there, if it is compressed, or if it is not a box
+    /// archive.
+    pub fn embedded(self, member: &str) -> Result<Archive, Error> {
+        let refused = |why: &str| {
+            Error::msg(format!(
+                "cannot open the archive in `{}` ({why})",
+                self.path.display()
+            ))
+            .at_file(member)
+        };
+        let path = crate::util::asset_path::normalise(member).map_err(refused)?;
+        let record = self
+            .file(Path::new(&path))?
+            .ok_or_else(|| refused("there is no such file in it"))?;
+        if record.compression != Compression::Stored {
+            return Err(refused("it is compressed, and is read in place"));
+        }
+        let (offset, length) = self
+            .index
+            .file_location(record)
+            .map_err(|e| Error::wrap(e).at_file(member))?;
+        let index =
+            read_index(&self.map, offset, length).map_err(|e| Error::wrap(e).at_file(member))?;
+
+        Ok(Archive {
+            member: format!("{}{path}:", self.member),
+            index,
+            ..self
+        })
+    }
+
+    /// The real path of the file the archive is, or lies in.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
     // [spec:drt:req:bundle.archive.held]
     // [spec:drt:req:bundle.archive.changed]
-    /// `<path>:<length>:<mtime>` of the archive as it was opened, which
-    /// [`Context::file_identity`](super::Context::file_identity) gives its
-    /// members' identities from. Fails, as the asset at `asset`'s, if the
-    /// archive has changed since.
+    // [spec:drt:sem:bundle.assets.identity+2]
+    /// The identity of the member at `asset`: `<path>:<length>:<mtime>` of
+    /// the file as it was opened, then the path in it, `<asset>`, or
+    /// `<member>:<asset>` for an archive embedded at `<member>`. Fails, as
+    /// the asset at `asset`'s, if the file has changed since.
     #[cfg(any(feature = "mod-hfst", feature = "mod-cg3"))]
     pub(crate) fn identity(&self, asset: &str) -> Result<String, Error> {
         self.check(asset)?;
         Ok(format!(
-            "{}:{}:{}",
+            "{}:{}:{}:{}{asset}",
             self.path.display(),
             self.stamp.length,
-            self.stamp.nanos()
+            self.stamp.nanos(),
+            self.member
         ))
     }
 
@@ -211,6 +229,37 @@ impl Archive {
     }
 }
 
+// [spec:drt:req:bundle.archive.embedded]
+/// The index of the archive that lies in `map` at `base` and is `length`
+/// bytes long. Its trailer ends where the archive does, so what follows an
+/// embedded archive in the file is never read as part of it.
+fn read_index(
+    map: &Arc<MemoryMappedFile>,
+    base: u64,
+    length: u64,
+) -> Result<ArchiveReader<'static>, OpenError> {
+    let archive = Segment::new(Arc::clone(map), base, length)
+        .map_err(|e| OpenError::MissingHeader(std::io::Error::other(e)))?;
+    let bytes = archive
+        .as_slice()
+        .map_err(|e| OpenError::MissingHeader(std::io::Error::other(e)))?;
+    let header =
+        ArchiveReader::parse_header(&bytes).map_err(|e| OpenError::MissingHeader(e.into()))?;
+    let start = header.trailer.ok_or(OpenError::MissingTrailer)?.get();
+    let trailer = usize::try_from(start)
+        .ok()
+        .and_then(|start| bytes.get(start..))
+        .ok_or_else(|| {
+            OpenError::InvalidTrailer(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                format!("the metadata trailer starts at byte {start}, past the end of the archive at byte {length}"),
+            ))
+        })?;
+    let meta = ArchiveReader::parse_metadata(trailer, header.version)
+        .map_err(OpenError::InvalidTrailer)?;
+    Ok(ArchiveReader::new(header, meta, base).into_owned())
+}
+
 /// The archive as a file system the transducer loaders read, each file a
 /// member, mapped from the archive's handle.
 pub(crate) struct Members<'a>(pub(crate) &'a Archive);
@@ -233,10 +282,11 @@ impl divvun_fst::vfs::Filesystem for Members<'_> {
                     format!("no file stored uncompressed at {}", path.display()),
                 )
             })?;
+        let (offset, _) = self.0.index.file_location(record)?;
         let segment = self.0.segment(record).map_err(std::io::Error::other)?;
         Ok(Member {
             file: self.0.file.try_clone()?,
-            offset: record.data.get(),
+            offset,
             segment,
             read_pos: 0,
         })
@@ -257,7 +307,7 @@ impl divvun_fst::vfs::Filesystem for Members<'_> {
 #[derive(Debug)]
 pub(crate) struct Member {
     file: std::fs::File,
-    /// Where the member's data starts in the archive.
+    /// Where the member's data starts in the file.
     offset: u64,
     segment: Segment,
     /// Where the `Read` impl reads next.

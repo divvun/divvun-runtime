@@ -3347,4 +3347,103 @@ children (
             }
         )
     }
+
+    {
+        id mobile
+        title "Phone packages: the runtime for the iOS and Android keyboards"
+        kind @feat
+        children (
+            {
+                id mobile.embedded
+                title "Read a bundle in place inside a package's box"
+                implements {
+                    main ([spec:drt:req:bundle.archive.embedded])
+                }
+                deps (bundle)
+            }
+
+            {
+                id mobile.latest
+                title "Run an input in place of those before it"
+                implements {
+                    main ([spec:drt:req:pipeline.handle.latest])
+                }
+                deps (pipeline.run)
+            }
+
+            {
+                id mobile.ffi
+                title "The C ABI's functions for a keyboard: one pipeline of a boxed bundle, the latest input, the words at a cursor"
+                implements {
+                    main ([spec:drt:req:ffi.bundle.archive] [spec:drt:req:ffi.pipeline.latest] [spec:drt:req:ffi.cursor-context])
+                }
+                deps (ffi mobile.embedded mobile.latest)
+            }
+
+            {
+                id mobile.swift
+                title "A typed speller and cursor context in Swift"
+                implements {
+                    swift (
+                        [spec:drt:def:swift.speller]
+                        [spec:drt:req:swift.speller.checks]
+                        [spec:drt:def:swift.cursor-context]
+                        [spec:drt:req:swift.speller.budget]
+                    )
+                }
+                deps (bindings.swift mobile.ffi)
+            }
+
+            {
+                id mobile.java
+                title "A typed speller and cursor context in Java, without Jackson on Android"
+                implements {
+                    java (
+                        [spec:drt:def:java.speller]
+                        [spec:drt:req:java.speller.checks]
+                        [spec:drt:def:java.cursor-context]
+                        [spec:drt:req:java.json]
+                        [spec:drt:req:java.close-unmaps]
+                        [spec:drt:req:java.speller.budget]
+                    )
+                }
+                deps (bindings.java mobile.ffi)
+            }
+
+            {
+                id mobile.packages
+                title "The Swift package for iOS and the Android library, each from one command"
+                implements {
+                    mobile (
+                        [spec:drt:def:mobile.ios]
+                        [spec:drt:req:mobile.ios.framework]
+                        [spec:drt:def:mobile.android]
+                        [spec:drt:req:mobile.android.pages]
+                        [spec:drt:req:mobile.modules+1]
+                    )
+                }
+                deps (mobile.swift mobile.java)
+            }
+
+            {
+                id mobile.licences
+                title "Phone packages link no crate under a GPL, and their builds check it"
+                implements {
+                    mobile ([spec:drt:req:mobile.licences+1])
+                }
+                deps (mobile.packages)
+            }
+
+            {
+                id mobile.notices
+                title "Phone packages carry the notices of what they link"
+                implements {
+                    java ([spec:drt:def:mobile.notices.list])
+                    mobile ([spec:drt:req:mobile.notices])
+                    swift ([spec:drt:def:mobile.notices.list])
+                }
+                deps (mobile.licences)
+            }
+        )
+    }
 )

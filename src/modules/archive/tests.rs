@@ -147,3 +147,46 @@ async fn a_rewrite_in_place_fails_identities() -> Result<(), String> {
     }
     changed(step().await)
 }
+
+// [spec:drt:req:bundle.archive.embedded/test]
+#[tokio::test]
+async fn models_map_from_an_embedded_archive() -> Result<(), String> {
+    async fn step() -> [Vec<u8>; 4] {
+        let dir = tempfile::tempdir().unwrap();
+        let inner = dir.path().join("inner.drb");
+        let members = [("x", "something else first"), ("m.hfst", "first model")];
+        archive(&inner, &members).await;
+        let outer = dir.path().join("outer.box");
+        let mut writer = BoxFileWriter::create_with_alignment(&outer, 16)
+            .await
+            .unwrap();
+        for (name, bytes) in [
+            ("before", b"something".to_vec()),
+            ("inner.drb", std::fs::read(&inner).unwrap()),
+            ("after", b"something".to_vec()),
+        ] {
+            writer
+                .insert(
+                    &CompressionConfig::new(Compression::Stored),
+                    BoxPath::new(name).unwrap(),
+                    &mut std::io::Cursor::new(bytes),
+                    Default::default(),
+                )
+                .await
+                .unwrap();
+        }
+        writer.finish().await.unwrap();
+
+        let opened = Archive::open(&outer).unwrap().embedded("inner.drb");
+        let mut member = Members(&opened.unwrap()).open_file("m.hfst").unwrap();
+        let contents = member.contents().unwrap().to_vec();
+        let mapped = unsafe { member.memory_map() }.unwrap().to_vec();
+        let partial = unsafe { member.partial_memory_map(1, 100) }
+            .unwrap()
+            .to_vec();
+        let mut read = Vec::new();
+        member.read_to_end(&mut read).unwrap();
+        [contents, mapped, partial, read]
+    }
+    reads_the_first_model(step().await)
+}
