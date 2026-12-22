@@ -17,6 +17,7 @@ use divvun_fst::{
 use divvun_runtime_macros::rt_command;
 use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
 
+use crate::util::cg_text::unescape_form;
 use crate::{ast, modules::Error, modules::spell::config::speller_config};
 
 use super::super::{CommandRunner, Context, FstLoader, PipelineValue, PipelineValues};
@@ -483,6 +484,9 @@ pub(super) fn render_stream(
 
 // [spec:drt:sem:divvun.cgspell+1]
 // [spec:drt:req:divvun.cgspell.check-first]
+// [spec:drt:req:cg3.stream.text]
+// [spec:drt:req:divvun.cgspell.abandoned]
+// [spec:drt:req:module.blocking-errors]
 #[async_trait]
 impl CommandRunner for Cgspell {
     async fn forward(
@@ -492,12 +496,25 @@ impl CommandRunner for Cgspell {
     ) -> Result<PipelineValues, crate::modules::Error> {
         let input = input.try_into_string()?;
 
-        let out = render_stream(&input, |word_form| {
-            if self.check_first && self.is_correct(word_form).unwrap_or(false) {
-                return format!("\t\"{word_form}\" <correct>\n");
-            }
-            do_cgspell(&self.speller, word_form, &self.config)
-        })?;
+        // Dropped with this future, which tells the words still to come that
+        // nobody waits for them.
+        let caller = Arc::new(());
+        let waiting = Arc::downgrade(&caller);
+        let out = crate::util::spawn_blocking_for("divvun::cgspell", move || {
+            render_stream(&input, |word_form| {
+                let word = unescape_form(word_form);
+                let awaited = || waiting.strong_count() > 0;
+                if self.check_first && awaited() && self.is_correct(&word).unwrap_or(false) {
+                    format!("\t\"{word_form}\" <correct>\n")
+                } else if awaited() {
+                    do_cgspell(&self.speller, &word, &self.config)
+                } else {
+                    String::new()
+                }
+            })
+        })
+        .await??;
+        drop(caller);
 
         Ok(out.into())
     }
@@ -506,6 +523,10 @@ impl CommandRunner for Cgspell {
         "divvun::cgspell"
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "fs")]
+mod abandoned_tests;
 
 #[cfg(test)]
 #[cfg(feature = "fs")]

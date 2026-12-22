@@ -8,6 +8,7 @@ use crate::{ast, modules::Error};
 
 use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
 use crate::modules::cg3::{self, Output};
+use crate::util::cg_text::blank_for_analyser;
 
 /// Tags each cohort of a CG3 stream with what a whitespace analyser makes of
 /// the blanks around it, and outputs the stream.
@@ -99,7 +100,7 @@ fn emit_blanks(output: &mut String, blocks: &[cg3::Block]) {
     }
 }
 
-// [spec:drt:sem:divvun.blanktag]
+// [spec:drt:sem:divvun.blanktag+1]
 // [spec:drt:req:divvun.blanktag.stream]
 fn blanktag(analyzer: &AnyTransducer, input: &str) -> String {
     let cg_output = Output::new(input);
@@ -162,7 +163,7 @@ fn blanktag(analyzer: &AnyTransducer, input: &str) -> String {
     output
 }
 
-// [spec:drt:sem:divvun.blanktag]
+// [spec:drt:sem:divvun.blanktag+1]
 fn process_cohort(
     analyzer: &AnyTransducer,
     preblank: &[cg3::Block],
@@ -180,26 +181,22 @@ fn process_cohort(
     // whitespace FST recognises __DIVVUN_BOS__/__DIVVUN_EOS__, which lets it tell
     // a sentence-initial token (e.g. a leading "(") from a token with a genuinely
     // missing space before it. They are still stripped from the output (#18).
-    let preblank_text = preblank
-        .iter()
-        .filter_map(|x| match x {
-            cg3::Block::Escaped(t) | cg3::Block::Text(t) => Some(*t),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    let postblank_text = postblank
-        .iter()
-        .filter_map(|x| match x {
-            cg3::Block::Escaped(t) | cg3::Block::Text(t) => Some(*t),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
+    let blank_text = |blocks: &[cg3::Block]| -> String {
+        blocks
+            .iter()
+            .map(|block| match block {
+                cg3::Block::Escaped(blank) => blank_for_analyser(blank),
+                cg3::Block::Text(text) => text.to_string(),
+                _ => String::new(),
+            })
+            .collect()
+    };
 
     let lookup_string = format!(
         "{}\"<{}>\"{}",
-        preblank_text.join(""),
+        blank_text(preblank),
         cohort.word_form,
-        postblank_text.join("")
+        blank_text(postblank)
     );
     let tags = crate::modules::hfst::lookup_tags(analyzer, &lookup_string, false);
     let other_tags = crate::modules::hfst::lookup_tags(analyzer, &lookup_string, true);
@@ -245,7 +242,7 @@ fn process_cohort(
     ret
 }
 
-// [spec:drt:sem:divvun.blanktag]
+// [spec:drt:sem:divvun.blanktag+1]
 #[async_trait]
 impl CommandRunner for Blanktag {
     async fn forward(

@@ -1,5 +1,3 @@
-use vergen_gitcl::{Build, Cargo, Emitter, Gitcl, Rustc};
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // cg3 and hfst are pure-Rust native ports, so the only C left in the graph
     // is executorch's vendored XNNPACK (plus cpuinfo/pthreadpool), which
@@ -7,19 +5,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     link_apple_compiler_rt();
     emit_thread_cfgs();
 
-    let build = Build::all_build();
-    let cargo = Cargo::all_cargo();
-    let rustc = Rustc::all_rustc();
-    let gitcl = Gitcl::all_git();
-
-    Emitter::default()
-        .add_instructions(&build)?
-        .add_instructions(&cargo)?
-        .add_instructions(&rustc)?
-        .add_instructions(&gitcl)?
-        .emit()?;
-
-    Ok(())
+    divvun_runtime_build_info::emit(&mut std::io::stdout())
 }
 
 /// Say what threads the target has, for `util::thread`.

@@ -363,3 +363,24 @@ fn mode_is_optional_in_both(seen: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+
+// [spec:drt:req:cg3.stream.text/test]
+#[test]
+fn whitespace_in_a_word_form_is_one_space() -> Result<(), String> {
+    fn step() -> Vec<Vec<String>> {
+        let stream = "\"<10\u{a0}000>\"\n\t\"10 000\" Num\n\"<ja \t nu>\"\n\t\"ja nu\" CC\n";
+        let breakers = crate::modules::cg3_util::default_sentence_breakers();
+        [SentenceMode::SurfaceForm, SentenceMode::PhonologicalForm]
+            .map(|mode| extract_sentences(stream, mode, &breakers))
+            .to_vec()
+    }
+    spoken_with_single_spaces(step())
+}
+
+fn spoken_with_single_spaces(sentences: Vec<Vec<String>>) -> Result<(), String> {
+    if sentences == [["10 000 ja nu"], ["10 000 ja nu"]] {
+        Ok(())
+    } else {
+        Err(format!("the sentences were {sentences:?}"))
+    }
+}

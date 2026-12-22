@@ -19,6 +19,24 @@ let x = hfst.tokenize(entry, {
 });
 ```
 
+A run of more than 250 characters without whitespace is not tokenized. It stays
+in the text and gets no errors, and the text on either side of it is checked as
+if a sentence ended there. The limit exists because the time some tokenizers
+take grows with the cube of a word's length: Greenlandic's takes 0.7 seconds for
+a word of 250 letters and 5 seconds for one of 500, and everything after it
+waits. No word is that long, but a hash, encoded data or a long web address can
+be. Set another limit with `max_word_length`:
+
+```typescript
+let x = hfst.tokenize(entry, {
+    model_path: "tokeniser.pmhfst",
+    max_word_length: 500
+});
+```
+
+Characters are Unicode code points, so a letter written with a separate accent
+counts as two.
+
 **Input**: String | **Output**: String (CG3 format)
 
 :end

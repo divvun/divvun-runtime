@@ -12,7 +12,9 @@ use crate::util::worker::Worker;
 
 use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
 
+mod forms;
 mod includes;
+mod run;
 
 // [spec:drt:req:cg3.vislcg3.cache]
 /// Process-wide cache of loaded grammar cores, keyed by the
@@ -175,32 +177,6 @@ impl Applicator {
     pub fn set_trace(&self, trace: bool) {
         self.trace.store(trace, std::sync::atomic::Ordering::SeqCst);
     }
-
-    // [spec:drt:sem:cg3.vislcg3]
-    /// Runs the grammar over `input`, a CG3 stream, and returns the stream as
-    /// the grammar leaves it. Returns `None` if the engine fails, logging why,
-    /// or its output is not UTF-8.
-    pub fn run(&self, input: &str) -> Option<String> {
-        // Each run is a fresh applicator over the shared core, so no run sees
-        // what another interned.
-        let options = ::cg3::embed::RunOptions {
-            trace: self
-                .trace
-                .load(std::sync::atomic::Ordering::SeqCst)
-                .then(String::new),
-            ..Default::default()
-        };
-
-        match self.grammar.run(input.as_bytes(), &options) {
-            Ok(out) => String::from_utf8(out).ok(),
-            Err(e) => {
-                // The engine names the rule and input a runtime failure came
-                // from; dropping the stream without saying why hides that.
-                tracing::error!("CG-3 grammar failed on input: {e}");
-                None
-            }
-        }
-    }
 }
 
 // [spec:drt:sem:cg3.mwesplit]
@@ -228,7 +204,7 @@ impl MweSplit {
     /// logging why, or its output is not UTF-8.
     pub fn run(&self, input: &str) -> Option<String> {
         match ::cg3::mwesplit(input.as_bytes()) {
-            Ok(out) => String::from_utf8(out).ok(),
+            Ok(out) => Some(forms::after_split(input, String::from_utf8(out).ok()?)),
             Err(e) => {
                 tracing::error!("CG-3 mwesplit failed on input: {e}");
                 None
@@ -372,7 +348,7 @@ impl std::fmt::Display for Cohort<'_> {
     }
 }
 
-// [spec:drt:req:cg3.stream.iter+1]
+// [spec:drt:req:cg3.stream.iter+2]
 /// Why a line of a CG3 stream did not parse. Each gives the line whole, as it
 /// came.
 #[derive(Debug, thiserror::Error)]
@@ -442,8 +418,8 @@ impl<'a> Output<'a> {
     }
 
     // [spec:drt:def:cg3.stream]
-    // [spec:drt:req:cg3.stream.iter+1]
-    // [spec:drt:syn:cg3.stream.reading]
+    // [spec:drt:req:cg3.stream.iter+2]
+    // [spec:drt:syn:cg3.stream.reading+1]
     // [spec:drt:req:cg3.parse-advances]
     // [spec:drt:req:cg3.reading-depth]
     /// Iterates the stream's blocks in order, skipping empty lines. A line
@@ -477,7 +453,8 @@ impl<'a> Output<'a> {
                                 return Some(Ok(Block::Cohort(cohort)));
                             }
 
-                            let (Some(start), Some(end)) = (x.find("\"<"), x.find(">\"")) else {
+                            let (Some(start), Some(end)) = (x.find("\"<"), forms::form_end(x))
+                            else {
                                 break 'line Some(Err(ParseError::InvalidLine(x.to_string())));
                             };
                             let Some(word_form) = x.get(start + 2..end) else {
@@ -587,7 +564,7 @@ enum TokenizeState {
     EndOfString,
 }
 
-// [spec:drt:syn:cg3.stream.reading]
+// [spec:drt:syn:cg3.stream.reading+1]
 // [spec:drt:req:cg3.parse-advances]
 fn tokenize_tags(input: &str) -> Vec<&str> {
     let mut tokens = Vec::new();
@@ -875,9 +852,10 @@ impl Sentences {
 
 // [spec:drt:req:cg3.sentences.mode+1]
 // [spec:drt:req:cg3.phon-tag]
-fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
+// [spec:drt:req:cg3.stream.text]
+fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> std::borrow::Cow<'a, str> {
     match mode {
-        SentenceMode::SurfaceForm => cohort.word_form,
+        SentenceMode::SurfaceForm => cohort.plain_form(),
         SentenceMode::PhonologicalForm => cohort
             .kept()
             .next()
@@ -887,7 +865,7 @@ fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
                     .copied()
                     .find_map(crate::modules::cg3_util::phon_text)
             })
-            .unwrap_or(cohort.word_form),
+            .map_or_else(|| cohort.plain_form(), Into::into),
     }
 }
 
@@ -1299,8 +1277,8 @@ impl Vislcg3 {
         let applicator = Applicator::from_core(Arc::clone(&grammar.core));
         applicator.set_trace(config.trace);
 
-        let worker = Worker::spawn("cg3::vislcg3", move || {
-            move |input: String| applicator.run(&input)
+        let worker = Worker::spawn_watching("cg3::vislcg3", move || {
+            move |input: String, awaited| applicator.run_while(&input, awaited)
         })
         .map_err(Error::wrap)?;
 
@@ -1313,6 +1291,7 @@ impl Vislcg3 {
 }
 
 // [spec:drt:sem:cg3.vislcg3]
+// [spec:drt:req:cg3.vislcg3.abandoned]
 #[async_trait]
 impl CommandRunner for Vislcg3 {
     async fn forward(
@@ -1414,6 +1393,12 @@ mod phon_tag_tests;
 
 #[cfg(test)]
 mod display_tests;
+
+#[cfg(test)]
+mod forms_tests;
+
+#[cfg(test)]
+mod run_tests;
 
 #[cfg(test)]
 mod break_before_tests;
@@ -1581,7 +1566,7 @@ mod trace_tests {
     use super::*;
 
     // [spec:drt:def:cg3.stream.blocks/test]
-    // [spec:drt:req:cg3.stream.iter+1/test]
+    // [spec:drt:req:cg3.stream.iter+2/test]
     /// `;\t…` is CG_LINE group 8 — a reading a rule removed under `--trace`,
     /// not a foreign line. It belongs to its cohort, in stream position.
     #[test]

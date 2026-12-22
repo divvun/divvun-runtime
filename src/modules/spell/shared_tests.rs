@@ -73,32 +73,45 @@ impl Speller for Held {
     }
 }
 
+/// A [`Held`] speller, what it starts to do, and what lets it end something it
+/// does.
+pub(crate) fn held_speller() -> (Arc<dyn Speller + Send + Sync>, Started, mpsc::Sender<()>) {
+    let (working, started) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let speller = Held {
+        working: Mutex::new(working),
+        release: Mutex::new(released),
+    };
+    (Arc::new(speller), Started(Some(started)), release)
+}
+
+/// A context with nothing in it.
+pub(crate) fn no_bundle() -> Arc<Context> {
+    Arc::new(Context {
+        data: DataRef::Path(".".into()),
+        dev: false,
+        base_path: None,
+    })
+}
+
 /// `spell.suggest` over a [`Held`] speller, what the speller starts to do, and
 /// what lets it end something it does.
 fn held() -> (Arc<Suggest>, Started, mpsc::Sender<()>) {
-    let (working, started) = mpsc::channel();
-    let (release, released) = mpsc::channel();
+    let (speller, started, release) = held_speller();
     let suggest = Suggest {
-        _context: Arc::new(Context {
-            data: DataRef::Path(".".into()),
-            dev: false,
-            base_path: None,
-        }),
-        speller: Arc::new(Held {
-            working: Mutex::new(working),
-            release: Mutex::new(released),
-        }),
+        _context: no_bundle(),
+        speller,
         config: SpellerConfig::default(),
     };
-    (Arc::new(suggest), Started(Some(started)), release)
+    (Arc::new(suggest), started, release)
 }
 
 /// What the speller starts to do.
-struct Started(Option<mpsc::Receiver<String>>);
+pub(crate) struct Started(Option<mpsc::Receiver<String>>);
 
 impl Started {
     /// The next thing it starts within `wait`, or `nothing`.
-    async fn within(&mut self, wait: Duration) -> String {
+    pub(crate) async fn within(&mut self, wait: Duration) -> String {
         let started = self.0.take().unwrap();
         let (started, next) = tokio::task::spawn_blocking(move || {
             let next = started.recv_timeout(wait);
@@ -112,11 +125,11 @@ impl Started {
 }
 
 /// Long enough for whatever is to happen.
-const SOON: Duration = Duration::from_secs(10);
+pub(crate) const SOON: Duration = Duration::from_secs(10);
 /// Long enough for what must not happen to have happened.
-const WHILE: Duration = Duration::from_millis(100);
+pub(crate) const WHILE: Duration = Duration::from_millis(100);
 
-type Input = tokio::task::JoinHandle<Result<PipelineValues, Error>>;
+pub(crate) type Input = tokio::task::JoinHandle<Result<PipelineValues, Error>>;
 
 /// Runs `input` through the handle `run`.
 fn run(run: &Arc<Run>, input: &str) -> Input {
@@ -125,7 +138,7 @@ fn run(run: &Arc<Run>, input: &str) -> Input {
 }
 
 /// Drops `input`, as a stage does when it is cancelled.
-async fn cancel(input: Input) {
+pub(crate) async fn cancel(input: Input) {
     input.abort();
     let _ = input.await;
 }

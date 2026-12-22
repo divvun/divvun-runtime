@@ -1,5 +1,6 @@
 use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
 use crate::modules::cg3;
+use crate::util::cg_text::{unescape_blank, unescape_form};
 use crate::{ast, modules::Error, util::fluent_loader::FluentLoader};
 use async_trait::async_trait;
 use divvun_runtime_macros::{rt_command, rt_struct};
@@ -9,7 +10,7 @@ use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::hash::Hash;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -401,7 +402,7 @@ struct Cohort {
     errtypes: HashSet<String>, // the error tag(s) of all readings (without leading ampersand)
     coerrtypes: HashSet<String>, // the COERROR error tag(s) of all readings (without leading ampersand)
     added: AddedStatus,
-    pre_blank: String, // blank before cohort, each of its lines unescaped by clean_blank
+    pre_blank: String, // blank before cohort, each of its lines unescaped
     errs: Vec<GrammarErr>,
 }
 
@@ -629,7 +630,7 @@ fn proc_reading(
 }
 
 // [spec:drt:req:divvun.suggest.suggestions+2]
-// [spec:drt:req:divvun.suggest.cg-format]
+// [spec:drt:req:divvun.suggest.cg-format+1]
 /// Group a cohort's flat, depth-tagged readings into analyses: a depth-1
 /// reading starts a new analysis, deeper readings are its compound parts.
 /// Returns indices into `cohort.readings` (parallel to the `subs` vector).
@@ -648,7 +649,7 @@ fn group_readings(cohort: &cg3::Cohort) -> Vec<Vec<usize>> {
 }
 
 // [spec:drt:req:divvun.suggest.suggestions+2]
-// [spec:drt:req:divvun.suggest.cg-format]
+// [spec:drt:req:divvun.suggest.cg-format+1]
 /// Build a group's full (possibly compound) analysis — innermost compound part
 /// first, head last, joined with '#' — and generate its surface forms. Returns
 /// the analysis string and the generated forms (#31).
@@ -998,7 +999,7 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
 // [spec:drt:req:divvun.suggest.span.tidy]
 // [spec:drt:req:divvun.suggest-span-cohorts]
 // [spec:drt:req:divvun.suggest.suggestwf-span+3]
-// [spec:drt:req:divvun.suggest.blank-lines+1]
+// [spec:drt:req:divvun.suggest.blank-lines+2]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1162,37 +1163,6 @@ fn build_squiggle_replacement(
     Some(((beg, end), reps))
 }
 
-// [spec:drt:req:divvun.suggest.blank-lines+1]
-/// The text of one blank line, given its text after the `:` that begins it,
-/// unescaped as libdivvun's `clean_blank` unescapes it. A blank of several
-/// lines is each of its lines unescaped on its own, put together.
-fn clean_blank(raw: &str) -> String {
-    let mut escaped = false;
-    let mut bol = true; // at beginning of line
-    let mut text = String::new();
-    for c in raw.chars() {
-        if bol && c == ':' {
-            bol = false; // skip initial :
-        } else if escaped {
-            if c == 'n' {
-                text.push('\n');
-            } else {
-                text.push(c);
-            }
-            escaped = false;
-        } else if c == '\\' {
-            escaped = true;
-        } else if c != '[' && c != ']' {
-            text.push(c);
-            escaped = false;
-        } else if c == '\n' {
-            text.push(c);
-            bol = true;
-        }
-    }
-    text
-}
-
 // [spec:drt:def:divvun.suggest.error-tags+1]
 fn demote_error_to_coerror(
     source: &Cohort,
@@ -1207,12 +1177,16 @@ fn demote_error_to_coerror(
 }
 
 // [spec:drt:req:divvun.suggest.overlap]
+// [spec:drt:req:divvun.suggest.error-order]
+/// Widens errors that overlap over each other, and puts `errs` in the order
+/// they end in, those that end together in the order they start and else in
+/// the order they came.
 fn expand_errs(errs: &mut [GrammarErr], text: &str) {
     if errs.len() < 2 {
         return;
     }
     // First expand "backwards" towards errors with lower beg's:
-    errs.sort_unstable_by_key(|e| e.start);
+    errs.sort_by_key(|e| e.start);
     for i in 1..errs.len() {
         let (left, right) = errs.split_at_mut(i);
         let e = &mut right[0];
@@ -1229,7 +1203,7 @@ fn expand_errs(errs: &mut [GrammarErr], text: &str) {
         }
     }
     // Then expand "forwards" towards errors with higher end's:
-    errs.sort_unstable_by_key(|e| e.end);
+    errs.sort_by_key(|e| e.end);
     for i in (0..errs.len() - 1).rev() {
         let (left, right) = errs.split_at_mut(i + 1);
         let e = &mut left[i];
@@ -1364,7 +1338,7 @@ impl<'a> Suggester<'a> {
         }
     }
 
-    // [spec:drt:req:divvun.suggest.cg-format]
+    // [spec:drt:req:divvun.suggest.cg-format+1]
     /// Re-emit the input CG3 stream with generated suggestions appended to each
     /// cohort, for linguist-readable output (#29). The stream is round-tripped
     /// through cg3-rs (so readings and blanks are preserved verbatim); the
@@ -1373,7 +1347,7 @@ impl<'a> Suggester<'a> {
     fn run_cg(&self, text: &str) -> String {
         use std::fmt::Write as _;
         let mut out = String::new();
-        let input = cg3::Output::new(text.trim());
+        let input = cg3::Output::new(text);
         for block in input.iter() {
             let Ok(block) = block else { continue };
             match &block {
@@ -1521,6 +1495,7 @@ impl<'a> Suggester<'a> {
     // [spec:drt:def:divvun.suggest.error-tags+1]
     // [spec:drt:req:divvun.suggest.errors-json]
     // [spec:drt:req:divvun.suggest.per-reading]
+    // [spec:drt:req:divvun.suggest.error-order]
     fn mk_errs(&self, sentence: &mut Sentence) {
         tracing::debug!("mk_errs {:?}", sentence.text);
         let text = &sentence.text;
@@ -1572,7 +1547,7 @@ impl<'a> Suggester<'a> {
         let mut errs = vec![];
         let s = sentence.clone();
         for (i_c, c) in sentence.cohorts.iter_mut().enumerate() {
-            let mut c_errtypes = HashSet::new();
+            let mut c_errtypes = BTreeSet::new();
             for r in &c.readings {
                 if r.coerror {
                     // Needed for backwards-compatibility with `COERROR &errtag` readings
@@ -1604,8 +1579,9 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:sem:divvun.suggest+3]
     // [spec:drt:req:divvun.suggest.libdivvun-parity+2]
-    // [spec:drt:req:divvun.suggest.blank-lines+1]
+    // [spec:drt:req:divvun.suggest.blank-lines+2]
     // [spec:drt:req:divvun.suggest.added-blank]
+    // [spec:drt:req:divvun.suggest.text]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
         let input = cg3::Output::new(reader);
         let mut sentence = Sentence::default();
@@ -1678,18 +1654,10 @@ impl<'a> Suggester<'a> {
                         }
                     }
                 }
-                cg3::Block::StreamCmd(_text) | cg3::Block::Text(_text) => {
-                    // tracing::debug!("Accumulating text block: {:?}", text);
-                    // raw_blank.push_str(&text);
-
-                    // // Add to sentence text and update position
-                    // let clean = clean_blank(&text);
-                    // sentence.text.push_str(&clean);
-                    // pos += clean.len();
-                }
+                cg3::Block::StreamCmd(_) | cg3::Block::Text(_) => {}
                 cg3::Block::Escaped(escaped) => {
                     tracing::debug!("Accumulating escaped block: {:?}", escaped);
-                    blank.push_str(&clean_blank(escaped));
+                    blank.push_str(&unescape_blank(escaped));
                 }
             }
         }
@@ -1721,9 +1689,10 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:def:divvun.suggest.error-tags+1]
     // [spec:drt:req:divvun.suggest.per-reading]
+    // [spec:drt:req:cg3.stream.text]
     fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, pre_blank: String) -> Cohort {
         let mut cohort = Cohort {
-            form: cg_cohort.word_form.to_string(),
+            form: unescape_form(cg_cohort.word_form),
             pos,
             pre_blank,
             ..Default::default()
@@ -1822,6 +1791,9 @@ pub(crate) mod fixture_tests;
 
 #[cfg(test)]
 mod ignore_tests;
+
+#[cfg(test)]
+mod order_tests;
 
 #[cfg(test)]
 mod relations_tests;

@@ -3343,6 +3343,14 @@ children (
                         kind @status
                         text "Todo → Done (nplan complete)"
                     }
+
+                    {
+                        at 2026-12-22T10:17:47.078362Z
+                        author "brendan@necessary.nu"
+                        kind @errata
+                        text "Completed before its fix was committed: the commit was refused, first for want of a regression test and then for a test that took the build script in with a path attribute, and what was committed left the build script as it was. The fix is in the crate divvun-runtime-build-info, which the build script takes the build's information from: `cargo metadata` no longer runs the host's rustc with the flags of the target."
+                        after_done true
+                    }
                 )
             }
         )
@@ -3443,6 +3451,110 @@ children (
                     swift ([spec:drt:def:mobile.notices.list])
                 }
                 deps (mobile.licences)
+            }
+        )
+    }
+
+    {
+        id grammar-runs
+        title "Grammar runs keep the text they are given, stop when nobody waits, and report in one order"
+        kind @fix
+        children (
+            {
+                id grammar-runs.text
+                title "The text a report gives is the text that went in, with every error where it lies in it"
+                implements {
+                    main ([spec:drt:req:cg3.stream.text] [spec:drt:req:divvun.suggest.text])
+                }
+                deps (modules.hfst modules.cg3 modules.divvun)
+                log (
+                    {
+                        at 2026-12-22T09:24:09.385334Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id grammar-runs.tokenizer-in-place
+                title "A loaded tokenizer reads its archive where it lies instead of copying it"
+                kind @perf
+                deps (grammar-runs.text)
+                sealed true
+                log (
+                    {
+                        at 2026-12-22T09:39:15.190535Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-22T09:42:58.765094Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id grammar-runs.cancel
+                title "Tokenizing, grammars and spelling searches stop once nobody waits for their input"
+                implements {
+                    main (
+                        [spec:drt:req:module.worker.abandoned]
+                        [spec:drt:req:cg3.vislcg3.abandoned]
+                        [spec:drt:req:hfst.tokenize.abandoned]
+                        [spec:drt:req:divvun.cgspell.abandoned]
+                    )
+                }
+                deps (grammar-runs.tokenizer-in-place)
+                log (
+                    {
+                        at 2026-12-22T09:44:37.998408Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id grammar-runs.error-order
+                title "A report's errors come in the same order every time"
+                implements {
+                    main ([spec:drt:req:divvun.suggest.error-order])
+                }
+                deps (grammar-runs.text)
+                log (
+                    {
+                        at 2026-12-22T10:03:13.050805Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id grammar-runs.word-length
+                title "A very long word is left untokenized instead of holding the tokenizer up"
+                kind @feat
+                implements {
+                    main ([spec:drt:req:hfst.tokenize.max-word-length])
+                }
+                deps (grammar-runs.text)
+                log (
+                    {
+                        at 2026-12-22T10:27:04.765574Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
             }
         )
     }

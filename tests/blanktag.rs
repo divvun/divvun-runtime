@@ -75,11 +75,12 @@ fn model(path: &str) -> serde_json::Value {
 
 /// What blanktag gave for a cohort whose blanks the analyser gives two
 /// weighted results, then for a stream whose two cohorts' blanks it gives one
-/// each.
+/// each, and for a cohort whose blank holds each kind of escape.
 fn tagged_as_analysed(outputs: Vec<String>) -> Result<(), String> {
     let want = [
         "\"<a>\"\n\t\"a\" N <A> <B>\n\t\t\"b\" V <A> <B>\n;\t\"c\" X\n",
         "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N <first>\n: x\n;text\n\"<c>\"\n\t\"c\" N <second>\n:\\n\n",
+        "\"<d>\"\n\t\"d\" N <bare>\n:\\[\\:\\\\\\]\\0\\r\\n\n",
     ];
     if outputs == want {
         Ok(())
@@ -143,7 +144,7 @@ fn each_failure_located(failures: Vec<[String; 2]>) -> Result<(), String> {
     Ok(())
 }
 
-// [spec:drt:sem:divvun.blanktag/test]
+// [spec:drt:sem:divvun.blanktag+1/test]
 // [spec:drt:def:divvun.blanktag.model/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn each_kept_reading_gets_the_blanks_results() -> Result<(), String> {
@@ -161,7 +162,11 @@ async fn each_kept_reading_gets_the_blanks_results() -> Result<(), String> {
         ];
         let stream = "<STREAMCMD:FLUSH>\n\"<b>\"\n\t\"b\" N\n: x\ntext\n\"<c>\"\n\t\"c\" N\n:\\n\n";
         let around = blanktag(&lookups, stream).await;
-        vec![weighted, around]
+
+        let lookup = format!("{BOS}\"<d>\"[:\\]\\r\\n{EOS}");
+        let stream = "\"<d>\"\n\t\"d\" N\n:\\[\\:\\\\\\]\\0\\r\\n\n";
+        let escaped = blanktag(&[(&lookup, vec![("<bare>", 0.0)])], stream).await;
+        vec![weighted, around, escaped]
     }
     tagged_as_analysed(step().await)
 }

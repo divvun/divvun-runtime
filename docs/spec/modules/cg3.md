@@ -32,8 +32,27 @@ in builds with `mod-cg3`.
 > its `tags`, in order; its `depth`, 1 for a reading and 2 and up for its
 > subreadings; and whether it was `removed`.
 
-> [spec:drt:syn:cg3.stream.reading]
-> A word-form line is well-formed when it holds `"<`, and its first `>"`
+> [spec:drt:req:cg3.stream.text]
+> A command that writes text into a CG-3 stream MUST write it so that the
+> commands after it, and `vislcg3`, keep it and it can be read back whole. In
+> a word form and in a blank, `\\` stands for `\`, and for a character that
+> `vislcg3` or a reader of lines ends a line at, or a C program its input, a
+> `\` and a letter: `\n` a newline, `\r` a carriage return, `\0` a NUL,
+> `\v` and `\f` U+000B and U+000C, and `\L` and `\P` U+2028 and U+2029. In
+> a blank `\[`, `\]` and `\:` stand for `[`, `]` and `:`, which bare are
+> read as `divvun.suggest.blank-lines` says. A command that passes a word
+> form or a blank on MUST pass it on as it came, and one that needs the text
+> it stands for, as `divvun.cgspell` and `divvun.suggest` do, MUST read it
+> so. In a word form, which other tools write as well, any other `\` is
+> itself. A grammar reads any run of whitespace in a word form as one space,
+> as `vislcg3` does, but `cg3.vislcg3` and `cg3.mwesplit` MUST give each word
+> form, and the word forms and blanks one is split into, with the whitespace
+> it came with. What speaks a word form, `speech.phon` and
+> `cg3.sentences`, MUST take it as a grammar reads it.
+
+> [spec:drt:syn:cg3.stream.reading+1]
+> A word-form line is well-formed when it holds a `>"` that whitespace or
+> the end of the line follows, as `vislcg3` reads it, and the first such
 > comes after its first `"<`. A reading line whose only tabs are the ones it
 > starts with is well-formed when it comes after a word-form line and the
 > text after those tabs starts with a quoted base form, a token that starts
@@ -56,7 +75,7 @@ in builds with `mod-cg3`.
 > be passed over, never read by a slice that panics: both `cg3.sentences`
 > and `speech.phon` read these tags.
 
-> [spec:drt:req:cg3.stream.iter+1]
+> [spec:drt:req:cg3.stream.iter+2]
 > `Output::iter` MUST give the stream's blocks in stream order, except that
 > a cohort is kept whole: it is given once the next word-form line, or the
 > end of the stream, is reached, and a blank, stream command or text line
@@ -65,9 +84,10 @@ in builds with `mod-cg3`.
 > `ParseError::InvalidReading` with the line as it came, its tabs and a
 > removed reading's `;` included, when it is met, even while a cohort is
 > open, after which the next line is read. A word-form line with no `"<`, or
-> no `>"`, MUST give `ParseError::InvalidLine` with the line. (What reading does after an
-> `InvalidLine`, and with a word-form line whose first `>"` comes before its
-> `"<`, is not settled here: see `cg3.parse-advances`.)
+> no `>"` that whitespace or the end of the line follows, MUST give
+> `ParseError::InvalidLine` with the line. (What reading does after an
+> `InvalidLine`, and with a word-form line whose first such `>"` comes before
+> its `"<`, is not settled here: see `cg3.parse-advances`.)
 
 > [spec:drt:req:cg3.parse-advances]
 > Reading a CG-3 stream with `Output::iter` MUST make progress on every
@@ -107,6 +127,13 @@ in builds with `mod-cg3`.
 > UTF-8, the command gives an empty string for that input and logs why,
 > rather than failing it. Its `kind` is `cg3`, and a value that is not a
 > string fails.
+
+> [spec:drt:req:cg3.vislcg3.abandoned]
+> Once an input is cancelled, or whoever ran it has gone, `cg3.vislcg3` MUST
+> read no further line of its stream, so that it runs only the sentences it
+> has already read, and MUST NOT start on one that has not been started
+> (`module.worker.abandoned`). An input that is waited for gives what it
+> would if no other had been cancelled.
 
 > [spec:drt:req:cg3.vislcg3.model+1]
 > `cg3.vislcg3` MUST take a `model_path` argument, the path of a grammar

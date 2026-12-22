@@ -394,7 +394,7 @@ impl CommandRunner for Suggest {
 
 #[cfg(test)]
 #[cfg(feature = "fs")]
-mod shared_tests;
+pub(crate) mod shared_tests;
 
 #[cfg(test)]
 #[cfg(feature = "fs")]

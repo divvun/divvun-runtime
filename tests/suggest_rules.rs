@@ -211,7 +211,7 @@ async fn each_message_falls_back_on_its_own() -> Result<(), String> {
     falls_back_per_message(step().await)
 }
 
-// [spec:drt:req:divvun.suggest.cg-format/test]
+// [spec:drt:req:divvun.suggest.cg-format+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn cg_format_adds_the_generated_forms() -> Result<(), String> {
     async fn step() -> String {

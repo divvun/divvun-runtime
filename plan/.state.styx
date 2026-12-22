@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-22T01:35:47.743475Z
+last_sync_at 2026-12-22T09:42:58.954797Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -89,10 +89,12 @@ rule_versions (
     {id drt:req:cg3.sentences.rate, version 0}
     {id drt:req:cg3.stream.display, version 1}
     {id drt:req:cg3.stream.display-total, version 0}
-    {id drt:req:cg3.stream.iter, version 1}
+    {id drt:req:cg3.stream.iter, version 2}
+    {id drt:req:cg3.stream.text, version 0}
     {id drt:req:cg3.streamcmd.vars, version 0}
     {id drt:req:cg3.to-json, version 0}
     {id drt:req:cg3.vislcg3-config, version 0}
+    {id drt:req:cg3.vislcg3.abandoned, version 0}
     {id drt:req:cg3.vislcg3.cache, version 0}
     {id drt:req:cg3.vislcg3.external, version 0}
     {id drt:req:cg3.vislcg3.include, version 1}
@@ -128,6 +130,7 @@ rule_versions (
     {id drt:req:divvun.blanktag.model-errors, version 0}
     {id drt:req:divvun.blanktag.stream, version 0}
     {id drt:req:divvun.cgspell-config, version 0}
+    {id drt:req:divvun.cgspell.abandoned, version 0}
     {id drt:req:divvun.cgspell.check-first, version 0}
     {id drt:req:divvun.cgspell.config-errors, version 0}
     {id drt:req:divvun.cgspell.error-model, version 0}
@@ -140,8 +143,9 @@ rule_versions (
     {id drt:req:divvun.suggest-ignore, version 0}
     {id drt:req:divvun.suggest-span-cohorts, version 0}
     {id drt:req:divvun.suggest.added-blank, version 0}
-    {id drt:req:divvun.suggest.blank-lines, version 1}
-    {id drt:req:divvun.suggest.cg-format, version 0}
+    {id drt:req:divvun.suggest.blank-lines, version 2}
+    {id drt:req:divvun.suggest.cg-format, version 1}
+    {id drt:req:divvun.suggest.error-order, version 0}
     {id drt:req:divvun.suggest.errors-json, version 0}
     {id drt:req:divvun.suggest.libdivvun-parity, version 2}
     {id drt:req:divvun.suggest.locale-fallback, version 0}
@@ -157,6 +161,7 @@ rule_versions (
     {id drt:req:divvun.suggest.span.tidy, version 0}
     {id drt:req:divvun.suggest.suggestions, version 2}
     {id drt:req:divvun.suggest.suggestwf-span, version 3}
+    {id drt:req:divvun.suggest.text, version 0}
     {id drt:req:divvun.suggest.weights, version 0}
     {id drt:req:ffi.abi.documented, version 0}
     {id drt:req:ffi.abi.nullable, version 0}
@@ -177,7 +182,9 @@ rule_versions (
     {id drt:req:ffi.pipeline.latest, version 0}
     {id drt:req:ffi.threads, version 0}
     {id drt:req:hfst.lookup, version 0}
-    {id drt:req:hfst.tokenize.model, version 0}
+    {id drt:req:hfst.tokenize.abandoned, version 0}
+    {id drt:req:hfst.tokenize.max-word-length, version 0}
+    {id drt:req:hfst.tokenize.model, version 2}
     {id drt:req:hfst.tokenize.ssml, version 1}
     {id drt:req:hfst.tokenize.ssml.break, version 0}
     {id drt:req:hfst.tokenize.ssml.breaks-only, version 0}
@@ -211,6 +218,7 @@ rule_versions (
     {id drt:req:module.features, version 1}
     {id drt:req:module.init, version 0}
     {id drt:req:module.register, version 2}
+    {id drt:req:module.worker.abandoned, version 0}
     {id drt:req:module.worker.gone, version 0}
     {id drt:req:module.worker.in-place, version 0}
     {id drt:req:module.worker.reply, version 0}
@@ -297,13 +305,13 @@ rule_versions (
     {id drt:sem:cli.repl, version 2}
     {id drt:sem:cli.repl.commands, version 1}
     {id drt:sem:debug.trickle, version 0}
-    {id drt:sem:divvun.blanktag, version 0}
+    {id drt:sem:divvun.blanktag, version 1}
     {id drt:sem:divvun.cgspell, version 1}
     {id drt:sem:divvun.suggest, version 3}
     {id drt:sem:example.text, version 0}
     {id drt:sem:ffi.bundle, version 0}
     {id drt:sem:ffi.pipeline, version 0}
-    {id drt:sem:hfst.tokenize, version 0}
+    {id drt:sem:hfst.tokenize, version 1}
     {id drt:sem:java.concurrency, version 0}
     {id drt:sem:jq.filter, version 0}
     {id drt:sem:module.forward, version 0}
@@ -318,7 +326,7 @@ rule_versions (
     {id drt:sem:wasm.output, version 0}
     {id drt:sem:wasm.package.forward, version 0}
     {id drt:sem:wasm.test-hooks, version 1}
-    {id drt:syn:cg3.stream.reading, version 0}
+    {id drt:syn:cg3.stream.reading, version 1}
 )
 
 derived_priorities (
@@ -370,6 +378,11 @@ derived_priorities (
     {id fixes.tts-pace, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.vislcg3-config, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.wasm-outputs-done, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
+    {id grammar-runs.cancel, priority 5, derived_at 2026-12-22T10:03:02.192225Z}
+    {id grammar-runs.error-order, priority 4, derived_at 2026-12-22T10:03:02.192225Z}
+    {id grammar-runs.text, priority 3, derived_at 2026-12-22T09:32:31.745998Z}
+    {id grammar-runs.tokenizer-in-place, priority 4, derived_at 2026-12-22T09:42:58.954797Z}
+    {id grammar-runs.word-length, priority 4, derived_at 2026-12-22T10:37:16.812474Z}
     {id hardening.bindings.header-nullable, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.bindings.java-json, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.bindings.panic-abort, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
@@ -492,6 +505,7 @@ assertions (
     {id docs.spec-guides, kind @complete, author "brendan@necessary.nu", at 2026-12-03T16:26:15.946297Z}
     {id docs.troubleshooting, kind @complete, author "brendan@necessary.nu", at 2026-12-03T23:40:13.96534Z}
     {id fixes.suggest-combine-suggestwf, kind @complete, author "brendan@necessary.nu", at 2026-12-14T14:37:47.464633Z}
+    {id grammar-runs.tokenizer-in-place, kind @complete, author "brendan@necessary.nu", at 2026-12-22T09:42:58.765094Z}
     {id hardening.checks, kind @complete, author "brendan@necessary.nu", at 2026-12-03T15:50:32.988505Z}
     {id hardening.checks-macros, kind @complete, author "brendan@necessary.nu", at 2026-12-06T22:40:46.957443Z}
     {id hardening.cleanup.commands, kind @complete, author "brendan@necessary.nu", at 2026-11-21T19:49:55.734843Z}
@@ -933,6 +947,46 @@ impl_evidence (
     ), rule_versions_seen (
         {id drt:req:wasm.package.outputs-done, version 0}
     )}
+    {id grammar-runs.cancel, covered_rules (
+        drt:req:cg3.vislcg3.abandoned
+        drt:req:divvun.cgspell.abandoned
+        drt:req:hfst.tokenize.abandoned
+        drt:req:module.worker.abandoned
+    ), covered_claims (
+        {impl_name main, rule drt:req:cg3.vislcg3.abandoned}
+        {impl_name main, rule drt:req:divvun.cgspell.abandoned}
+        {impl_name main, rule drt:req:hfst.tokenize.abandoned}
+        {impl_name main, rule drt:req:module.worker.abandoned}
+    ), rule_versions_seen (
+        {id drt:req:cg3.vislcg3.abandoned, version 0}
+        {id drt:req:divvun.cgspell.abandoned, version 0}
+        {id drt:req:hfst.tokenize.abandoned, version 0}
+        {id drt:req:module.worker.abandoned, version 0}
+    )}
+    {id grammar-runs.error-order, covered_rules (
+        drt:req:divvun.suggest.error-order
+    ), covered_claims (
+        {impl_name main, rule drt:req:divvun.suggest.error-order}
+    ), rule_versions_seen (
+        {id drt:req:divvun.suggest.error-order, version 0}
+    )}
+    {id grammar-runs.text, covered_rules (
+        drt:req:cg3.stream.text
+        drt:req:divvun.suggest.text
+    ), covered_claims (
+        {impl_name main, rule drt:req:cg3.stream.text}
+        {impl_name main, rule drt:req:divvun.suggest.text}
+    ), rule_versions_seen (
+        {id drt:req:cg3.stream.text, version 0}
+        {id drt:req:divvun.suggest.text, version 0}
+    )}
+    {id grammar-runs.word-length, covered_rules (
+        drt:req:hfst.tokenize.max-word-length
+    ), covered_claims (
+        {impl_name main, rule drt:req:hfst.tokenize.max-word-length}
+    ), rule_versions_seen (
+        {id drt:req:hfst.tokenize.max-word-length, version 0}
+    )}
     {id hardening.bindings.header-nullable, covered_rules (
         drt:req:ffi.abi.nullable
     ), covered_claims (
@@ -1153,7 +1207,7 @@ impl_evidence (
     ), covered_claims (
         {impl_name main, rule drt:req:divvun.suggest.blank-lines}
     ), rule_versions_seen (
-        {id drt:req:divvun.suggest.blank-lines, version 1}
+        {id drt:req:divvun.suggest.blank-lines, version 2}
     )}
     {id hardening.modules.suggest.parity, covered_rules (
         drt:req:divvun.suggest.libdivvun-parity

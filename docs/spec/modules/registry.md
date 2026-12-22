@@ -191,6 +191,13 @@ configuration, and the errors commands fail with.
 > as when its future is dropped, the answer MUST be thrown away, never given
 > to a later caller.
 
+> [spec:drt:req:module.worker.abandoned]
+> A worker MUST NOT start on a request whose caller has stopped waiting: it
+> throws the request away and takes the next. `Worker::spawn_watching` starts
+> a worker whose handler takes, beside each request, a function that says
+> whether its caller still waits, so that it can stop when it does not. A
+> caller whose handler runs in place waits for as long as it runs.
+
 > [spec:drt:req:module.worker.serial]
 > A worker MUST give its handler one request at a time, never two at once.
 > With a thread of its own, it takes the next request only once it has

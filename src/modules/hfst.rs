@@ -7,9 +7,7 @@ use divvun_runtime_macros::rt_command;
 
 use hfst::pmatch::PmatchContainer;
 use hfst::pmatch_core::PmatchCore;
-use hfst::pmatch_tokenize::{
-    OutputFormat, TokenizeInputSettings, TokenizeSettings, process_input_stream,
-};
+use hfst::pmatch_tokenize::{OutputFormat, TokenizeSettings};
 
 use crate::ast;
 use crate::util::asset_cache::{AssetCache, cache_get_or_load, cache_peek};
@@ -19,10 +17,11 @@ use super::{AssetBytes, CommandRunner, Context, PipelineValue, PipelineValues};
 
 #[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
 mod lookup;
+mod stream;
 #[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
 pub(crate) use lookup::{load_lookup, lookup_tags};
 
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 /// The giellacg tokenizer settings divvun-runtime uses — mirrors the C++
 /// `hfst-tokenize --giella-cg` `init_settings()` the old FFI wrapper hard-coded.
 fn giellacg_settings() -> TokenizeSettings {
@@ -37,26 +36,62 @@ fn giellacg_settings() -> TokenizeSettings {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model]
-/// Load a pmatch (`.pmhfst`) tokenizer archive. What comes back is the core:
-/// everything fixed at load, `Send + Sync`, and shareable by `Arc` across any
-/// number of concurrent runs. Nothing can tokenize with it until a run state is
-/// made from it — see [`tokenizer_run_state`].
+// [spec:drt:req:hfst.tokenize.model+2]
+/// Load a pmatch (`.pmhfst`) tokenizer archive, whose tables, nearly all of
+/// it, are read where they lie for as long as the core lives. What comes back
+/// is the core: everything fixed at load, `Send + Sync`, and shareable by `Arc`
+/// across any number of concurrent runs. Nothing can tokenize with it until a
+/// run state is made from it — see [`tokenizer_run_state`].
 fn load_tokenizer_core(
-    mapped: AssetBytes,
+    archive: Archive,
     label: &str,
 ) -> Result<Arc<PmatchCore>, crate::modules::Error> {
-    let bytes = mapped
-        .as_slice()
-        .map_err(|e| crate::modules::Error::msg(format!("failed to map tokenizer {label}: {e}")))?;
-    let mut stream = std::io::Cursor::new(bytes);
-    let core = PmatchCore::from_stream(&mut stream).map_err(|e| {
+    let core = PmatchCore::from_bytes(archive).map_err(|e| {
         crate::modules::Error::msg(format!("failed to load tokenizer {label}: {e}"))
     })?;
     Ok(Arc::new(core))
 }
 
-// [spec:drt:req:hfst.tokenize.model]
+/// The bytes of a tokenizer archive, held for as long as its tokenizer lives.
+/// The map in an [`AssetBytes`] lends its bytes only for as long as it is
+/// borrowed, so a file of the host has one of its own here.
+enum Archive {
+    #[cfg(feature = "fs")]
+    Mapped(memmap2::Mmap),
+    Memory(divvun_fst::vfs::Bytes),
+}
+
+impl AsRef<[u8]> for Archive {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            #[cfg(feature = "fs")]
+            Archive::Mapped(map) => map,
+            Archive::Memory(bytes) => bytes,
+        }
+    }
+}
+
+#[cfg(feature = "fs")]
+impl super::FstLoader for Archive {
+    fn from_files<FS: divvun_fst::vfs::Filesystem>(
+        files: &FS,
+        path: &std::path::Path,
+    ) -> Result<Self, divvun_fst::transducer::TransducerError> {
+        use divvun_fst::vfs::File as _;
+        // SAFETY: as in `Context::memory_map_file`: the runtime only reads
+        // assets, and a model is not rewritten while a pipeline that loaded it
+        // runs.
+        (files.open_file(path))
+            .and_then(|file| unsafe { file.memory_map() })
+            .map(Archive::Mapped)
+            .map_err(|source| divvun_fst::transducer::TransducerError::Io {
+                path: path.to_owned(),
+                source,
+            })
+    }
+}
+
+// [spec:drt:req:hfst.tokenize.model+2]
 /// Process-wide cache of loaded tokenizer cores, keyed by
 /// [`Context::file_identity`]. A `Context`-level cache would miss the point:
 /// every pipeline handle owns its own `Context` over the same bundle, so
@@ -66,7 +101,11 @@ fn load_tokenizer_core(
 static CORE_CACHE: std::sync::LazyLock<AssetCache<PmatchCore>> =
     std::sync::LazyLock::new(Default::default);
 
-// [spec:drt:sem:hfst.tokenize]
+/// The `max_word_length` of a command that is given none. No word is as long,
+/// and the slowest tokenizer published takes under a second for one that is.
+const MAX_WORD_LENGTH: usize = 250;
+
+// [spec:drt:sem:hfst.tokenize+1]
 /// A run state over an already-loaded tokenizer core, with single-codepoint
 /// tokenization (i.e. `tokenize_multichar == false`). Cheap: it allocates only
 /// this run's scratch — the tables stay in the shared core. The state carries
@@ -79,35 +118,7 @@ fn tokenizer_run_state(core: Arc<PmatchCore>) -> PmatchContainer {
     container
 }
 
-// [spec:drt:sem:hfst.tokenize]
-/// Tokenize a single input string into CG3 (giellacg) output. Drives the same
-/// `process_input_0delim` path the C++ wrapper used (newline-delimited
-/// `match_and_print`, `<STREAMCMD:FLUSH>` on NUL).
-fn run_tokenizer(
-    container: &mut PmatchContainer,
-    settings: &TokenizeSettings,
-    input: &str,
-) -> String {
-    let input_settings = TokenizeInputSettings {
-        superblanks: false,
-        verbose: false,
-        ..TokenizeInputSettings::default()
-    };
-    let mut output: Vec<u8> = Vec::new();
-    let mut msg = std::io::sink();
-    let mut reader = std::io::Cursor::new(input.as_bytes());
-    process_input_stream(
-        container,
-        &mut reader,
-        &mut output,
-        &mut msg,
-        settings,
-        &input_settings,
-    );
-    String::from_utf8_lossy(&output).into_owned()
-}
-
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 /// Tokenizes and analyses text with an HFST pmatch tokenizer, and outputs the
 /// result as a CG3 stream: a cohort for each token, with every analysis the
 /// tokenizer gives it and its weight, in the format of
@@ -128,6 +139,13 @@ fn run_tokenizer(
 /// `cg3.sentences` turns these tags into instructions for `speech.tts`.
 ///
 /// `model_path` names the tokenizer, a `.pmhfst` file in the bundle's assets.
+///
+/// A run of more than `max_word_length` characters without whitespace, 250
+/// when it is left out, is not tokenized: it stays in the text, no error is
+/// found in it, and what stands before and after it is analysed as if a
+/// sentence ended there. The time some tokenizers take grows with the cube of
+/// a word's length, so that without a limit one long string of letters, which
+/// is no word, holds up every input after it.
 #[derive(facet::Facet)]
 pub struct Tokenize {
     #[facet(opaque)]
@@ -141,19 +159,21 @@ pub struct Tokenize {
     worker: Worker<String, String>,
 }
 
-// [spec:drt:req:hfst.tokenize.model]
+// [spec:drt:req:hfst.tokenize.model+2]
+// [spec:drt:req:hfst.tokenize.max-word-length]
 #[rt_command(
     module = "hfst",
     name = "tokenize",
     output = "String",
     kind = "cg3",
-    args = [model_path = "Path"]
+    args = [model_path = "Path", max_word_length? = "Int"]
 )]
 impl Tokenize {
-    /// Builds the command from its `model_path` argument, loading the
-    /// tokenizer or sharing one already loaded from the same file, and starts
-    /// the worker thread it runs on. Fails if the argument is missing or the
-    /// file is not a tokenizer that loads.
+    /// Builds the command from its `model_path` and optional
+    /// `max_word_length` arguments, loading the tokenizer or sharing one
+    /// already loaded from the same file, and starts the worker thread it runs
+    /// on. Fails if `model_path` is missing or not a tokenizer that loads, or
+    /// `max_word_length` is not a whole number above 0.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -167,6 +187,16 @@ impl Tokenize {
                 crate::modules::Error::msg("model_path missing")
                     .at("pipeline.json", "/args/model_path")
             })?;
+        let max_word_length = match kwargs.remove("max_word_length").and_then(|x| x.value) {
+            None => MAX_WORD_LENGTH,
+            Some(value) => (value.try_as_int())
+                .and_then(|length| usize::try_from(length).ok())
+                .filter(|length| *length > 0)
+                .ok_or_else(|| {
+                    crate::modules::Error::msg("max_word_length is not a whole number above 0")
+                        .at("pipeline.json", "/args/max_word_length")
+                })?,
+        };
         let identity = context.file_identity(&model_path)?;
         let core = match cache_peek(&CORE_CACHE, &identity) {
             Some(core) => {
@@ -174,7 +204,11 @@ impl Tokenize {
                 core
             }
             None => {
-                let mapped_model = context.memory_map_file(&model_path).await?;
+                let archive = match context.memory_map_file(&model_path).await? {
+                    #[cfg(feature = "fs")]
+                    AssetBytes::Mapped(_) => context.load_fst(&model_path)?,
+                    AssetBytes::Memory(bytes) => Archive::Memory(bytes),
+                };
 
                 // Loading on the pipeline's own thread, rather than on the
                 // worker below, is what lets a bad archive fail this call: the
@@ -186,7 +220,7 @@ impl Tokenize {
                 let label = model_path.clone();
                 crate::util::spawn_blocking(move || {
                     cache_get_or_load(&CORE_CACHE, identity, || {
-                        let core = load_tokenizer_core(mapped_model, &label)?;
+                        let core = load_tokenizer_core(archive, &label)?;
                         tracing::debug!("loaded hfst tokenizer core: {label}");
                         Ok(core)
                     })
@@ -203,11 +237,13 @@ impl Tokenize {
         // output numbers cohorts from a line counter the state carries, so a
         // fresh state per input would restart the numbering mid-document.
         let worker_core = Arc::clone(&core);
-        let worker = Worker::spawn("hfst::tokenize", move || {
+        let worker = Worker::spawn_watching("hfst::tokenize", move || {
             let settings = giellacg_settings();
             let mut container = tokenizer_run_state(worker_core);
 
-            move |input: String| run_tokenizer(&mut container, &settings, &input)
+            move |input: String, awaited| {
+                stream::tokenize(&mut container, &settings, max_word_length, &input, awaited)
+            }
         })
         .map_err(crate::modules::Error::wrap)?;
 
@@ -416,7 +452,7 @@ impl Tokenize {
     }
 }
 
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 // [spec:drt:req:hfst.tokenize.ssml+1]
 #[async_trait]
 impl CommandRunner for Tokenize {
@@ -687,6 +723,10 @@ fn inject_break_after_tag(fragment: &str, ms: u32) -> String {
 #[cfg(test)]
 #[cfg(feature = "mod-ssml")]
 mod ssml_tests;
+
+#[cfg(test)]
+#[cfg(feature = "fs")]
+mod stream_tests;
 
 #[cfg(test)]
 #[cfg(feature = "mod-ssml")]

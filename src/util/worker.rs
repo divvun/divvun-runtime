@@ -46,8 +46,13 @@ pub struct Worker<Req, Resp> {
 /// calls it.
 #[cfg(not(threads))]
 pub struct Worker<Req, Resp> {
-    handler: std::sync::Mutex<Box<dyn FnMut(Req) -> Resp + Send>>,
+    handler: std::sync::Mutex<Box<InPlace<Req, Resp>>>,
 }
+
+/// What a worker without a thread keeps: a handler that takes a request and
+/// whether its caller still waits.
+#[cfg(not(threads))]
+type InPlace<Req, Resp> = dyn FnMut(Req, &dyn Fn() -> bool) -> Resp + Send;
 
 #[cfg(not(threads))]
 impl<Req, Resp> Worker<Req, Resp>
@@ -57,10 +62,25 @@ where
 {
     // [spec:drt:req:module.worker.in-place]
     /// `init` runs on the calling thread, before this returns.
-    pub fn spawn<Init, Handler>(_name: &str, init: Init) -> std::io::Result<Self>
+    pub fn spawn<Init, Handler>(name: &str, init: Init) -> std::io::Result<Self>
     where
         Init: FnOnce() -> Handler + Send + 'static,
         Handler: FnMut(Req) -> Resp + Send + 'static,
+    {
+        Self::spawn_watching(name, || {
+            let mut handler = init();
+            move |req, _: &dyn Fn() -> bool| handler(req)
+        })
+    }
+
+    // [spec:drt:req:module.worker.in-place]
+    // [spec:drt:req:module.worker.abandoned]
+    /// As [`spawn`](Self::spawn), for a handler that takes whether its caller
+    /// still waits, which one that runs in place always does.
+    pub fn spawn_watching<Init, Handler>(_name: &str, init: Init) -> std::io::Result<Self>
+    where
+        Init: FnOnce() -> Handler + Send + 'static,
+        Handler: FnMut(Req, &dyn Fn() -> bool) -> Resp + Send + 'static,
     {
         Ok(Self {
             handler: std::sync::Mutex::new(Box::new(init())),
@@ -72,7 +92,7 @@ where
     /// Answer `req`. A handler that panicked once answers nothing again.
     pub async fn call(&self, req: Req) -> Result<Resp, WorkerGone> {
         let mut handler = self.handler.lock().map_err(|_| WorkerGone)?;
-        Ok(handler(req))
+        Ok(handler(req, &|| true))
     }
 }
 
@@ -93,6 +113,23 @@ where
         Init: FnOnce() -> Handler + Send + 'static,
         Handler: FnMut(Req) -> Resp + 'static,
     {
+        Self::spawn_watching(name, || {
+            let mut handler = init();
+            move |req, _: &dyn Fn() -> bool| handler(req)
+        })
+    }
+
+    // [spec:drt:def:module.worker+1]
+    // [spec:drt:req:module.worker.reply]
+    // [spec:drt:req:module.worker.serial]
+    // [spec:drt:req:module.worker.abandoned]
+    /// As [`spawn`](Self::spawn), for a handler that can stop early: beside
+    /// each request it takes whether its caller still waits for the answer.
+    pub fn spawn_watching<Init, Handler>(name: &str, init: Init) -> std::io::Result<Self>
+    where
+        Init: FnOnce() -> Handler + Send + 'static,
+        Handler: FnMut(Req, &dyn Fn() -> bool) -> Resp + 'static,
+    {
         let (tx, mut rx) = mpsc::channel::<(Req, oneshot::Sender<Resp>)>(1);
 
         crate::util::thread::spawn(name, move || {
@@ -103,9 +140,13 @@ where
             // by anyone.
             while let Some((req, reply)) = rx.blocking_recv() {
                 // A dropped receiver means the caller went away (cancelled
-                // future); the response is discarded rather than handed to
-                // whoever asks next.
-                let _ = reply.send(handler(req));
+                // future): its request is not started, and a response to it is
+                // discarded rather than handed to whoever asks next.
+                if reply.is_closed() {
+                    continue;
+                }
+                let answer = handler(req, &|| !reply.is_closed());
+                let _ = reply.send(answer);
             }
         })?;
 
@@ -442,6 +483,69 @@ mod tests {
             Ok(())
         } else {
             Err(format!("got {seen:#?}\nwant {want:#?}"))
+        }
+    }
+
+    // [spec:drt:req:module.worker.abandoned/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn requests_nobody_awaits_are_not_started() -> Result<(), String> {
+        /// What the handlers of two workers say they start, and whether their
+        /// caller waits before and after they are held, of which one does not
+        /// ask: the first caller goes while its request is held, and the second
+        /// before the handler could start on it.
+        async fn step() -> Vec<String> {
+            let mut seen = Vec::new();
+            for watching in [true, false] {
+                let (said, mut says) = mpsc::unbounded_channel();
+                let (gate, held) = std::sync::mpsc::channel::<()>();
+                let handle = move |n: u32, awaited: &dyn Fn() -> bool| {
+                    said.send(format!("{n} {}", awaited())).unwrap();
+                    held.recv().unwrap();
+                    said.send(format!("{n} {}", awaited())).unwrap();
+                    n
+                };
+                let worker = if watching {
+                    Worker::spawn_watching("test worker", || handle)
+                } else {
+                    Worker::spawn("test worker", || move |n| handle(n, &|| true))
+                };
+                let worker = Arc::new(worker.expect("worker thread"));
+                let call = |n: u32| {
+                    let worker = Arc::clone(&worker);
+                    tokio::spawn(async move { worker.call(n).await })
+                };
+
+                let first = call(1);
+                seen.push(says.recv().await.unwrap());
+                let second = call(2);
+                while worker.tx.capacity() > 0 {
+                    tokio::task::yield_now().await;
+                }
+                for caller in [first, second] {
+                    caller.abort();
+                    let _ = caller.await;
+                }
+                let third = call(3);
+                gate.send(()).unwrap();
+                gate.send(()).unwrap();
+                seen.push(format!("answered {:?}", third.await.unwrap()));
+                while let Ok(said) = says.try_recv() {
+                    seen.push(said);
+                }
+            }
+            seen
+        }
+        only_the_third_is_answered(step().await)
+    }
+
+    fn only_the_third_is_answered(seen: Vec<String>) -> Result<(), String> {
+        let watching = ["1 true", "answered Ok(3)", "1 false", "3 true", "3 true"];
+        let plain = ["1 true", "answered Ok(3)", "1 true", "3 true", "3 true"];
+        let want = [watching, plain].concat();
+        if seen == want {
+            Ok(())
+        } else {
+            Err(format!("got {seen:#?}, want {want:#?}"))
         }
     }
 

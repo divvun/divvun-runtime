@@ -1,0 +1,13 @@
+[package]
+name = "divvun-runtime-build-info"
+version = "0.0.0"
+edition = "2024"
+repository = "https://github.com/divvun/divvun-runtime"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+vergen-gitcl = { version = "10.0.0-beta", features = ["build", "cargo", "cargo_metadata", "rustc"] }
