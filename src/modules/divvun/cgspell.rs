@@ -1,22 +1,25 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt::Write as _,
+    path::Path,
     sync::Arc,
 };
 
 use crate::modules::cg3::{self, Block};
 use async_trait::async_trait;
 use divvun_fst::{
-    speller::{HfstSpeller, Speller, suggestion::Suggestion},
-    transducer::{Transducer as _, hfst::HfstTransducer},
+    speller::{HfstSpeller, Speller, SpellerConfig, suggestion::Suggestion},
+    transducer::{
+        ErrorModel, Transducer as _, TransducerError, TransducerLoader as _, hfst::HfstTransducer,
+    },
+    vfs::Filesystem,
 };
-use divvun_runtime_macros::{rt_command, rt_struct};
+use divvun_runtime_macros::rt_command;
 use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
-use serde::{Deserialize, Serialize};
 
-use crate::{ast, modules::Error};
+use crate::{ast, modules::Error, modules::spell::config::speller_config};
 
-use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
+use super::super::{CommandRunner, Context, FstLoader, PipelineValue, PipelineValues};
 
 /// Spell-checks a CG3 stream: replaces the readings of each cohort the
 /// analyser did not know (one with a kept reading tagged `?` or `+?`) with
@@ -32,24 +35,68 @@ use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
 /// own.
 ///
 /// `acc_model_path` names the acceptor, the lexicon that analyses correct
-/// words, and `err_model_path` the error model; both are HFST transducers in
-/// the bundle's assets.
+/// words, an HFST transducer in the bundle's assets, and `err_model_path` the
+/// error model, an HFST or a DHFST one.
+///
+/// With `check_first`, an unknown word the speller accepts gets one reading,
+/// `"word" <correct>`, and no suggestions, for a pipeline whose tokenizer
+/// gives every word as unknown.
 #[derive(facet::Facet)]
 pub struct Cgspell {
     #[facet(opaque)]
     _context: Arc<Context>,
     #[facet(opaque)]
-    speller: Arc<dyn Speller + Send + Sync>,
-    #[facet(opaque)]
-    analyzer: Arc<dyn Speller + Send + Sync>,
+    speller: Arc<LoadedSpeller>,
     /// Settings for the suggestion search. Any left out keep their defaults.
     #[facet(opaque)]
-    config: Option<divvun_fst::speller::SpellerConfig>,
-    #[facet(opaque)]
+    config: SpellerConfig,
+    /// Whether an unknown word the speller accepts is said to be correct
+    /// rather than given suggestions; false by default.
+    check_first: bool,
+}
+
+/// An acceptor and an error model loaded as one speller, with what the
+/// command reads off the acceptor's alphabet.
+struct LoadedSpeller {
+    speller: Arc<dyn Speller + Send + Sync>,
     tags: TagSymbols,
     /// Whether the acceptor's alphabet has a space, i.e. whether it can hold
     /// multi-word entries at all.
     lexicon_has_space: bool,
+}
+
+impl LoadedSpeller {
+    // [spec:drt:req:divvun.cgspell.error-model]
+    fn new(acceptor: HfstTransducer, error_model: ErrorModel) -> LoadedSpeller {
+        // Read before `HfstSpeller::new`, which adds the error model's symbols
+        // to the acceptor's alphabet.
+        let key_table = acceptor.alphabet().key_table();
+        let lexicon_has_space = key_table.iter().any(|sym| &**sym == " ");
+        let tags = TagSymbols::new(key_table.iter().map(|sym| &**sym));
+        let speller: Arc<dyn Speller + Send + Sync> = match error_model {
+            ErrorModel::Hfst(error_model) => HfstSpeller::new(error_model, acceptor),
+            ErrorModel::Dhfst(error_model) => HfstSpeller::new(error_model, acceptor),
+        };
+        LoadedSpeller {
+            speller,
+            tags,
+            lexicon_has_space,
+        }
+    }
+}
+
+// [spec:drt:def:divvun.cgspell.models+1]
+impl FstLoader for HfstTransducer {
+    fn from_files<FS: Filesystem>(files: &FS, path: &Path) -> Result<Self, TransducerError> {
+        HfstTransducer::from_path(files, path)
+    }
+}
+
+// [spec:drt:req:divvun.cgspell.error-model]
+impl FstLoader for ErrorModel {
+    fn from_files<FS: Filesystem>(files: &FS, path: &Path) -> Result<Self, TransducerError> {
+        ErrorModel::from_path(files, path)
+    }
 }
 
 /// The acceptor's multi-character symbols, i.e. its CG tags.
@@ -145,130 +192,25 @@ impl TagSymbols {
     }
 }
 
-/// configurable extra penalties for edit distance: weight added to a
-/// suggestion according to where in the word its edits fall
-// Field names are kebab-case to match `divvun_fst::speller::ReweightingConfig`,
-// which is what the values are actually deserialized into. This mirror only
-// exists to generate the TypeScript type, so a mismatch here does not fail:
-// serde fills the default and the setting is silently ignored.
-// [spec:drt:req:divvun.cgspell-config]
-#[rt_struct(module = "divvun")]
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct ReweightingConfig {
-    /// weight added when a suggestion changes the first letter of the word;
-    /// 10 by default
-    #[serde(default)]
-    start_penalty: Option<f32>,
-    /// weight added when a suggestion changes the last letter of the word; 10
-    /// by default
-    #[serde(default)]
-    end_penalty: Option<f32>,
-    /// weight added for each change between the first and last letters; 5 by
-    /// default
-    #[serde(default)]
-    mid_penalty: Option<f32>,
-    /// how sharply the start and end penalties fall away into the word
-    #[serde(default)]
-    curve: Option<f32>,
-}
-
-/// finetuning configuration of the spelling correction algorithms
-// Kebab-case for the same reason as `ReweightingConfig`: this mirror feeds
-// the generated TypeScript type, while the values land in
-// `divvun_fst::speller::SpellerConfig`, which is kebab-case. While the two
-// disagreed, every hyphenated option a pipeline set was dropped on the floor
-// -- `n-best` fell back to 10 where the pipeline asked for 100 -- and only
-// single-word keys like `beam` and `recase` ever took effect.
-// [spec:drt:req:divvun.cgspell-config]
-// [spec:drt:def:divvun.cgspell.config]
-#[rt_struct(module = "divvun")]
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct SpellerConfig {
-    /// upper limit for suggestions given; 10 by default
-    #[serde(default)]
-    pub n_best: Option<usize>,
-    /// upper limit for weight of any suggestion; 10000 by default
-    #[serde(default)]
-    pub max_weight: Option<f64>,
-    /// weight distance between best suggestion and worst; unlimited by default
-    #[serde(default)]
-    pub beam: Option<f64>,
-    /// extra penalties for different edit distance type errors
-    #[serde(default)]
-    pub reweight: Option<ReweightingConfig>,
-    /// used when suggesting unfinished word parts
-    #[serde(default)]
-    pub completion_marker: Option<String>,
-    /// whether we try to recase mispelt word before other suggestions; on by
-    /// default
-    #[serde(default)]
-    pub recase: bool,
-    /// how many nodes the suggestion search may pop before it settles for what
-    /// it has found
-    ///
-    /// Unset means unlimited, and a word with no correction anywhere near it
-    /// never fills the n-best heap, so nothing tightens the cutoff and the
-    /// search sweeps everything the two transducers can reach between them.
-    /// That is seconds for a single word, in a pipeline that runs
-    /// interactively.
-    #[serde(default)]
-    pub search_budget: Option<u64>,
-    /// weight charged for splitting a run-together word into two; unset, the
-    /// default, offers no splits
-    #[serde(default)]
-    pub word_split_weight: Option<f64>,
-    /// weight charged for an edit at a word boundary; unset, the default,
-    /// switches this off
-    #[serde(default)]
-    pub boundary_edit_weight: Option<f64>,
-    /// weight charged for starting a capitalised lexicon form from a
-    /// lower-case letter; unset, the default, switches this off
-    #[serde(default)]
-    pub initial_case_weight: Option<f64>,
-    /// whether the suggestion search orders itself by the A* heuristic; off by
-    /// default. It changes how long the search takes, not what it finds.
-    #[serde(default)]
-    pub astar_lookahead: bool,
-    /// whether the suggestion search keeps only the cheapest of the paths that
-    /// reach the same state; on by default. It changes how long the search
-    /// takes, not what it finds.
-    #[serde(default)]
-    pub search_dedup: bool,
-    /// whether the suggestion search merges the error model's routes that
-    /// carry the same labels as it goes; on by default. It changes how long
-    /// the search takes, not what it finds.
-    #[serde(default)]
-    pub mutator_subsets: bool,
-}
-
-impl TryFrom<divvun_fst::speller::SpellerConfig> for SpellerConfig {
-    type Error = serde_json::Error;
-
-    fn try_from(value: divvun_fst::speller::SpellerConfig) -> Result<Self, Self::Error> {
-        let json = serde_json::to_value(value)?;
-        let config: SpellerConfig = serde_json::from_value(json)?;
-        Ok(config)
-    }
-}
-
 #[rt_command(
     module = "divvun",
     name = "cgspell",
     output = "String",
     kind = "cg3",
-    args = [err_model_path = "Path", acc_model_path = "Path", config? = "SpellerConfig"]
+    args = [err_model_path = "Path", acc_model_path = "Path", config? = "SpellerConfig", check_first? = "Bool"]
 )]
 impl Cgspell {
-    // [spec:drt:req:divvun.cgspell.models-errors]
+    // [spec:drt:req:divvun.cgspell.models-errors+1]
     // [spec:drt:req:divvun.cgspell.config-errors]
-    // [spec:drt:def:divvun.cgspell.models]
+    // [spec:drt:def:divvun.cgspell.models+1]
+    // [spec:drt:req:divvun.cgspell.error-model]
     // [spec:drt:def:divvun.cgspell.config]
+    // [spec:drt:req:divvun.cgspell.check-first]
     /// Builds the command from its `acc_model_path`, `err_model_path` and
-    /// optional `config` arguments, loading the speller or sharing one already
-    /// loaded from the same two files. Fails if a path is missing, a model does
-    /// not load, or `config` is not a speller configuration.
+    /// optional `config` and `check_first` arguments, loading the speller or
+    /// sharing one already loaded from the same two files. Fails if a path is
+    /// missing, a model does not load, `config` is not a speller configuration,
+    /// or `check_first` is not a boolean.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -288,12 +230,18 @@ impl Cgspell {
                 Error::msg("err_model_path missing").at("pipeline.json", "/args/err_model_path")
             })?;
         let mut config = speller_config(kwargs.remove("config").and_then(|x| x.value))?;
+        let check_first = match kwargs.remove("check_first").and_then(|x| x.value) {
+            None => false,
+            Some(value) => value.try_as_bool().ok_or_else(|| {
+                Error::msg("check_first is neither true nor false")
+                    .at("pipeline.json", "/args/check_first")
+            })?,
+        };
 
         // Enable verbose mode so each suggestion carries its weight breakdown
         // (lexicon/mutator/reweight). The lexicon component feeds the <WA:> tag
         // instead of a bogus re-analysis weight (#73).
         config.verbose = true;
-        let config = Some(config);
 
         let cache_key = format!(
             "{}|{}",
@@ -302,22 +250,20 @@ impl Cgspell {
         );
         let speller =
             crate::util::asset_cache::cache_get_or_load(&SPELLER_CACHE, cache_key, || {
-                let lexicon = context.load_fst::<HfstTransducer>(&acc_model_path)?;
-                let mutator = context.load_fst::<HfstTransducer>(&err_model_path)?;
-                tracing::debug!("loaded speller: {acc_model_path} + {err_model_path}");
-                Ok(HfstSpeller::new(mutator, lexicon))
+                let acceptor = context.load_fst::<HfstTransducer>(&acc_model_path)?;
+                let error_model = context.load_fst::<ErrorModel>(&err_model_path)?;
+                tracing::debug!(
+                    "loaded speller: {acc_model_path} + {err_model_path} ({})",
+                    error_model.format()
+                );
+                Ok::<_, Error>(Arc::new(LoadedSpeller::new(acceptor, error_model)))
             })?;
-        let key_table = speller.lexicon().alphabet().key_table();
-        let lexicon_has_space = key_table.iter().any(|sym| &**sym == " ");
-        let tags = TagSymbols::new(key_table.iter().map(|sym| &**sym));
 
         Ok(Arc::new(Self {
             _context: context,
-            analyzer: speller.clone(),
             speller,
             config,
-            tags,
-            lexicon_has_space,
+            check_first,
         }) as _)
     }
 
@@ -332,44 +278,12 @@ impl Cgspell {
         if word.is_empty() {
             return Err(Error::msg("the word to check is empty"));
         }
-        if !may_be_entry(word, self.lexicon_has_space) {
+        if !may_be_entry(word, self.speller.lexicon_has_space) {
             return Ok(false);
         }
-        Ok(match &self.config {
-            Some(config) => self.speller.clone().is_correct_with_config(word, config),
-            None => self.speller.clone().is_correct(word),
-        })
+        let speller = Arc::clone(&self.speller.speller);
+        Ok(speller.is_correct_with_config(word, &self.config))
     }
-}
-
-// [spec:drt:def:divvun.cgspell.config]
-// [spec:drt:req:divvun.cgspell.config-errors]
-// [spec:drt:req:divvun.cgspell-config]
-/// Reads `divvun.cgspell`'s `config` argument, giving the speller's defaults
-/// when there is none. Fails, at `/args/config`, when it does not read as a
-/// speller configuration.
-///
-/// A setting may be named in snake_case, as the generated TypeScript types
-/// name it, or in the speller's kebab-case: the speller knows some settings,
-/// such as `boundary-edit-weight`, by their kebab-case name alone, so every
-/// name is read with its `_`s as `-`s.
-fn speller_config(value: Option<ast::Value>) -> Result<divvun_fst::speller::SpellerConfig, Error> {
-    let Some(value) = value else {
-        return Ok(divvun_fst::speller::SpellerConfig::default());
-    };
-    let mut json = value.try_as_json().map_err(|e| {
-        Error::msg(format!("config arg is not valid JSON: {e}")).at("pipeline.json", "/args/config")
-    })?;
-    if let Some(settings) = json.as_object_mut() {
-        *settings = std::mem::take(settings)
-            .into_iter()
-            .map(|(name, value)| (name.replace('_', "-"), value))
-            .collect();
-    }
-    serde_json::from_value(json).map_err(|e| {
-        Error::msg(format!("config arg is not valid SpellerConfig: {e}"))
-            .at("pipeline.json", "/args/config")
-    })
 }
 
 // [spec:drt:req:divvun.cgspell.is-correct+1]
@@ -390,23 +304,14 @@ fn may_be_entry(word: &str, lexicon_has_space: bool) -> bool {
 
 /// Process-wide cache of loaded spellers, keyed by the identities of both
 /// model files. Sibling of the tokenizer core cache in modules::hfst.
-static SPELLER_CACHE: std::sync::LazyLock<
-    crate::util::asset_cache::AssetCache<HfstSpeller<HfstTransducer, HfstTransducer>>,
-> = std::sync::LazyLock::new(Default::default);
+static SPELLER_CACHE: std::sync::LazyLock<crate::util::asset_cache::AssetCache<LoadedSpeller>> =
+    std::sync::LazyLock::new(Default::default);
 
 // [spec:drt:req:divvun.cgspell.readings]
-fn do_cgspell(
-    speller: Arc<dyn Speller + Sync + Send>,
-    analyzer: Arc<dyn Speller + Sync + Send>,
-    word: &str,
-    config: Option<&divvun_fst::speller::SpellerConfig>,
-    tags: &TagSymbols,
-) -> String {
+fn do_cgspell(loaded: &LoadedSpeller, word: &str, config: &SpellerConfig) -> String {
     tracing::debug!("cgspell processing word: {}", word);
-    let suggestions = match config {
-        Some(cfg) => speller.clone().suggest_with_config(word, cfg),
-        None => speller.clone().suggest(word),
-    };
+    let LoadedSpeller { speller, tags, .. } = loaded;
+    let suggestions = Arc::clone(speller).suggest_with_config(word, config);
 
     tracing::debug!(
         "speller.suggest('{}') returned {} suggestions",
@@ -424,14 +329,14 @@ fn do_cgspell(
             // suggestion's spelling NEIGHBOURS as well as its own. Those leaked
             // readings are then tagged with this suggestion's "form"S, which
             // makes the CG stream claim e.g. that *cilgegohtet is an infinitive.
-            let mut analyses = analyzer.clone().analyze_input(&sugg.value);
+            let mut analyses = Arc::clone(speller).analyze_input(&sugg.value);
             if analyses.is_empty() {
                 // The acceptor holds lower-case forms only, so a recased
                 // suggestion ("Juohkehaš" at the start of a sentence) has no
                 // lexicon-only analysis and would lose every reading -- which
                 // deletes the suggestion outright. Retry de-capitalised.
                 if let Some(lowered) = decapitalise(&sugg.value) {
-                    analyses = analyzer.clone().analyze_input(&lowered);
+                    analyses = Arc::clone(speller).analyze_input(&lowered);
                 }
             }
             tracing::debug!(
@@ -518,7 +423,7 @@ pub(super) fn print_readings(
     ret
 }
 
-// [spec:drt:sem:divvun.cgspell]
+// [spec:drt:sem:divvun.cgspell+1]
 /// Rewrite a CG stream, replacing the readings of unknown cohorts with whatever
 /// `spell` produces for their word form. Every emitted line is newline
 /// terminated exactly once, so cohorts stay flush against the blank that follows
@@ -576,7 +481,8 @@ pub(super) fn render_stream(
     Ok(out)
 }
 
-// [spec:drt:sem:divvun.cgspell]
+// [spec:drt:sem:divvun.cgspell+1]
+// [spec:drt:req:divvun.cgspell.check-first]
 #[async_trait]
 impl CommandRunner for Cgspell {
     async fn forward(
@@ -587,13 +493,10 @@ impl CommandRunner for Cgspell {
         let input = input.try_into_string()?;
 
         let out = render_stream(&input, |word_form| {
-            do_cgspell(
-                self.speller.clone(),
-                self.analyzer.clone(),
-                word_form,
-                self.config.as_ref(),
-                &self.tags,
-            )
+            if self.check_first && self.is_correct(word_form).unwrap_or(false) {
+                return format!("\t\"{word_form}\" <correct>\n");
+            }
+            do_cgspell(&self.speller, word_form, &self.config)
         })?;
 
         Ok(out.into())
@@ -612,126 +515,6 @@ pub(crate) mod is_correct_tests;
 mod tests {
     use super::*;
 
-    /// `config` as `divvun.cgspell`'s `config` argument gives it.
-    fn config_arg(config: serde_json::Value) -> Option<ast::Value> {
-        let arg: ast::Arg =
-            serde_json::from_value(serde_json::json!({ "type": "SpellerConfig", "value": config }))
-                .expect("the argument parses");
-        arg.value
-    }
-
-    // [spec:drt:req:divvun.cgspell-config/test]
-    #[test]
-    fn every_snake_case_setting_takes_effect() -> Result<(), String> {
-        fn step() -> Vec<String> {
-            let snake = speller_config(config_arg(serde_json::json!({
-                "n_best": 3,
-                "max_weight": 40.5,
-                "beam": 15.5,
-                "reweight": { "start_penalty": 2.5, "curve": 3.0 },
-                "completion_marker": "#",
-                "recase": false,
-                "search_budget": 1000,
-                "word_split_weight": 2.5,
-                "boundary_edit_weight": 1.5,
-                "initial_case_weight": 0.5,
-                "astar_lookahead": true,
-                "search_dedup": false,
-                "mutator_subsets": false,
-            })))
-            .expect("the config reads");
-            let kebab = speller_config(config_arg(serde_json::json!({
-                "boundary-edit-weight": 1.5,
-                "initial-case-weight": 0.5,
-            })))
-            .expect("the config reads");
-            let reweight = (snake.reweight.as_ref())
-                .map(|r| (r.start_penalty, r.end_penalty, r.mid_penalty, r.curve));
-            vec![
-                format!("n_best {:?}", snake.n_best),
-                format!("max_weight {:?}", snake.max_weight),
-                format!("beam {:?}", snake.beam),
-                format!("reweight {reweight:?}"),
-                format!("completion_marker {:?}", snake.completion_marker),
-                format!("recase {}", snake.recase),
-                format!("search_budget {:?}", snake.search_budget),
-                format!("word_split_weight {:?}", snake.word_split_weight),
-                format!("boundary_edit_weight {:?}", snake.boundary_edit_weight),
-                format!("initial_case_weight {:?}", snake.initial_case_weight),
-                format!("astar_lookahead {}", snake.astar_lookahead),
-                format!("search_dedup {}", snake.search_dedup),
-                format!("mutator_subsets {}", snake.mutator_subsets),
-                format!("boundary-edit-weight {:?}", kebab.boundary_edit_weight),
-                format!("initial-case-weight {:?}", kebab.initial_case_weight),
-            ]
-        }
-        fn assert(read: Vec<String>) -> Result<(), String> {
-            let want = [
-                "n_best Some(3)",
-                "max_weight Some(Weight(40.5))",
-                "beam Some(Weight(15.5))",
-                "reweight Some((2.5, 10.0, 5.0, Some(3.0)))",
-                "completion_marker Some(\"#\")",
-                "recase false",
-                "search_budget Some(1000)",
-                "word_split_weight Some(Weight(2.5))",
-                "boundary_edit_weight Some(Weight(1.5))",
-                "initial_case_weight Some(Weight(0.5))",
-                "astar_lookahead true",
-                "search_dedup false",
-                "mutator_subsets false",
-                "boundary-edit-weight Some(Weight(1.5))",
-                "initial-case-weight Some(Weight(0.5))",
-            ];
-            if read == want {
-                Ok(())
-            } else {
-                Err(format!("read {read:#?}, want {want:#?}"))
-            }
-        }
-        assert(step())
-    }
-
-    fn no_required_fields(required: Vec<String>) -> Result<(), String> {
-        if required.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("required fields: {required:?}"))
-        }
-    }
-
-    // [spec:drt:req:divvun.cgspell-config/test]
-    #[test]
-    fn every_generated_config_field_is_optional() -> Result<(), String> {
-        fn step() -> Vec<String> {
-            let dir = tempfile::tempdir().expect("tempdir");
-            crate::ts::generate(dir.path()).expect("ts generate");
-            let ts = std::fs::read_to_string(dir.path().join("divvun.ts")).expect("read divvun.ts");
-            let names = [
-                <SpellerConfig as facet::Facet>::SHAPE.type_identifier,
-                <ReweightingConfig as facet::Facet>::SHAPE.type_identifier,
-            ];
-            names
-                .into_iter()
-                .flat_map(|name| {
-                    let fields = ts
-                        .split(&format!("export interface {name} {{"))
-                        .nth(1)
-                        .and_then(|rest| rest.split("\n}").next())
-                        .unwrap_or_else(|| panic!("divvun.ts declares {name}"));
-                    fields
-                        .lines()
-                        .map(str::trim)
-                        .filter(|line| !line.is_empty() && !line.starts_with("/**"))
-                        .filter(|line| !line.split(':').next().unwrap_or("").ends_with('?'))
-                        .map(move |line| format!("{name}: {line}"))
-                        .collect::<Vec<_>>()
-                })
-                .collect()
-        }
-        no_required_fields(step())
-    }
-
     /// A cohort whose `?` reading the grammar removed.
     const REMOVED_UNKNOWN: &str = concat!(
         "\"<Mån>\"\n",
@@ -740,7 +523,7 @@ mod tests {
         ":\\n\n",
     );
 
-    // [spec:drt:sem:divvun.cgspell/test]
+    // [spec:drt:sem:divvun.cgspell+1/test]
     /// `is_unknown` must not fire on a `?` the grammar already removed.
     #[test]
     fn a_removed_unknown_reading_does_not_trigger_the_speller() -> Result<(), String> {
@@ -803,44 +586,5 @@ mod tests {
             }
         }
         assert(step())
-    }
-
-    fn no_missing_config_keys(missing: Vec<String>) -> Result<(), String> {
-        if missing.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("keys a pipeline could set and lose: {missing:?}"))
-        }
-    }
-
-    // [spec:drt:def:divvun.cgspell.config/test]
-    /// Every key the speller's own config carries must survive this mirror.
-    ///
-    /// The mirror exists to generate the TypeScript type; serde drops what it
-    /// does not declare, so a field missing here is a setting a pipeline can
-    /// write and never get. `completion-marker` was spelled `continuation-marker`
-    /// and `boundary-edit-weight` was absent, so both were silently discarded
-    /// from every grammar checker.
-    #[test]
-    fn the_mirror_declares_every_speller_config_key() -> Result<(), String> {
-        fn step() -> Vec<String> {
-            let real = serde_json::to_value(divvun_fst::speller::SpellerConfig::default())
-                .expect("the speller config serializes");
-            let real_keys = real.as_object().expect("a JSON object");
-
-            let mirrored = serde_json::to_value(
-                SpellerConfig::try_from(divvun_fst::speller::SpellerConfig::default())
-                    .expect("the mirror accepts the speller's own config"),
-            )
-            .expect("the mirror serializes");
-            let mirrored_keys = mirrored.as_object().expect("a JSON object");
-
-            real_keys
-                .keys()
-                .filter(|k| *k != "verbose" && !mirrored_keys.contains_key(*k))
-                .cloned()
-                .collect()
-        }
-        no_missing_config_keys(step())
     }
 }

@@ -1618,6 +1618,7 @@ name = "divvun-runtime-test-fixtures"
 version = "0.0.0"
 dependencies = [
  "box-format",
+ "divvun-fst",
  "divvun-runtime",
  "futures-util",
  "hfst",

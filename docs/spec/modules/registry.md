@@ -60,11 +60,11 @@ configuration, and the errors commands fail with.
 > `Result<Arc<dyn CommandRunner + Send + Sync>, Error>`, which becomes the
 > command's `init`; a `config` type MUST implement `facet::Facet` too.
 
-> [spec:drt:def:module.arg+2]
+> [spec:drt:def:module.arg+3]
 > An *argument* of a command is declared by an `Arg`: its `name`, its type
 > `ty`, and whether it is `optional`, a pipeline being free to leave it out.
-> In `#[rt_command]` an argument's type is one of the eleven names `output`
-> takes, read as the `Ty` of that name, or any other name, read as
+> In `#[rt_command]` an argument's type is `Bool` or one of the eleven names
+> `output` takes, read as the `Ty` of that name, or any other name, read as
 > `Ty::Struct` of it, which names an `#[rt_struct]` type. A pipeline's
 > definition gives each argument under its name as
 > `{ "type": <tag>, "value": <value> }`, the tag being the type's tag. The
@@ -75,18 +75,19 @@ configuration, and the errors commands fail with.
 
 ## Types
 
-> [spec:drt:def:module.ty+2]
+> [spec:drt:def:module.ty+3]
 > A `Ty` is the type of a command's output or of one of its arguments:
 > `Path`, the path of an asset of the bundle, given as a string; `String`,
 > text; `Json`, a JSON value; `Bytes`, raw bytes; `Int`, a whole number;
-> `ArrayString` and `ArrayBytes`, lists of strings and of byte strings;
-> `MapPath`, `MapString` and `MapBytes`, maps from strings to asset paths,
-> strings and byte strings; `Struct(name)`, the `#[rt_struct]` type `name`;
-> and `Any`, a value of any of these types, known only when the pipeline
-> runs, such as what another bundle's pipeline gives. Each type has a name,
-> its *tag*, which `as_dr_type` gives: `path`, `string`, `json`, `bytes`,
-> `int`, `[string]`, `[bytes]`, `{path}`, `{string}` and `{bytes}`, a
-> struct's own name, and `any`.
+> `Bool`, true or false, which only an argument may be; `ArrayString` and
+> `ArrayBytes`, lists of strings and of byte strings; `MapPath`, `MapString`
+> and `MapBytes`, maps from strings to asset paths, strings and byte
+> strings; `Struct(name)`, the `#[rt_struct]` type `name`; and `Any`, a value
+> of any of these types, known only when the pipeline runs, such as what
+> another bundle's pipeline gives. Each type has a name, its *tag*, which
+> `as_dr_type` gives: `path`, `string`, `json`, `bytes`, `int`, `bool`,
+> `[string]`, `[bytes]`, `{path}`, `{string}` and `{bytes}`, a struct's own
+> name, and `any`.
 
 > [spec:drt:def:module.struct]
 > `#[rt_struct(module = "m")]` on a struct with named fields derives
@@ -103,6 +104,13 @@ configuration, and the errors commands fail with.
 > `Record<K, V>`; and any other type keeps its Rust name, as another
 > interface. A struct with unnamed fields, or an attribute without
 > `module`, fails the build.
+
+> [spec:drt:def:module.struct.shared]
+> A struct that commands of several modules take names each of them,
+> `#[rt_struct(module = "m", module = "n")]`, and registers a `StructDef`
+> for each, alike but for its `module`, so that every one of those modules'
+> TypeScript files declares the interface. One for a module the build does
+> not have declares nothing.
 
 ## Building and running a command
 
@@ -163,7 +171,7 @@ configuration, and the errors commands fail with.
 
 ## Workers
 
-> [spec:drt:def:module.worker]
+> [spec:drt:def:module.worker+1]
 > A *worker* (`util::worker::Worker`) is a handler a command keeps on a
 > thread of its own, for what is not `Send` or cannot be entered twice at
 > once, such as a tokenizer's run state or a grammar's applicator.
@@ -172,7 +180,7 @@ configuration, and the errors commands fail with.
 > cross threads and keeps it from one request to the next; it fails when the
 > thread cannot start. `call(req)` hands the handler `req` and waits for its
 > answer. The thread ends once the worker is dropped. `hfst.tokenize`,
-> `cg3.vislcg3`, `cg3.mwesplit` and `spell.suggest` each keep one.
+> `cg3.vislcg3` and `cg3.mwesplit` each keep one.
 
 > [spec:drt:req:module.worker.reply]
 > A worker's answer to a request MUST reach only the caller that made it,

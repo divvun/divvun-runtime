@@ -15,7 +15,6 @@ pub mod worker;
 
 #[cfg(any(feature = "fs", feature = "mod-hfst", feature = "mod-cg3"))]
 pub(crate) use thread::spawn_blocking;
-#[cfg(any(feature = "mod-ssml", feature = "mod-divvun", feature = "mod-speech"))]
 pub(crate) use thread::spawn_blocking_for;
 
 /// The languages of an HTTP `Accept-Language` header, each with its quality

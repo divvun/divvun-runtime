@@ -29,7 +29,8 @@ use once_cell::sync::Lazy;
 #[cfg(feature = "fs")]
 use archive::Archive;
 use async_trait::async_trait;
-use divvun_fst::vfs::{File as _, Filesystem as _};
+use divvun_fst::transducer::TransducerError;
+use divvun_fst::vfs::{File as _, Filesystem};
 #[cfg(feature = "fs")]
 use mmap_io::{MappedSlice, MemoryMappedFile, segment::Segment};
 use tokio::{sync::mpsc, task::JoinHandle};
@@ -781,36 +782,10 @@ impl AsRef<[u8]> for AssetSlice<'_> {
     }
 }
 
-/// What [`Context::load_fst`] can load: a transducer that reads from every
-/// kind of bundle this build can open.
-#[cfg(feature = "fs")]
-pub(crate) trait FstLoader:
-    divvun_fst::transducer::TransducerLoader<std::fs::File>
-    + divvun_fst::transducer::TransducerLoader<archive::Member>
-    + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
-}
-
-#[cfg(feature = "fs")]
-impl<T> FstLoader for T where
-    T: divvun_fst::transducer::TransducerLoader<std::fs::File>
-        + divvun_fst::transducer::TransducerLoader<archive::Member>
-        + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
-}
-
-/// What [`Context::load_fst`] can load: a transducer that reads from every
-/// kind of bundle this build can open.
-#[cfg(not(feature = "fs"))]
-pub(crate) trait FstLoader:
-    divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
-}
-
-#[cfg(not(feature = "fs"))]
-impl<T> FstLoader for T where
-    T: divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
+/// What [`Context::load_fst`] can load: a model that reads from any file
+/// system, and so from every kind of bundle this build can open.
+pub(crate) trait FstLoader: Sized {
+    fn from_files<FS: Filesystem>(files: &FS, path: &Path) -> Result<Self, TransducerError>;
 }
 
 // [spec:drt:def:bundle.context]
@@ -964,16 +939,16 @@ impl Context {
         let resolved = self.resolve_path(path_str)?;
 
         match &self.data {
-            DataRef::Memory(bundle) => T::from_path(&bundle.files, &resolved)
+            DataRef::Memory(bundle) => T::from_files(&bundle.files, &resolved)
                 .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string())),
             #[cfg(feature = "fs")]
             DataRef::BoxFile(archive) if !path_str.starts_with('@') => {
                 archive.check(&resolved.display().to_string())?;
-                T::from_path(&archive::Members(archive), &resolved)
+                T::from_files(&archive::Members(archive), &resolved)
                     .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))
             }
             #[cfg(feature = "fs")]
-            _ => T::from_path(&divvun_fst::vfs::Fs, &resolved)
+            _ => T::from_files(&divvun_fst::vfs::Fs, &resolved)
                 .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string())),
         }
     }
@@ -1215,7 +1190,7 @@ pub struct CommandDef {
     pub config_shape: Option<&'static facet::Shape>,
 }
 
-// [spec:drt:def:module.arg+2]
+// [spec:drt:def:module.arg+3]
 /// An argument a command takes in its pipeline definition.
 #[derive(Debug, Clone)]
 pub struct Arg {
@@ -1255,7 +1230,7 @@ pub struct StructField {
     pub optional: bool,
 }
 
-// [spec:drt:def:module.ty+2]
+// [spec:drt:def:module.ty+3]
 /// The type of a command's output or of one of its arguments. A pipeline's
 /// JSON and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
 #[derive(Debug, Clone)]
@@ -1270,6 +1245,8 @@ pub enum Ty {
     Bytes,
     /// An integer: `int`.
     Int,
+    /// True or false, for an argument: `bool`.
+    Bool,
     /// A list of strings: `[string]`.
     ArrayString,
     /// A list of byte strings: `[bytes]`.
@@ -1288,7 +1265,7 @@ pub enum Ty {
 }
 
 impl Ty {
-    // [spec:drt:def:module.ty+2]
+    // [spec:drt:def:module.ty+3]
     /// The type's name in a pipeline's JSON, such as `string`, `[string]` or
     /// `{path}`.
     pub fn as_dr_type(&self) -> Cow<'static, str> {
@@ -1298,6 +1275,7 @@ impl Ty {
             Ty::Json => "json".into(),
             Ty::Bytes => "bytes".into(),
             Ty::Int => "int".into(),
+            Ty::Bool => "bool".into(),
             Ty::ArrayString => "[string]".into(),
             Ty::ArrayBytes => "[bytes]".into(),
             Ty::MapPath => "{path}".into(),

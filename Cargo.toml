@@ -114,6 +114,8 @@ web-sys = { version = "0.3.95", features = ["Blob", "BlobPropertyBag", "ErrorEve
 [dev-dependencies]
 # Tests write the bundles they read from memory.
 box-format = { workspace = true, features = ["writer"] }
+# Tests write the DHFST models they load.
+divvun-fst = { workspace = true, features = ["dhfst-writer"] }
 # A test reads back the WAV an audio buffer writes.
 hound = { workspace = true }
 tempfile = { workspace = true }

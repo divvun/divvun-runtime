@@ -11,7 +11,7 @@ const TRACED: &str = concat!(
     ":\\n\n",
 );
 
-// [spec:drt:sem:divvun.cgspell/test]
+// [spec:drt:sem:divvun.cgspell+1/test]
 /// A cohort used to get a trailing newline of its own on top of the one that
 /// ends its last reading, so every cohort in the stream was followed by a
 /// blank line that the rest of the pipeline then carried all the way to the
@@ -46,7 +46,7 @@ fn cohorts_are_not_followed_by_a_blank_line() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:sem:divvun.cgspell/test]
+// [spec:drt:sem:divvun.cgspell+1/test]
 /// An unknown word the speller has nothing for keeps its own readings (#43),
 /// and still gets no blank line after it.
 #[test]
@@ -63,7 +63,7 @@ fn unspellable_cohort_keeps_readings_without_a_blank_line() -> Result<(), String
     assert(step())
 }
 
-// [spec:drt:sem:divvun.cgspell/test]
+// [spec:drt:sem:divvun.cgspell+1/test]
 /// A `--trace` removed reading keeps its `;` through cgspell. The re-emit
 /// path used to rebuild reading lines by hand, which would have silently
 /// promoted it to a kept reading.

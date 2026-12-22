@@ -48,11 +48,13 @@ builds with `mod-divvun`.
 
 ## divvun.cgspell
 
-> [spec:drt:sem:divvun.cgspell]
+> [spec:drt:sem:divvun.cgspell+1]
 > Running `divvun.cgspell` on a CG-3 stream outputs the stream with the
 > readings of each unknown cohort, one with a kept reading tagged `?` or
 > `+?`, replaced by readings for the speller's suggestions for the cohort's
-> word form (`divvun.cgspell.readings`). A `?` on a removed reading does not
+> word form (`divvun.cgspell.readings`), or, when the command checks words
+> first, by one that says the word is correct
+> (`divvun.cgspell.check-first`). A `?` on a removed reading does not
 > make a cohort unknown. An unknown cohort the speller gives no readings for
 > keeps its own, as does every other cohort, removed readings still behind
 > their `;`. Blanks, stream commands and text lines pass through as they
@@ -60,19 +62,43 @@ builds with `mod-divvun`.
 > followed by an empty line it did not have. A line that does not parse
 > fails the run.
 
-> [spec:drt:def:divvun.cgspell.models]
+> [spec:drt:def:divvun.cgspell.models+1]
 > `divvun.cgspell` has the arguments `acc_model_path`, the acceptor (the
 > lexicon that analyses correct words), and `err_model_path`, the error
-> model, both HFST transducers in the bundle's assets, and an optional
-> `config` (`divvun.cgspell.config`). Commands that load the same two files
-> share one speller across the process.
+> model, both in the bundle's assets, and an optional `config`
+> (`divvun.cgspell.config`). The acceptor is an HFST transducer: a DHFST
+> acceptor gives each word back as it is, so it has no analyses to make
+> readings of. The error model is an HFST transducer or a DHFST error model
+> (`divvun.cgspell.error-model`). Commands that load the same two files share
+> one speller across the process.
 
-> [spec:drt:req:divvun.cgspell.models-errors]
+> [spec:drt:req:divvun.cgspell.models-errors+1]
 > Building `divvun.cgspell` MUST fail when `acc_model_path` or
 > `err_model_path` is missing or not a string, with an error located at
 > `/args/acc_model_path` or `/args/err_model_path`; when either model cannot
-> be read, as `bundle.assets.read` says it fails; and when either does not
-> load as an HFST transducer, with an error naming the file.
+> be read, as `bundle.assets.read` says it fails; and when the acceptor does
+> not load as an HFST transducer, or the error model as an HFST transducer
+> or a DHFST error model, with an error naming the file.
+
+> [spec:drt:req:divvun.cgspell.error-model]
+> `divvun.cgspell` MUST find its error model's format from the file's
+> header, never from its name. An error model MUST give the same stream in
+> either format: the same suggestions in the same order, with the same
+> weights and readings. What the command reads off the acceptor's alphabet,
+> its multi-character symbols and whether it has a space, MUST be the
+> acceptor's own: a symbol that only the error model has is no tag, and a
+> lemma that ends in its text stays whole.
+
+> [spec:drt:req:divvun.cgspell.check-first]
+> `divvun.cgspell` MUST take an optional argument `check_first`, true or
+> false, and false when it is left out; anything else MUST fail building the
+> command, with an error located at `/args/check_first`. With it true, the
+> readings of an unknown cohort whose word form `Cgspell::is_correct`
+> accepts MUST be replaced by one, `"form" <correct>`, `form` being the word
+> form, without searching for suggestions, so that a pipeline whose tokenizer
+> knows no words leaves telling right from wrong to the speller. No other
+> cohort changes. Without it, or with it false, the stream MUST be what it
+> is without the argument.
 
 > [spec:drt:def:divvun.cgspell.config]
 > `divvun.cgspell`'s `config` is a JSON object of suggestion-search

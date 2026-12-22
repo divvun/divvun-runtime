@@ -143,9 +143,12 @@ fn rust_types_map_to_typescript() -> Result<(), String> {
     assert(step())
 }
 
-/// Each field's TypeScript type and whether it is optional, then the module
+/// Each field's TypeScript type and whether it is optional, then the modules
 /// a struct names.
-type StructParts = (Vec<Result<(String, bool), String>>, Result<String, String>);
+type StructParts = (
+    Vec<Result<(String, bool), String>>,
+    Result<Vec<String>, String>,
+);
 
 // [spec:drt:def:module.struct/test]
 #[test]
@@ -164,7 +167,7 @@ fn a_field_is_optional_if_option_or_defaulted() -> Result<(), String> {
         let fields = (item.fields.iter())
             .map(|f| extract_field_type_info(f).map_err(|e| e.to_string()))
             .collect();
-        let module = |tokens: TokenStream2| parse_struct_module(&mut tokens.to_token_iter());
+        let module = |tokens: TokenStream2| parse_struct_modules(&mut tokens.to_token_iter());
         let named = module(quote! { module = "divvun" }).map_err(|e| e.to_string());
         let unnamed = module(quote! { name = "divvun" }).err();
         Parsed {
@@ -186,11 +189,32 @@ fn each_field_is_typed(Parsed { accepted, refused }: Parsed<StructParts>) -> Res
     if fields != expected {
         return Err(format!("fields: {fields:?}"));
     }
-    if module.as_deref() != Ok("divvun") {
+    if module != Ok(vec!["divvun".to_string()]) {
         return Err(format!("module: {module:?}"));
     }
     if !matches!(refused.as_slice(), [Some(_)]) {
         return Err(format!("`name = \"divvun\"` names no module: {refused:?}"));
     }
     Ok(())
+}
+
+// [spec:drt:def:module.struct.shared/test]
+#[test]
+fn a_struct_may_name_several_modules() -> Result<(), String> {
+    fn step() -> Vec<Result<Vec<String>, String>> {
+        [
+            quote! { module = "divvun", module = "spell" },
+            quote! { module = "divvun", name = "spell" },
+        ]
+        .into_iter()
+        .map(|tokens| parse_struct_modules(&mut tokens.to_token_iter()).map_err(|e| e.to_string()))
+        .collect()
+    }
+    fn assert(parsed: Vec<Result<Vec<String>, String>>) -> Result<(), String> {
+        match parsed.as_slice() {
+            [Ok(modules), Err(_)] if modules == &["divvun", "spell"] => Ok(()),
+            other => Err(format!("parsed {other:?}")),
+        }
+    }
+    assert(step())
 }

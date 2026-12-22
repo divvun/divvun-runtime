@@ -199,7 +199,7 @@ async fn a_registered_command_records_what_it_declares() -> Result<(), String> {
     records_command_declaration(seen().await)
 }
 
-// [spec:drt:def:module.arg+2/test]
+// [spec:drt:def:module.arg+3/test]
 #[cfg(feature = "mod-divvun")]
 #[tokio::test]
 async fn arguments_are_declared_but_not_checked() -> Result<(), String> {
@@ -235,7 +235,7 @@ async fn arguments_are_declared_but_not_checked() -> Result<(), String> {
     declares_without_checking_args(seen().await)
 }
 
-// [spec:drt:def:module.ty+2/test]
+// [spec:drt:def:module.ty+3/test]
 #[test]
 fn each_type_has_its_tag() -> Result<(), String> {
     /// The tag of each type, then the type `runtime.forward` returns.
@@ -246,6 +246,7 @@ fn each_type_has_its_tag() -> Result<(), String> {
             Ty::Json,
             Ty::Bytes,
             Ty::Int,
+            Ty::Bool,
             Ty::ArrayString,
             Ty::ArrayBytes,
             Ty::MapPath,
@@ -468,7 +469,9 @@ fn declares_without_checking_args(seen: Vec<String>) -> Result<(), String> {
     let [cgspell, speller_config, sentences, reversed] = seen.as_slice() else {
         return Err(format!("{seen:?}"));
     };
-    if cgspell != "err_model_path:path:false,acc_model_path:path:false,config:SpellerConfig:true" {
+    if cgspell
+        != "err_model_path:path:false,acc_model_path:path:false,config:SpellerConfig:true,check_first:bool:true"
+    {
         return Err(format!("cgspell args: {cgspell}"));
     }
     if speller_config != "speller_config:true" || sentences != "mode:string:true" {
@@ -536,6 +539,7 @@ fn tags_each_type(tags: Vec<String>) -> Result<(), String> {
         "json",
         "bytes",
         "int",
+        "bool",
         "[string]",
         "[bytes]",
         "{path}",

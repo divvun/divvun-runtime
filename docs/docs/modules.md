@@ -136,7 +136,7 @@ Spell check with error models.
 
 ```typescript
 let x = divvun.cgspell(input, {
-    err_model_path: "errmodel.hfst",
+    err_model_path: "errmodel.dhfst",
     acc_model_path: "acceptor.hfst",
     config: {
         n_best: 10,
@@ -146,6 +146,14 @@ let x = divvun.cgspell(input, {
     }
 });
 ```
+
+The error model is an HFST or a DHFST transducer; the command tells which
+from the file. The acceptor is always an HFST one, as a DHFST acceptor has no
+analyses.
+
+In a pipeline whose tokenizer knows no words, and so gives every one as
+unknown, add `check_first: true`. An unknown word the speller accepts then gets
+the one reading `"word" <correct>`, and only the others get suggestions.
 
 **Input**: String (CG3) | **Output**: String (CG3 with suggestions)
 
@@ -166,6 +174,53 @@ let errors = divvun.suggest("suggest", input, {
 
 > [!TIP]
 > Configure locales and filters under the command's id: `-c 'suggest={"locales":["fo","en"],"ignore":["typo"]}'`
+
+:end
+
+## spell
+
+Spell checking without a grammar. In every build.
+
+:details suggest
+Reference: [[spell.suggest]]
+
+Check each word of a text, and give suggestions for it.
+
+```typescript
+let words = spell.suggest("speller", entry, {
+    lexicon_path: "acceptor.default.dhfst",
+    mutator_path: "errmodel.default.dhfst",
+    config: { n_best: 10, recase: true }
+});
+```
+
+Each model is a THFST or a DHFST transducer; the command tells which from the
+asset. `config` is optional and takes the same settings as `divvun.cgspell`'s.
+
+**Input**: String | **Output**: Json, an array with an object per word:
+
+```json
+[
+  {
+    "index": 0,
+    "word": "viesu",
+    "is_correct": false,
+    "suggestions": [{ "value": "viessu", "weight": 1.0 }]
+  }
+]
+```
+
+`index` is the word's byte offset in the text. Spaces and punctuation are not
+words, and a word without letters, such as a number, is correct.
+
+> [!TIP]
+> Finding suggestions takes far longer than checking a word. Ask for them only
+> for misspelt words with `-c 'speller={"suggestions":"incorrect"}'`, or for
+> none with `"none"`; `"all"` is the default. A word that gets none has an
+> empty `suggestions`. Pipelines started from one bundle share its models, so
+> a program can keep one that only checks beside one that suggests. Where
+> memory is short, as on a phone, limit the search too: see
+> [Configuration](reference/configuration.md).
 
 :end
 

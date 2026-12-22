@@ -67,12 +67,6 @@ where
 }
 
 /// Run `f`, which blocks, off the async executor: on tokio's blocking pool.
-#[cfg(any(
-    feature = "fs",
-    feature = "mod-hfst",
-    feature = "mod-cg3",
-    feature = "mod-ssml"
-))]
 #[cfg(not(target_family = "wasm"))]
 pub(crate) async fn spawn_blocking<F, R>(f: F) -> Result<R, BlockingTaskFailed>
 where
@@ -88,12 +82,6 @@ where
 /// Run `f`, which blocks, off the async executor: on a pooled thread.
 /// tokio's blocking pool starts its threads through std, which cannot start
 /// one on wasm32-unknown-unknown.
-#[cfg(any(
-    feature = "fs",
-    feature = "mod-hfst",
-    feature = "mod-cg3",
-    feature = "mod-ssml"
-))]
 #[cfg(all(threads, target_family = "wasm"))]
 pub(crate) async fn spawn_blocking<F, R>(f: F) -> Result<R, BlockingTaskFailed>
 where
@@ -111,12 +99,6 @@ where
 
 // [spec:drt:req:wasm.host.pool]
 /// Run `f`, which blocks, in place: there is no other thread to run it on.
-#[cfg(any(
-    feature = "fs",
-    feature = "mod-hfst",
-    feature = "mod-cg3",
-    feature = "mod-ssml"
-))]
 #[cfg(not(threads))]
 pub(crate) async fn spawn_blocking<F, R>(f: F) -> Result<R, BlockingTaskFailed>
 where
@@ -131,7 +113,6 @@ where
 /// [`spawn_blocking`] does. If `f` panics or cannot be started, the error
 /// names the command, to fail the input it was working on: a panic in the
 /// command's `forward` would end its stage, and every input after.
-#[cfg(any(feature = "mod-ssml", feature = "mod-divvun", feature = "mod-speech"))]
 pub(crate) async fn spawn_blocking_for<F, R>(
     command: &str,
     f: F,
@@ -145,7 +126,6 @@ where
         .map_err(|e| crate::modules::Error::msg(format!("{command}: {e}")))
 }
 
-#[cfg(any(feature = "mod-ssml", feature = "mod-divvun", feature = "mod-speech"))]
 #[cfg(test)]
 #[cfg(not(target_family = "wasm"))]
 mod tests {

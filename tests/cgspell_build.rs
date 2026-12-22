@@ -83,7 +83,7 @@ fn each_config_failure_located(helps: Vec<[String; 2]>) -> Result<(), String> {
     }
 }
 
-// [spec:drt:req:divvun.cgspell.models-errors/test]
+// [spec:drt:req:divvun.cgspell.models-errors+1/test]
 #[tokio::test]
 async fn building_fails_on_missing_or_bad_models() -> Result<(), String> {
     async fn step() -> Vec<[[String; 2]; 2]> {
