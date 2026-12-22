@@ -67,7 +67,7 @@ fn refuses_only_the_empty_string(seen: Vec<String>) -> Result<(), String> {
     }
 }
 
-// [spec:drt:def:divvun.cgspell.models/test]
+// [spec:drt:def:divvun.cgspell.models+1/test]
 #[tokio::test]
 async fn commands_over_the_same_models_share_a_speller() -> Result<(), String> {
     async fn step() -> [bool; 2] {

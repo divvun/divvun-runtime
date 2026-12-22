@@ -23,6 +23,7 @@ fs = ["divvun-runtime/fs"]
 [dependencies]
 divvun-runtime = { path = "../..", default-features = false }
 box-format = { workspace = true, features = ["writer"] }
+divvun-fst = { workspace = true, features = ["dhfst-writer"] }
 futures-util = { workspace = true }
 hfst = { workspace = true }
 miette = { workspace = true }

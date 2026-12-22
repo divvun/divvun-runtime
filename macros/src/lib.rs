@@ -294,7 +294,8 @@ unsynn! {
 // [spec:drt:def:module.struct]
 /// Proc macro for registering struct definitions for TypeScript generation.
 /// Its expansion names `crate::modules`, so it works only inside
-/// divvun-runtime.
+/// divvun-runtime. A struct several modules' commands take names each of
+/// them, `module = "divvun", module = "spell"`.
 ///
 /// Usage:
 /// ```rust,ignore
@@ -320,6 +321,7 @@ pub fn rt_struct(args: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 // [spec:drt:def:module.struct]
+// [spec:drt:def:module.struct.shared]
 fn expand_rt_struct(
     args: TokenStream,
     input_struct: ItemStruct,
@@ -327,10 +329,9 @@ fn expand_rt_struct(
     let struct_name = &input_struct.ident;
     let struct_name_str = struct_name.to_string();
 
-    // Parse the module parameter
     let args2: TokenStream2 = args.into();
     let mut token_iter = args2.to_token_iter();
-    let module_name = parse_struct_module(&mut token_iter)?;
+    let module_names = parse_struct_modules(&mut token_iter)?;
 
     // Extract field information
     let fields = match &input_struct.fields {
@@ -359,31 +360,33 @@ fn expand_rt_struct(
         });
     }
 
-    // Generate the static struct definition
-    let struct_def_name = format!("__{}_STRUCT_DEF", struct_name_str.to_uppercase());
-    let struct_def_ident =
-        proc_macro2::Ident::new(&struct_def_name, proc_macro2::Span::call_site());
+    let definitions = module_names.iter().map(|module_name| {
+        let struct_def_ident = quote::format_ident!(
+            "__{}_{}_STRUCT_DEF",
+            module_name.to_uppercase().replace('-', "_"),
+            struct_name_str.to_uppercase()
+        );
+        quote! {
+            #[allow(non_upper_case_globals)]
+            static #struct_def_ident: crate::modules::StructDef = crate::modules::StructDef {
+                name: #struct_name_str,
+                module: #module_name,
+                fields: &[#(#field_definitions),*],
+                shape: Some(&<#struct_name as ::facet::Facet>::SHAPE),
+            };
 
-    let expanded = quote! {
+            inventory::submit! {
+                &#struct_def_ident
+            }
+        }
+    });
+
+    Ok(quote! {
         #[derive(::facet::Facet)]
         #input_struct
 
-        // Generate static struct definition
-        #[allow(non_upper_case_globals)]
-        static #struct_def_ident: crate::modules::StructDef = crate::modules::StructDef {
-            name: #struct_name_str,
-            module: #module_name,
-            fields: &[#(#field_definitions),*],
-            shape: Some(&<#struct_name as ::facet::Facet>::SHAPE),
-        };
-
-        // Submit the struct definition to inventory
-        inventory::submit! {
-            &#struct_def_ident
-        }
-    };
-
-    Ok(expanded)
+        #(#definitions)*
+    })
 }
 
 // [spec:drt:def:module.struct]
@@ -485,17 +488,24 @@ fn map_rust_type_to_ts(rust_type: &str) -> String {
 }
 
 // [spec:drt:def:module.struct]
-fn parse_struct_module(token_iter: &mut TokenIter) -> ParseResult<String> {
-    // Parse: module = "divvun"
-    let ident: Ident = token_iter.parse()?;
-    if ident != "module" {
-        return fail(token_iter, "Expected 'module' parameter".to_string());
+// [spec:drt:def:module.struct.shared]
+/// The modules an attribute names, each as `module = "divvun"`, one at least.
+fn parse_struct_modules(token_iter: &mut TokenIter) -> ParseResult<Vec<String>> {
+    let mut modules = Vec::new();
+    loop {
+        let ident: Ident = token_iter.parse()?;
+        if ident != "module" {
+            return fail(token_iter, "Expected 'module' parameter".to_string());
+        }
+
+        let _eq: Operator<'='> = token_iter.parse()?;
+        let lit: LiteralString = token_iter.parse()?;
+        modules.push(lit.as_str().to_string());
+
+        if token_iter.parse::<Operator<','>>().is_err() {
+            return Ok(modules);
+        }
     }
-
-    let _eq: Operator<'='> = token_iter.parse()?;
-    let lit: LiteralString = token_iter.parse()?;
-
-    Ok(lit.as_str().to_string())
 }
 
 #[cfg(test)]

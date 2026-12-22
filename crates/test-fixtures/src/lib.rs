@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use divvun_fst::transducer::{Transducer as _, dhfst, hfst::HfstTransducer};
 use divvun_runtime::{bundle::Bundle, modules::PipelineValue};
 use futures_util::StreamExt;
 use hfst::hfst_data_types::ImplementationType;
@@ -91,6 +92,38 @@ pub fn hfstol(path: &Path, att: &str) {
     .unwrap();
     out.write(&transducer).unwrap();
     out.close();
+}
+
+/// The transducer the AT&T text `att` describes, as divvun-fst reads it, with
+/// its symbols' names as its file spells them.
+fn read_att(att: &str) -> (HfstTransducer, Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("model.hfstol");
+    hfstol(&path, att);
+    let transducer = HfstTransducer::from_bytes(&std::fs::read(&path).unwrap(), &path).unwrap();
+    let mut names: Vec<String> = (transducer.alphabet().key_table().iter())
+        .map(|name| name.to_string())
+        .collect();
+    names[0] = "@_EPSILON_SYMBOL_@".into();
+    (transducer, names)
+}
+
+/// The DHFST error model the AT&T text `att` describes, `@0@` being epsilon.
+pub fn dhfst_error_model(att: &str) -> Vec<u8> {
+    use dhfst::writer::{SourceModel, WriteOptions, write};
+
+    let (transducer, names) = read_att(att);
+    let model = SourceModel::from_transducer(&transducer, names).unwrap();
+    write(&model, &WriteOptions::default()).unwrap().bytes
+}
+
+/// The DHFST acceptor the AT&T text `att` describes, `@0@` being epsilon.
+pub fn dhfst_acceptor(att: &str) -> Vec<u8> {
+    use dhfst::acceptor_writer::{AcceptorOptions, write_acceptor};
+
+    let (transducer, names) = read_att(att);
+    let written = write_acceptor(&transducer, &names, &AcceptorOptions::default());
+    written.unwrap().bytes
 }
 
 /// A path of a transducer: its input symbols, and each output it gives

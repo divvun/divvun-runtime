@@ -104,6 +104,13 @@ configuration, and the errors commands fail with.
 > interface. A struct with unnamed fields, or an attribute without
 > `module`, fails the build.
 
+> [spec:drt:def:module.struct.shared]
+> A struct that commands of several modules take names each of them,
+> `#[rt_struct(module = "m", module = "n")]`, and registers a `StructDef`
+> for each, alike but for its `module`, so that every one of those modules'
+> TypeScript files declares the interface. One for a module the build does
+> not have declares nothing.
+
 ## Building and running a command
 
 > [spec:drt:req:module.init]
@@ -163,7 +170,7 @@ configuration, and the errors commands fail with.
 
 ## Workers
 
-> [spec:drt:def:module.worker]
+> [spec:drt:def:module.worker+1]
 > A *worker* (`util::worker::Worker`) is a handler a command keeps on a
 > thread of its own, for what is not `Send` or cannot be entered twice at
 > once, such as a tokenizer's run state or a grammar's applicator.
@@ -172,7 +179,7 @@ configuration, and the errors commands fail with.
 > cross threads and keeps it from one request to the next; it fails when the
 > thread cannot start. `call(req)` hands the handler `req` and waits for its
 > answer. The thread ends once the worker is dropped. `hfst.tokenize`,
-> `cg3.vislcg3`, `cg3.mwesplit` and `spell.suggest` each keep one.
+> `cg3.vislcg3` and `cg3.mwesplit` each keep one.
 
 > [spec:drt:req:module.worker.reply]
 > A worker's answer to a request MUST reach only the caller that made it,

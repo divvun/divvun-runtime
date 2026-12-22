@@ -1,55 +1,337 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Weak},
+};
 
 use async_trait::async_trait;
-use divvun_fst::speller::Speller;
-use divvun_runtime_macros::rt_command;
+use divvun_fst::{
+    speller::{HfstSpeller, Speller, SpellerConfig, suggestion::Suggestion},
+    tokenizer::Tokenize as _,
+    transducer::{
+        TransducerError, TransducerLoader,
+        dhfst::{DhfstTransducer, acceptor::DhfstAcceptor},
+    },
+    vfs::Filesystem,
+};
+use divvun_runtime_macros::{rt_command, rt_struct};
+use serde::{Deserialize, Serialize};
+use tokio::{sync::Semaphore, task::JoinHandle};
 
 use crate::ast;
-use crate::util::worker::Worker;
 
-use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
+use super::{
+    CommandRunner, Context, Error, FstLoader, PipelineValue, PipelineValueRx, PipelineValueTx,
+    PipelineValues, Tap,
+};
 
-// [spec:drt:req:spell.suggest.models]
-/// The speller's transducer: memory-mapped where there are files, and read
-/// in place from the bundle's bytes where there are not.
+pub(crate) mod config;
+
+// [spec:drt:req:spell.suggest.models+1]
+/// A THFST model: memory-mapped where there are files, and read in place
+/// from the bundle's bytes where there are not.
 #[cfg(feature = "fs")]
 type Thfst = divvun_fst::transducer::thfst::MmapThfstTransducer;
-// [spec:drt:req:spell.suggest.models]
+// [spec:drt:req:spell.suggest.models+1]
 #[cfg(not(feature = "fs"))]
 type Thfst = divvun_fst::transducer::thfst::BytesThfstTransducer;
 
-// [spec:drt:sem:spell.suggest]
-/// Splits the input text at word boundaries and gives the speller's
-/// suggestions for every piece, spaces and punctuation included.
+// [spec:drt:req:spell.suggest.formats]
+/// One of the speller's two models: a THFST directory, or the single file of
+/// a DHFST model, whose reader for that model is `Dhfst`.
+enum Model<Dhfst> {
+    Thfst(Box<Thfst>),
+    Dhfst(Dhfst),
+}
+
+impl<Dhfst> Model<Dhfst> {
+    // [spec:drt:req:spell.suggest.formats]
+    /// The DHFST reader refuses, naming the file and what it holds, every file
+    /// that is not a model of its own type.
+    fn detect<FS>(files: &FS, path: &Path) -> Result<Model<Dhfst>, TransducerError>
+    where
+        FS: Filesystem,
+        Dhfst: TransducerLoader<FS::File>,
+    {
+        if files.open_file(path.join("alphabet")).is_ok() {
+            let thfst = Thfst::from_path(files, path)?;
+            Ok(Model::Thfst(Box::new(thfst)))
+        } else {
+            Dhfst::from_path(files, path).map(Model::Dhfst)
+        }
+    }
+}
+
+// [spec:drt:req:spell.suggest.formats]
+impl FstLoader for Model<DhfstAcceptor> {
+    fn from_files<FS: Filesystem>(files: &FS, path: &Path) -> Result<Self, TransducerError> {
+        Model::detect(files, path)
+    }
+}
+
+// [spec:drt:req:spell.suggest.formats]
+impl FstLoader for Model<DhfstTransducer> {
+    fn from_files<FS: Filesystem>(files: &FS, path: &Path) -> Result<Self, TransducerError> {
+        Model::detect(files, path)
+    }
+}
+
+// [spec:drt:sem:spell.suggest+1]
+/// Checks the spelling of each word of the input text, and gives the
+/// speller's suggestions for it. Spaces and punctuation are not words: a word
+/// is a piece between word boundaries that holds a letter or a digit.
 ///
-/// The output is a JSON array with an object for each piece:
-/// `index`, its byte offset in the input; `word`, the piece; and
-/// `suggestions`, each an object with the suggested `value` and its `weight`,
-/// lower being better. `lexicon_path` and `mutator_path` name the speller's
-/// lexicon and error model, THFST transducers in the bundle's assets.
+/// The output is a JSON array with an object for each word:
+/// `index`, its byte offset in the input; `word`, the word; `is_correct`,
+/// whether the speller accepts it; and `suggestions`, given for a correct word
+/// too, each an object with the suggested `value` and its `weight`, lower
+/// being better. The configuration the pipeline runs with, a
+/// `SpellSuggestConfig`, may leave out the suggestions, which take far longer
+/// than the check, or limit the search for them.
+///
+/// `lexicon_path` and `mutator_path` name the speller's lexicon and error
+/// model, each a THFST or a DHFST transducer in the bundle's assets. `config`
+/// holds the settings for the check and the search, the same as
+/// `divvun.cgspell`'s; any left out keep their defaults.
 #[derive(facet::Facet)]
 struct Suggest {
     #[facet(opaque)]
     _context: Arc<Context>,
     #[facet(opaque)]
-    worker: Worker<String, serde_json::Value>,
+    speller: Arc<dyn Speller + Send + Sync>,
+    /// Settings for the check and the suggestion search. Any left out keep
+    /// their defaults.
+    #[facet(opaque)]
+    config: SpellerConfig,
 }
 
-// [spec:drt:req:spell.suggest.models]
+// [spec:drt:req:spell.suggest.suggestions]
+// [spec:drt:req:spell.suggest.search-budget]
+// [spec:drt:req:spell.suggest.searches]
+/// How a pipeline runs `spell.suggest`, given under the command's id when the
+/// pipeline is started, e.g. `{"speller": {"suggestions": "incorrect"}}`.
+#[rt_struct(module = "spell")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpellSuggestConfig {
+    /// Which words to give suggestions for: `"all"`, the default;
+    /// `"incorrect"`, those the speller does not accept; or `"none"`. A word
+    /// that gets none has an empty `suggestions`. Finding suggestions takes
+    /// far longer than checking a word.
+    #[serde(default)]
+    pub suggestions: Option<String>,
+    /// How many nodes the suggestion search may pop before it settles for what
+    /// it has found, in place of the command's own `search_budget`. A smaller
+    /// budget takes less memory and time and finds fewer suggestions.
+    #[serde(default, alias = "search-budget")]
+    pub search_budget: Option<u64>,
+    /// How many searches for suggestions may run at once for this pipeline;
+    /// unlimited by default. The search of a cancelled input runs to its end,
+    /// so inputs cancelled one after another can leave many running.
+    #[serde(default, alias = "max-concurrent-searches")]
+    pub max_concurrent_searches: Option<usize>,
+}
+
+// [spec:drt:req:spell.suggest.suggestions]
+#[derive(Clone, Copy)]
+enum Suggestions {
+    All,
+    Incorrect,
+    None,
+}
+
+/// A word of an input, as the speller finds it.
+struct Word {
+    /// Its byte offset in the input.
+    index: usize,
+    text: String,
+    is_correct: bool,
+    suggestions: Vec<Suggestion>,
+}
+
+impl Word {
+    // [spec:drt:sem:spell.suggest+1]
+    fn into_json(self) -> serde_json::Value {
+        let suggestions: Vec<_> = (self.suggestions.into_iter())
+            .map(|s| serde_json::json!({ "value": s.value, "weight": s.weight }))
+            .collect();
+        serde_json::json!({
+            "index": self.index,
+            "word": self.text,
+            "is_correct": self.is_correct,
+            "suggestions": suggestions,
+        })
+    }
+}
+
+/// The speller as one pipeline uses it.
+struct Checker {
+    speller: Arc<dyn Speller + Send + Sync>,
+    config: SpellerConfig,
+    suggestions: Suggestions,
+    /// A permit for each search that may run at once, if they are limited.
+    searches: Option<Arc<Semaphore>>,
+}
+
+impl Checker {
+    // [spec:drt:req:spell.suggest.suggestions]
+    // [spec:drt:req:spell.suggest.search-budget]
+    // [spec:drt:req:spell.suggest.searches]
+    /// `command`'s speller under the configuration `given` to a pipeline.
+    fn new(command: &Suggest, given: &serde_json::Value) -> Result<Checker, Error> {
+        let refused =
+            |why: String| Error::msg(format!("spell::suggest: configuration {given}: {why}"));
+        let given = Option::<SpellSuggestConfig>::deserialize(given)
+            .map_err(|e| refused(e.to_string()))?
+            .unwrap_or_default();
+        let suggestions = match given.suggestions.as_deref() {
+            None | Some("all") => Suggestions::All,
+            Some("incorrect") => Suggestions::Incorrect,
+            Some("none") => Suggestions::None,
+            Some(_) => {
+                let allowed = r#"`suggestions` must be "all", "incorrect" or "none""#;
+                return Err(refused(allowed.into()));
+            }
+        };
+        let searches = match given.max_concurrent_searches {
+            Some(0) => {
+                return Err(refused(
+                    "`max_concurrent_searches` must be 1 or more".into(),
+                ));
+            }
+            limit => limit.map(|n| Arc::new(Semaphore::new(n.min(Semaphore::MAX_PERMITS)))),
+        };
+        let mut config = command.config.clone();
+        if given.search_budget.is_some() {
+            config.search_budget = given.search_budget;
+        }
+        Ok(Checker {
+            speller: Arc::clone(&command.speller),
+            config,
+            suggestions,
+            searches,
+        })
+    }
+
+    // [spec:drt:sem:spell.suggest+1]
+    // [spec:drt:req:spell.suggest.config]
+    // [spec:drt:req:spell.suggest.shared]
+    /// Checks the words of `input`, for as long as `caller` lives.
+    fn check(&self, input: &str, caller: &Weak<()>) -> Vec<Word> {
+        input
+            .word_indices()
+            .take_while(|_| caller.strong_count() > 0)
+            .map(|(index, word)| Word {
+                index,
+                text: word.to_string(),
+                is_correct: Arc::clone(&self.speller).is_correct_with_config(word, &self.config),
+                suggestions: Vec::new(),
+            })
+            .collect()
+    }
+
+    // [spec:drt:req:spell.suggest.suggestions]
+    fn wants_suggestions(&self, word: &Word) -> bool {
+        match self.suggestions {
+            Suggestions::All => true,
+            Suggestions::Incorrect => !word.is_correct,
+            Suggestions::None => false,
+        }
+    }
+
+    // [spec:drt:sem:spell.suggest+1]
+    // [spec:drt:req:spell.suggest.config]
+    // [spec:drt:req:spell.suggest.shared]
+    /// Searches for the suggestions of the `words` that want them, starting
+    /// no search once `caller` is gone.
+    fn search(&self, words: &mut [Word], caller: &Weak<()>) {
+        for word in words {
+            if self.wants_suggestions(word) && caller.strong_count() > 0 {
+                word.suggestions =
+                    Arc::clone(&self.speller).suggest_with_config(&word.text, &self.config);
+            }
+        }
+    }
+}
+
+/// The command as one pipeline runs it: its [`Checker`], or the error every
+/// input fails with when the pipeline's configuration does not read.
+struct Run(Result<Arc<Checker>, Error>);
+
+impl Run {
+    fn new(command: &Suggest, given: &serde_json::Value) -> Arc<Run> {
+        Arc::new(Run(Checker::new(command, given).map(Arc::new)))
+    }
+}
+
+// [spec:drt:sem:spell.suggest+1]
+// [spec:drt:req:spell.suggest-output]
+// [spec:drt:req:spell.suggest.shared]
+// [spec:drt:req:spell.suggest.searches]
+#[async_trait]
+impl CommandRunner for Run {
+    async fn forward(
+        self: Arc<Self>,
+        input: PipelineValue,
+        _config: Arc<serde_json::Value>,
+    ) -> Result<PipelineValues, Error> {
+        let input = input.try_into_string()?;
+        let checker = self.0.as_ref().map_err(Error::clone)?;
+
+        // Dropped with this future, which tells the words still to come that
+        // nobody waits for them.
+        let caller = Arc::new(());
+        let (checking, waiting) = (Arc::clone(checker), Arc::downgrade(&caller));
+        let mut words = crate::util::spawn_blocking_for("spell::suggest", move || {
+            checking.check(&input, &waiting)
+        })
+        .await?;
+
+        if words.iter().any(|word| checker.wants_suggestions(word)) {
+            let turn = match &checker.searches {
+                Some(searches) => {
+                    let turn = Arc::clone(searches).acquire_owned().await;
+                    Some(turn.map_err(Error::wrap)?)
+                }
+                None => None,
+            };
+            let (searching, waiting) = (Arc::clone(checker), Arc::downgrade(&caller));
+            words = crate::util::spawn_blocking_for("spell::suggest", move || {
+                searching.search(&mut words, &waiting);
+                // Kept until the search has ended, though its input may have
+                // been cancelled long before.
+                drop(turn);
+                words
+            })
+            .await?;
+        }
+        drop(caller);
+
+        let words = words.into_iter().map(Word::into_json).collect();
+        Ok(PipelineValue::Json(words).into())
+    }
+
+    fn name(&self) -> &'static str {
+        "spell::suggest"
+    }
+}
+
+// [spec:drt:req:spell.suggest.models+1]
+// [spec:drt:req:spell.suggest.formats]
+// [spec:drt:req:spell.suggest.config]
 // [spec:drt:req:spell.suggest-output]
 #[rt_command(
     module = "spell",
     name = "suggest",
     output = "Json",
-    args = [lexicon_path = "Path", mutator_path = "Path"]
+    config = "SpellSuggestConfig",
+    args = [lexicon_path = "Path", mutator_path = "Path", config? = "SpellerConfig"]
 )]
 impl Suggest {
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
     ) -> Result<Arc<dyn CommandRunner + Send + Sync>, Error> {
-        use divvun_fst::tokenizer::Tokenize as _;
-
         let lexicon_path = kwargs
             .remove("lexicon_path")
             .and_then(|x| x.value)
@@ -64,51 +346,45 @@ impl Suggest {
             .ok_or_else(|| {
                 Error::msg("mutator_path missing").at("pipeline.json", "/args/mutator_path")
             })?;
+        let config = config::speller_config(kwargs.remove("config").and_then(|x| x.value))?;
 
-        let lexicon = context.load_fst::<Thfst>(&lexicon_path)?;
-        let mutator = context.load_fst::<Thfst>(&mutator_path)?;
-        let speller = divvun_fst::speller::HfstSpeller::new(mutator, lexicon);
-
-        let worker = Worker::spawn("spell::suggest", move || {
-            move |input: String| {
-                let results = input
-                    .word_bound_indices()
-                    .map(|(pos, word)| {
-                        let results = speller.clone().suggest(word);
-                        serde_json::json!({ "index": pos, "word": word, "suggestions": results })
-                    })
-                    .collect();
-
-                serde_json::Value::Array(results)
-            }
-        })
-        .map_err(Error::wrap)?;
+        let lexicon = context.load_fst::<Model<DhfstAcceptor>>(&lexicon_path)?;
+        let mutator = context.load_fst::<Model<DhfstTransducer>>(&mutator_path)?;
+        let speller: Arc<dyn Speller + Send + Sync> = match (mutator, lexicon) {
+            (Model::Thfst(mutator), Model::Thfst(lexicon)) => HfstSpeller::new(*mutator, *lexicon),
+            (Model::Thfst(mutator), Model::Dhfst(lexicon)) => HfstSpeller::new(*mutator, lexicon),
+            (Model::Dhfst(mutator), Model::Thfst(lexicon)) => HfstSpeller::new(mutator, *lexicon),
+            (Model::Dhfst(mutator), Model::Dhfst(lexicon)) => HfstSpeller::new(mutator, lexicon),
+        };
 
         Ok(Arc::new(Self {
             _context: context,
-            worker,
+            speller,
+            config,
         }) as _)
     }
 }
 
-// [spec:drt:sem:spell.suggest]
-// [spec:drt:req:spell.suggest-output]
+// [spec:drt:req:spell.suggest.searches]
 #[async_trait]
 impl CommandRunner for Suggest {
     async fn forward(
         self: Arc<Self>,
         input: PipelineValue,
-        _config: Arc<serde_json::Value>,
-    ) -> Result<PipelineValues, crate::modules::Error> {
-        let input = input.try_into_string()?;
+        config: Arc<serde_json::Value>,
+    ) -> Result<PipelineValues, Error> {
+        Run::new(&self, &config).forward(input, config).await
+    }
 
-        let value = self
-            .worker
-            .call(input)
-            .await
-            .map_err(|e| Error::msg(format!("spell::suggest: {e}")))?;
-
-        Ok(PipelineValue::Json(value).into())
+    /// The default stage, over a [`Run`] of this pipeline's own.
+    fn forward_stream(
+        self: Arc<Self>,
+        input: PipelineValueRx,
+        output: PipelineValueTx,
+        tap: Option<Tap>,
+        config: Arc<serde_json::Value>,
+    ) -> JoinHandle<Result<(), Error>> {
+        Run::new(&self, &config).forward_stream(input, output, tap, config)
     }
 
     fn name(&self) -> &'static str {
@@ -118,11 +394,16 @@ impl CommandRunner for Suggest {
 
 #[cfg(test)]
 #[cfg(feature = "fs")]
+mod shared_tests;
+
+#[cfg(test)]
+#[cfg(feature = "fs")]
 mod tests {
     use std::path::Path;
 
     use super::*;
     use crate::bundle::Bundle;
+    use crate::modules::DataRef;
 
     const ALPHABET: [&str; 5] = ["@_EPSILON_SYMBOL_@", "c", "a", "t", "k"];
 
@@ -178,8 +459,25 @@ mod tests {
         std::fs::write(dir.join("transition"), transitions).unwrap();
     }
 
+    /// Writes the DHFST models that hold what `assets`' THFST ones do.
+    fn write_dhfst(assets: &Path) {
+        use divvun_fst::transducer::dhfst::{acceptor_writer, writer};
+
+        let names = ALPHABET.map(String::from);
+        let load = |name| Thfst::from_path(&divvun_fst::vfs::Fs, assets.join(name)).unwrap();
+        let options = acceptor_writer::AcceptorOptions::default();
+        let lexicon =
+            acceptor_writer::write_acceptor(&load("lexicon.thfst"), &names, &options).unwrap();
+        std::fs::write(assets.join("lexicon.dhfst"), lexicon.bytes).unwrap();
+        let mutator =
+            writer::SourceModel::from_transducer(&load("mutator.thfst"), names.to_vec()).unwrap();
+        let mutator = writer::write(&mutator, &writer::WriteOptions::default()).unwrap();
+        std::fs::write(assets.join("mutator.dhfst"), mutator.bytes).unwrap();
+    }
+
     /// A bundle directory whose assets are a lexicon of the one word `cat`
-    /// and an error model that keeps every letter and may make a `k` a `c`.
+    /// and an error model that keeps every letter and may make a `k` a `c`,
+    /// each in both formats.
     fn speller_bundle() -> (tempfile::TempDir, Arc<Context>) {
         let dir = tempfile::tempdir().unwrap();
         let assets = dir.path().join("assets");
@@ -200,12 +498,17 @@ mod tests {
             (4, 1, 0, 5.0),
         ];
         write_thfst(&assets.join("mutator.thfst"), &[(Some(0.0), &mutator)]);
-        let context = Arc::new(Context {
-            data: crate::modules::DataRef::Path(dir.path().to_path_buf()),
+        write_dhfst(&assets);
+        let context = context(DataRef::Path(dir.path().to_path_buf()));
+        (dir, context)
+    }
+
+    fn context(data: DataRef) -> Arc<Context> {
+        Arc::new(Context {
+            data,
             dev: false,
             base_path: None,
-        });
-        (dir, context)
+        })
     }
 
     fn args(lexicon: &str, mutator: &str) -> HashMap<String, ast::Arg> {
@@ -251,6 +554,195 @@ mod tests {
             }
         }
         suggests_cat_for_kat(step().await)
+    }
+
+    /// What `kat` gives through the command built with `args`.
+    async fn kat(context: Arc<Context>, args: HashMap<String, ast::Arg>) -> String {
+        let suggest = Suggest::new(context, args)
+            .await
+            .expect("the speller loads");
+        let input = "kat".to_string().into();
+        let values = suggest.forward(input, Arc::default()).await;
+        match values.expect("the input runs").0.remove(0) {
+            PipelineValue::Json(json) => json[0]["suggestions"].to_string(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// Writes at `path` a box archive of the `members` of the directory
+    /// `assets`.
+    async fn write_drb(path: &Path, assets: &Path, members: &[String]) {
+        use box_format::{BoxFileWriter, BoxPath, Compression, CompressionConfig};
+
+        let writer = BoxFileWriter::create_with_alignment(path, 16).await;
+        let mut writer = writer.unwrap();
+        for member in members {
+            let at = BoxPath::new(member).unwrap();
+            if let Some(parent) = at.parent() {
+                let parent = parent.into_owned();
+                writer.mkdir_all(parent, Default::default()).unwrap();
+            }
+            let mut bytes = std::io::Cursor::new(std::fs::read(assets.join(member)).unwrap());
+            let stored = CompressionConfig::new(Compression::Stored);
+            let inserted = writer.insert(&stored, at, &mut bytes, Default::default());
+            inserted.await.unwrap();
+        }
+        writer.finish().await.unwrap();
+    }
+
+    fn all_suggest_cat(seen: Vec<String>) -> Result<(), String> {
+        let cat = r#"[{"value":"cat","weight":15.0}]"#;
+        if seen.len() == 12 && seen.iter().all(|suggestions| suggestions == cat) {
+            Ok(())
+        } else {
+            Err(format!("{seen:?}"))
+        }
+    }
+
+    // [spec:drt:req:spell.suggest.formats/test]
+    // [spec:drt:req:spell.suggest.models+1/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn every_pairing_of_the_formats_suggests_the_same() -> Result<(), String> {
+        /// What `kat` gives for each pairing, the models' names saying nothing
+        /// of their formats, read from a directory, from an archive file and
+        /// from an archive in memory.
+        async fn step() -> Vec<String> {
+            let (dir, directory) = speller_bundle();
+            let assets = dir.path().join("assets");
+            let mut members = Vec::new();
+            for model in ["lexicon", "mutator"] {
+                for (format, name) in [("thfst", "one"), ("dhfst", "other")] {
+                    let named = |suffix: &str| assets.join(format!("{model}.{suffix}"));
+                    std::fs::rename(named(format), named(name)).unwrap();
+                }
+                for file in ["one/alphabet", "one/index", "one/transition", "other"] {
+                    members.push(format!("{model}.{file}"));
+                }
+            }
+            let drb = dir.path().join("bundle.drb");
+            write_drb(&drb, &assets, &members).await;
+            let archive = crate::modules::archive::Archive::open(&drb).unwrap();
+            let bytes = std::fs::read(&drb).unwrap();
+            let memory = crate::modules::MemoryBundle::new(bytes).unwrap();
+            let mut seen = Vec::new();
+            for context in [
+                directory,
+                context(DataRef::BoxFile(Box::new(archive))),
+                context(DataRef::Memory(Arc::new(memory))),
+            ] {
+                for lexicon in ["lexicon.one", "lexicon.other"] {
+                    for mutator in ["mutator.one", "mutator.other"] {
+                        seen.push(kat(Arc::clone(&context), args(lexicon, mutator)).await);
+                    }
+                }
+            }
+            seen
+        }
+        all_suggest_cat(step().await)
+    }
+
+    /// The message and help of the error building the command with `args`
+    /// fails with.
+    async fn refusal(context: &Arc<Context>, args: HashMap<String, ast::Arg>) -> String {
+        match Suggest::new(Arc::clone(context), args).await {
+            Ok(_) => "it was built".into(),
+            Err(error) => {
+                let help = miette::Diagnostic::help(&error).map(|help| help.to_string());
+                format!("{error} {}", help.unwrap_or_default())
+            }
+        }
+    }
+
+    fn each_names_the_file_and_what_it_holds(refusals: Vec<(&str, String)>) -> Result<(), String> {
+        let holds = [
+            "HFST optimized lookup",
+            r#"header starts "text""#,
+            "is an error model (type 1)",
+            "HFST optimized lookup",
+            r#"header starts "text""#,
+            "is an acceptor (type 2)",
+        ];
+        if refusals.len() != holds.len() {
+            return Err(format!("{refusals:#?}"));
+        }
+        for ((file, refusal), held) in refusals.iter().zip(holds) {
+            if !refusal.contains(held) || !refusal.ends_with(&format!("assets/{file}")) {
+                return Err(format!(
+                    "{refusal:?} names no {file}, or not that it {held}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    // [spec:drt:req:spell.suggest.formats/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_file_of_another_kind_is_refused() -> Result<(), String> {
+        /// The file that is not the model it is given as, and the refusal.
+        async fn step() -> Vec<(&'static str, String)> {
+            let (dir, context) = speller_bundle();
+            let assets = dir.path().join("assets");
+            std::fs::write(assets.join("hfst"), b"HFST\0 and so on").unwrap();
+            std::fs::write(assets.join("text"), "text").unwrap();
+            let (lexicon, mutator) = ("lexicon.dhfst", "mutator.dhfst");
+            let mut refusals = Vec::new();
+            for wrong in ["hfst", "text", mutator] {
+                refusals.push((wrong, refusal(&context, args(wrong, mutator)).await));
+            }
+            for wrong in ["hfst", "text", lexicon] {
+                refusals.push((wrong, refusal(&context, args(lexicon, wrong)).await));
+            }
+            refusals
+        }
+        each_names_the_file_and_what_it_holds(step().await)
+    }
+
+    fn located_at_the_config(refusal: String) -> Result<(), String> {
+        if refusal.ends_with("at pipeline.json:/args/config") {
+            Ok(())
+        } else {
+            Err(refusal)
+        }
+    }
+
+    // [spec:drt:req:spell.suggest.config/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_bad_config_fails_before_the_models_load() -> Result<(), String> {
+        async fn step() -> String {
+            let (_dir, context) = speller_bundle();
+            let mut args = args("absent", "absent");
+            let config =
+                serde_json::json!({ "type": "SpellerConfig", "value": { "n_best": "many" } });
+            args.insert("config".into(), serde_json::from_value(config).unwrap());
+            refusal(&context, args).await
+        }
+        located_at_the_config(step().await)
+    }
+
+    fn only_the_first_finds_cat([without, with]: [String; 2]) -> Result<(), String> {
+        if without.contains("cat") && with == "[]" {
+            Ok(())
+        } else {
+            Err(format!("{without} without a config, {with} with one"))
+        }
+    }
+
+    // [spec:drt:req:spell.suggest.config/test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_command_searches_under_its_config() -> Result<(), String> {
+        /// The suggestions with no config, and with one that allows only
+        /// lighter ones.
+        async fn step() -> [String; 2] {
+            let (_dir, context) = speller_bundle();
+            let models = args("lexicon.dhfst", "mutator.dhfst");
+            let without = kat(Arc::clone(&context), models.clone()).await;
+            let config =
+                serde_json::json!({ "type": "SpellerConfig", "value": { "max_weight": 1 } });
+            let mut configured = models;
+            configured.insert("config".into(), serde_json::from_value(config).unwrap());
+            [without, kat(context, configured).await]
+        }
+        only_the_first_finds_cat(step().await)
     }
 
     fn names_the_absent_model(helps: Vec<String>) -> Result<(), String> {
@@ -304,7 +796,7 @@ mod tests {
         Ok(())
     }
 
-    // [spec:drt:req:spell.suggest.models/test]
+    // [spec:drt:req:spell.suggest.models+1/test]
     #[tokio::test(flavor = "multi_thread")]
     async fn building_needs_both_models() -> Result<(), String> {
         /// For each model left out, the help of loading the command, and then

@@ -3250,4 +3250,52 @@ children (
             }
         )
     }
+
+    {
+        id dhfst-spellers
+        title "Run the desktop spellers' DHFST models in the spelling commands"
+        kind @feat
+        children (
+            {
+                id dhfst-spellers.suggest
+                title "spell.suggest loads THFST or DHFST models, takes a config, and checks each word"
+                implements {
+                    main (
+                        [spec:drt:req:spell.suggest.formats]
+                        [spec:drt:req:spell.suggest.config]
+                        [spec:drt:def:module.struct.shared]
+                        [spec:drt:req:spell.suggest.suggestions]
+                        [spec:drt:req:spell.suggest.shared]
+                        [spec:drt:req:spell.suggest.search-budget]
+                        [spec:drt:req:spell.suggest.searches]
+                    )
+                }
+                deps (modules.spell fixes.spell-suggest fixes.cgspell-config)
+                log (
+                    {
+                        at 2026-12-21T23:40:02.856412Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id dhfst-spellers.cgspell
+                title "cgspell loads an HFST or a DHFST error model beside its HFST acceptor"
+                implements {
+                    main ([spec:drt:req:divvun.cgspell.error-model])
+                }
+                deps (modules.divvun fixes.cgspell-config)
+            }
+
+            {
+                id dhfst-spellers.real-models
+                title "Compare both commands' results on the published crk, kl and se models across the formats"
+                kind @test
+                deps (dhfst-spellers.suggest dhfst-spellers.cgspell)
+            }
+        )
+    }
 )

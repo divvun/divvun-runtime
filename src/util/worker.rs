@@ -30,7 +30,7 @@ impl std::fmt::Display for WorkerGone {
 
 impl std::error::Error for WorkerGone {}
 
-// [spec:drt:def:module.worker]
+// [spec:drt:def:module.worker+1]
 // [spec:drt:req:module.worker.serial]
 /// A handle to a worker thread that answers one request at a time.
 ///
@@ -82,7 +82,7 @@ where
     Req: Send + 'static,
     Resp: Send + 'static,
 {
-    // [spec:drt:def:module.worker]
+    // [spec:drt:def:module.worker+1]
     // [spec:drt:req:module.worker.reply]
     // [spec:drt:req:module.worker.serial]
     /// Spawn the worker thread, named `name`. `init` runs *on that thread*
@@ -445,7 +445,7 @@ mod tests {
         }
     }
 
-    // [spec:drt:def:module.worker/test]
+    // [spec:drt:def:module.worker+1/test]
     /// `init` runs on the worker thread, so a handler may close over state that
     /// is not `Send`, and that state persists across calls.
     #[tokio::test]

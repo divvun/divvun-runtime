@@ -3,6 +3,10 @@ pub(crate) mod cgspell;
 pub(crate) mod suggest;
 
 #[cfg(test)]
+#[cfg(feature = "fs")]
+mod cgspell_error_model_tests;
+
+#[cfg(test)]
 mod cgspell_readings_tests;
 
 #[cfg(test)]

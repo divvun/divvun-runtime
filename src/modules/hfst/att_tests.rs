@@ -29,6 +29,22 @@ pub fn write_hfstol(path: &Path, att: &str) {
     out.close();
 }
 
+/// Writes the error model `att` describes to `path` as a DHFST file.
+#[cfg(all(feature = "mod-divvun", feature = "fs"))]
+pub fn write_dhfst(path: &Path, att: &str) {
+    use divvun_fst::transducer::dhfst::writer::{SourceModel, WriteOptions, write};
+    use divvun_fst::transducer::{Transducer as _, hfst::HfstTransducer};
+
+    write_hfstol(path, att);
+    let model = HfstTransducer::from_bytes(&std::fs::read(path).unwrap(), path).unwrap();
+    let symbols = model.alphabet().key_table().iter();
+    let mut symbols: Vec<String> = symbols.map(|symbol| symbol.to_string()).collect();
+    symbols[0] = "@_EPSILON_SYMBOL_@".into();
+    let model = SourceModel::from_transducer(&model, symbols).unwrap();
+    let written = write(&model, &WriteOptions::default()).unwrap();
+    std::fs::write(path, written.bytes).unwrap();
+}
+
 #[test]
 fn att_text_gives_its_pairs_to_lookup() {
     let dir = tempfile::tempdir().unwrap();

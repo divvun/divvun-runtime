@@ -38,7 +38,7 @@ interface ReweightingConfig {
 A setting left out keeps its default, and leaving `config` out keeps them all.
 The speller ignores a name it does not know, so a misspelt one has no effect,
 and a value of the wrong type fails building the command. Weights and
-penalties may be fractional.
+penalties may be fractional. `spell.suggest` takes the same `config`.
 
 ### Usage
 

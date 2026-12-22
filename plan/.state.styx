@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-14T16:19:13.84952Z
+last_sync_at 2026-12-22T00:01:47.063697Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -12,7 +12,7 @@ rule_versions (
     {id drt:def:cli.ast, version 1}
     {id drt:def:divvun.blanktag.model, version 0}
     {id drt:def:divvun.cgspell.config, version 0}
-    {id drt:def:divvun.cgspell.models, version 0}
+    {id drt:def:divvun.cgspell.models, version 1}
     {id drt:def:divvun.suggest.config, version 0}
     {id drt:def:divvun.suggest.error-tags, version 1}
     {id drt:def:divvun.suggest.message-files, version 0}
@@ -28,8 +28,9 @@ rule_versions (
     {id drt:def:module.command, version 1}
     {id drt:def:module.error, version 0}
     {id drt:def:module.struct, version 0}
+    {id drt:def:module.struct.shared, version 0}
     {id drt:def:module.ty, version 2}
-    {id drt:def:module.worker, version 0}
+    {id drt:def:module.worker, version 1}
     {id drt:def:pipeline.definition, version 1}
     {id drt:def:pipeline.definition.arg, version 1}
     {id drt:def:pipeline.definition.bundle, version 0}
@@ -120,9 +121,10 @@ rule_versions (
     {id drt:req:divvun.blanktag.stream, version 0}
     {id drt:req:divvun.cgspell-config, version 0}
     {id drt:req:divvun.cgspell.config-errors, version 0}
+    {id drt:req:divvun.cgspell.error-model, version 0}
     {id drt:req:divvun.cgspell.is-correct, version 1}
     {id drt:req:divvun.cgspell.is-correct-input, version 0}
-    {id drt:req:divvun.cgspell.models-errors, version 0}
+    {id drt:req:divvun.cgspell.models-errors, version 1}
     {id drt:req:divvun.cgspell.readings, version 0}
     {id drt:req:divvun.suggest-encoding, version 0}
     {id drt:req:divvun.suggest-fallback-order, version 0}
@@ -228,7 +230,13 @@ rule_versions (
     {id drt:req:speech.tts.ssml, version 0}
     {id drt:req:speech.tts.ssml.breaks-only, version 0}
     {id drt:req:spell.suggest-output, version 0}
-    {id drt:req:spell.suggest.models, version 0}
+    {id drt:req:spell.suggest.config, version 0}
+    {id drt:req:spell.suggest.formats, version 0}
+    {id drt:req:spell.suggest.models, version 1}
+    {id drt:req:spell.suggest.search-budget, version 0}
+    {id drt:req:spell.suggest.searches, version 0}
+    {id drt:req:spell.suggest.shared, version 0}
+    {id drt:req:spell.suggest.suggestions, version 0}
     {id drt:req:swift.c-module, version 1}
     {id drt:req:swift.errors, version 1}
     {id drt:req:swift.lifetime, version 1}
@@ -280,7 +288,7 @@ rule_versions (
     {id drt:sem:speech.normalize, version 1}
     {id drt:sem:speech.phon, version 0}
     {id drt:sem:speech.tts, version 0}
-    {id drt:sem:spell.suggest, version 0}
+    {id drt:sem:spell.suggest, version 1}
     {id drt:sem:ssml.strip, version 0}
     {id drt:sem:swift.concurrency, version 1}
     {id drt:sem:wasm.output, version 0}
@@ -294,6 +302,9 @@ derived_priorities (
     {id bindings.swift, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id bundle, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id cli, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
+    {id dhfst-spellers.cgspell, priority 4, derived_at 2026-12-21T23:45:08.174778Z}
+    {id dhfst-spellers.real-models, priority 5, derived_at 2026-12-21T23:45:08.174778Z}
+    {id dhfst-spellers.suggest, priority 4, derived_at 2026-12-21T23:45:08.174778Z}
     {id docs.fieldbook, priority 0, derived_at 2026-11-21T02:27:17.206996Z}
     {id docs.fieldbook-ci, priority 2, derived_at 2026-12-03T09:50:21.617169Z}
     {id docs.fieldbook-gaps.package-names, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
@@ -603,6 +614,38 @@ impl_evidence (
         {impl_name main, rule drt:sem:cli.list}
         {impl_name main, rule drt:sem:cli.repl}
         {impl_name main, rule drt:sem:cli.repl.commands}
+    )}
+    {id dhfst-spellers.cgspell, covered_rules (
+        drt:req:divvun.cgspell.error-model
+    ), covered_claims (
+        {impl_name main, rule drt:req:divvun.cgspell.error-model}
+    ), rule_versions_seen (
+        {id drt:req:divvun.cgspell.error-model, version 0}
+    )}
+    {id dhfst-spellers.suggest, covered_rules (
+        drt:def:module.struct.shared
+        drt:req:spell.suggest.config
+        drt:req:spell.suggest.formats
+        drt:req:spell.suggest.search-budget
+        drt:req:spell.suggest.searches
+        drt:req:spell.suggest.shared
+        drt:req:spell.suggest.suggestions
+    ), covered_claims (
+        {impl_name main, rule drt:def:module.struct.shared}
+        {impl_name main, rule drt:req:spell.suggest.config}
+        {impl_name main, rule drt:req:spell.suggest.formats}
+        {impl_name main, rule drt:req:spell.suggest.search-budget}
+        {impl_name main, rule drt:req:spell.suggest.searches}
+        {impl_name main, rule drt:req:spell.suggest.shared}
+        {impl_name main, rule drt:req:spell.suggest.suggestions}
+    ), rule_versions_seen (
+        {id drt:def:module.struct.shared, version 0}
+        {id drt:req:spell.suggest.config, version 0}
+        {id drt:req:spell.suggest.formats, version 0}
+        {id drt:req:spell.suggest.search-budget, version 0}
+        {id drt:req:spell.suggest.searches, version 0}
+        {id drt:req:spell.suggest.shared, version 0}
+        {id drt:req:spell.suggest.suggestions, version 0}
     )}
     {id ffi, covered_rules (
         drt:def:ffi.abi

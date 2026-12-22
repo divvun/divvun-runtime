@@ -29,7 +29,8 @@ use once_cell::sync::Lazy;
 #[cfg(feature = "fs")]
 use archive::Archive;
 use async_trait::async_trait;
-use divvun_fst::vfs::{File as _, Filesystem as _};
+use divvun_fst::transducer::TransducerError;
+use divvun_fst::vfs::{File as _, Filesystem};
 #[cfg(feature = "fs")]
 use mmap_io::{MappedSlice, MemoryMappedFile, segment::Segment};
 use tokio::{sync::mpsc, task::JoinHandle};
@@ -781,36 +782,10 @@ impl AsRef<[u8]> for AssetSlice<'_> {
     }
 }
 
-/// What [`Context::load_fst`] can load: a transducer that reads from every
-/// kind of bundle this build can open.
-#[cfg(feature = "fs")]
-pub(crate) trait FstLoader:
-    divvun_fst::transducer::TransducerLoader<std::fs::File>
-    + divvun_fst::transducer::TransducerLoader<archive::Member>
-    + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
-}
-
-#[cfg(feature = "fs")]
-impl<T> FstLoader for T where
-    T: divvun_fst::transducer::TransducerLoader<std::fs::File>
-        + divvun_fst::transducer::TransducerLoader<archive::Member>
-        + divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
-}
-
-/// What [`Context::load_fst`] can load: a transducer that reads from every
-/// kind of bundle this build can open.
-#[cfg(not(feature = "fs"))]
-pub(crate) trait FstLoader:
-    divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
-}
-
-#[cfg(not(feature = "fs"))]
-impl<T> FstLoader for T where
-    T: divvun_fst::transducer::TransducerLoader<divvun_fst::vfs::bytes::File>
-{
+/// What [`Context::load_fst`] can load: a model that reads from any file
+/// system, and so from every kind of bundle this build can open.
+pub(crate) trait FstLoader: Sized {
+    fn from_files<FS: Filesystem>(files: &FS, path: &Path) -> Result<Self, TransducerError>;
 }
 
 // [spec:drt:def:bundle.context]
@@ -964,16 +939,16 @@ impl Context {
         let resolved = self.resolve_path(path_str)?;
 
         match &self.data {
-            DataRef::Memory(bundle) => T::from_path(&bundle.files, &resolved)
+            DataRef::Memory(bundle) => T::from_files(&bundle.files, &resolved)
                 .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string())),
             #[cfg(feature = "fs")]
             DataRef::BoxFile(archive) if !path_str.starts_with('@') => {
                 archive.check(&resolved.display().to_string())?;
-                T::from_path(&archive::Members(archive), &resolved)
+                T::from_files(&archive::Members(archive), &resolved)
                     .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string()))
             }
             #[cfg(feature = "fs")]
-            _ => T::from_path(&divvun_fst::vfs::Fs, &resolved)
+            _ => T::from_files(&divvun_fst::vfs::Fs, &resolved)
                 .map_err(|e| Error::wrap(e).at_file(resolved.display().to_string())),
         }
     }
