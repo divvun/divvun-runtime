@@ -106,3 +106,23 @@ async fn error_over_added_cohort_covers_its_blank() -> Result<(), String> {
     }
     covers_the_blank(step().await)
 }
+
+const BLANKS_AT_ENDS: &str = ": \u{a0}\n\"<a>\"\n\t\"a\" N\n: \t\n";
+
+fn are_whole(stream: String) -> Result<(), String> {
+    if stream == BLANKS_AT_ENDS {
+        Ok(())
+    } else {
+        Err(format!("the stream was {stream:?}"))
+    }
+}
+
+// [spec:drt:req:divvun.suggest.cg-format+1/test]
+#[tokio::test]
+async fn cg_output_keeps_the_blanks_at_its_ends() -> Result<(), String> {
+    async fn step() -> String {
+        let messages = no_messages().await;
+        plain_suggester(&messages).run_cg(BLANKS_AT_ENDS)
+    }
+    are_whole(step().await)
+}

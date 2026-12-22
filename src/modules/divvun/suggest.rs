@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::hash::Hash;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -630,7 +630,7 @@ fn proc_reading(
 }
 
 // [spec:drt:req:divvun.suggest.suggestions+2]
-// [spec:drt:req:divvun.suggest.cg-format]
+// [spec:drt:req:divvun.suggest.cg-format+1]
 /// Group a cohort's flat, depth-tagged readings into analyses: a depth-1
 /// reading starts a new analysis, deeper readings are its compound parts.
 /// Returns indices into `cohort.readings` (parallel to the `subs` vector).
@@ -649,7 +649,7 @@ fn group_readings(cohort: &cg3::Cohort) -> Vec<Vec<usize>> {
 }
 
 // [spec:drt:req:divvun.suggest.suggestions+2]
-// [spec:drt:req:divvun.suggest.cg-format]
+// [spec:drt:req:divvun.suggest.cg-format+1]
 /// Build a group's full (possibly compound) analysis — innermost compound part
 /// first, head last, joined with '#' — and generate its surface forms. Returns
 /// the analysis string and the generated forms (#31).
@@ -1177,12 +1177,16 @@ fn demote_error_to_coerror(
 }
 
 // [spec:drt:req:divvun.suggest.overlap]
+// [spec:drt:req:divvun.suggest.error-order]
+/// Widens errors that overlap over each other, and puts `errs` in the order
+/// they end in, those that end together in the order they start and else in
+/// the order they came.
 fn expand_errs(errs: &mut [GrammarErr], text: &str) {
     if errs.len() < 2 {
         return;
     }
     // First expand "backwards" towards errors with lower beg's:
-    errs.sort_unstable_by_key(|e| e.start);
+    errs.sort_by_key(|e| e.start);
     for i in 1..errs.len() {
         let (left, right) = errs.split_at_mut(i);
         let e = &mut right[0];
@@ -1199,7 +1203,7 @@ fn expand_errs(errs: &mut [GrammarErr], text: &str) {
         }
     }
     // Then expand "forwards" towards errors with higher end's:
-    errs.sort_unstable_by_key(|e| e.end);
+    errs.sort_by_key(|e| e.end);
     for i in (0..errs.len() - 1).rev() {
         let (left, right) = errs.split_at_mut(i + 1);
         let e = &mut left[i];
@@ -1334,7 +1338,7 @@ impl<'a> Suggester<'a> {
         }
     }
 
-    // [spec:drt:req:divvun.suggest.cg-format]
+    // [spec:drt:req:divvun.suggest.cg-format+1]
     /// Re-emit the input CG3 stream with generated suggestions appended to each
     /// cohort, for linguist-readable output (#29). The stream is round-tripped
     /// through cg3-rs (so readings and blanks are preserved verbatim); the
@@ -1491,6 +1495,7 @@ impl<'a> Suggester<'a> {
     // [spec:drt:def:divvun.suggest.error-tags+1]
     // [spec:drt:req:divvun.suggest.errors-json]
     // [spec:drt:req:divvun.suggest.per-reading]
+    // [spec:drt:req:divvun.suggest.error-order]
     fn mk_errs(&self, sentence: &mut Sentence) {
         tracing::debug!("mk_errs {:?}", sentence.text);
         let text = &sentence.text;
@@ -1542,7 +1547,7 @@ impl<'a> Suggester<'a> {
         let mut errs = vec![];
         let s = sentence.clone();
         for (i_c, c) in sentence.cohorts.iter_mut().enumerate() {
-            let mut c_errtypes = HashSet::new();
+            let mut c_errtypes = BTreeSet::new();
             for r in &c.readings {
                 if r.coerror {
                     // Needed for backwards-compatibility with `COERROR &errtag` readings
@@ -1786,6 +1791,9 @@ pub(crate) mod fixture_tests;
 
 #[cfg(test)]
 mod ignore_tests;
+
+#[cfg(test)]
+mod order_tests;
 
 #[cfg(test)]
 mod relations_tests;

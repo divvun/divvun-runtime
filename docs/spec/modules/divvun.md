@@ -417,10 +417,17 @@ builds with `mod-divvun`.
 > end, the text it gains on that side put in front of, or after, its `form`
 > and every one of its suggestions.
 
-> [spec:drt:req:divvun.suggest.cg-format]
-> With `format: "cg"`, `divvun.suggest` MUST output its input stream,
-> trimmed, with its cohorts, readings (removed ones behind their `;`),
-> blanks, stream commands and text lines as they came, and, after the
+> [spec:drt:req:divvun.suggest.error-order]
+> The errors of a report MUST come in the same order every time: in the order
+> they end in the text before they are widened (`divvun.suggest.overlap`),
+> those that end together in the order they start, those of the same place in
+> the order of their cohorts, and those of one cohort in the order of their
+> error tags, by code point.
+
+> [spec:drt:req:divvun.suggest.cg-format+1]
+> With `format: "cg"`, `divvun.suggest` MUST output its input stream with its
+> cohorts, readings (removed ones behind their `;`), blanks, those at either
+> end whole, stream commands and text lines as they came, and, after the
 > readings of each analysis (a depth-1 reading and its compound parts) with
 > a kept `SUGGEST` reading, one line more: the analysis the generator was
 > asked for, a tab, and the forms it generated, repeats dropped, joined

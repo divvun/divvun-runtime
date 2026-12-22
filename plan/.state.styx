@@ -136,7 +136,8 @@ rule_versions (
     {id drt:req:divvun.suggest-span-cohorts, version 0}
     {id drt:req:divvun.suggest.added-blank, version 0}
     {id drt:req:divvun.suggest.blank-lines, version 2}
-    {id drt:req:divvun.suggest.cg-format, version 0}
+    {id drt:req:divvun.suggest.cg-format, version 1}
+    {id drt:req:divvun.suggest.error-order, version 0}
     {id drt:req:divvun.suggest.errors-json, version 0}
     {id drt:req:divvun.suggest.libdivvun-parity, version 2}
     {id drt:req:divvun.suggest.locale-fallback, version 0}
@@ -903,6 +904,13 @@ impl_evidence (
         {id drt:req:divvun.cgspell.abandoned, version 0}
         {id drt:req:hfst.tokenize.abandoned, version 0}
         {id drt:req:module.worker.abandoned, version 0}
+    )}
+    {id grammar-runs.error-order, covered_rules (
+        drt:req:divvun.suggest.error-order
+    ), covered_claims (
+        {impl_name main, rule drt:req:divvun.suggest.error-order}
+    ), rule_versions_seen (
+        {id drt:req:divvun.suggest.error-order, version 0}
     )}
     {id grammar-runs.text, covered_rules (
         drt:req:cg3.stream.text
