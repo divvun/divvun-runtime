@@ -14,6 +14,7 @@ use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
 
 mod forms;
 mod includes;
+mod run;
 
 // [spec:drt:req:cg3.vislcg3.cache]
 /// Process-wide cache of loaded grammar cores, keyed by the
@@ -175,32 +176,6 @@ impl Applicator {
     /// `;`.
     pub fn set_trace(&self, trace: bool) {
         self.trace.store(trace, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    // [spec:drt:sem:cg3.vislcg3]
-    /// Runs the grammar over `input`, a CG3 stream, and returns the stream as
-    /// the grammar leaves it. Returns `None` if the engine fails, logging why,
-    /// or its output is not UTF-8.
-    pub fn run(&self, input: &str) -> Option<String> {
-        // Each run is a fresh applicator over the shared core, so no run sees
-        // what another interned.
-        let options = ::cg3::embed::RunOptions {
-            trace: self
-                .trace
-                .load(std::sync::atomic::Ordering::SeqCst)
-                .then(String::new),
-            ..Default::default()
-        };
-
-        match self.grammar.run(input.as_bytes(), &options) {
-            Ok(out) => Some(forms::after_grammar(input, String::from_utf8(out).ok()?)),
-            Err(e) => {
-                // The engine names the rule and input a runtime failure came
-                // from; dropping the stream without saying why hides that.
-                tracing::error!("CG-3 grammar failed on input: {e}");
-                None
-            }
-        }
     }
 }
 
@@ -1302,8 +1277,8 @@ impl Vislcg3 {
         let applicator = Applicator::from_core(Arc::clone(&grammar.core));
         applicator.set_trace(config.trace);
 
-        let worker = Worker::spawn("cg3::vislcg3", move || {
-            move |input: String| applicator.run(&input)
+        let worker = Worker::spawn_watching("cg3::vislcg3", move || {
+            move |input: String, awaited| applicator.run_while(&input, awaited)
         })
         .map_err(Error::wrap)?;
 
@@ -1316,6 +1291,7 @@ impl Vislcg3 {
 }
 
 // [spec:drt:sem:cg3.vislcg3]
+// [spec:drt:req:cg3.vislcg3.abandoned]
 #[async_trait]
 impl CommandRunner for Vislcg3 {
     async fn forward(
@@ -1420,6 +1396,9 @@ mod display_tests;
 
 #[cfg(test)]
 mod forms_tests;
+
+#[cfg(test)]
+mod run_tests;
 
 #[cfg(test)]
 mod break_before_tests;

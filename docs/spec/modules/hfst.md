@@ -20,6 +20,12 @@ builds with `mod-hfst`.
 > worker of its own, keeping a single tokenizer run state across all of
 > them. A value that is not a string fails.
 
+> [spec:drt:req:hfst.tokenize.abandoned]
+> Once an input is cancelled, or whoever ran it has gone, `hfst.tokenize`
+> MUST tokenize no line of it after the one it is on, and MUST NOT start on an
+> input that has not been started (`module.worker.abandoned`). An input that
+> is waited for gives what it would if no other had been cancelled.
+
 > [spec:drt:req:hfst.tokenize.model+1]
 > `hfst.tokenize` MUST take one argument, `model_path`, the path of a pmatch
 > tokenizer archive (`.pmhfst`) among the bundle's assets, and MUST load the

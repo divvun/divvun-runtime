@@ -214,11 +214,13 @@ impl Tokenize {
         // output numbers cohorts from a line counter the state carries, so a
         // fresh state per input would restart the numbering mid-document.
         let worker_core = Arc::clone(&core);
-        let worker = Worker::spawn("hfst::tokenize", move || {
+        let worker = Worker::spawn_watching("hfst::tokenize", move || {
             let settings = giellacg_settings();
             let mut container = tokenizer_run_state(worker_core);
 
-            move |input: String| stream::tokenize(&mut container, &settings, &input)
+            move |input: String, awaited| {
+                stream::tokenize(&mut container, &settings, &input, awaited)
+            }
         })
         .map_err(crate::modules::Error::wrap)?;
 
@@ -698,6 +700,10 @@ fn inject_break_after_tag(fragment: &str, ms: u32) -> String {
 #[cfg(test)]
 #[cfg(feature = "mod-ssml")]
 mod ssml_tests;
+
+#[cfg(test)]
+#[cfg(feature = "fs")]
+mod stream_tests;
 
 #[cfg(test)]
 #[cfg(feature = "mod-ssml")]

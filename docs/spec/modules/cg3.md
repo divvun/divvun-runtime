@@ -128,6 +128,13 @@ in builds with `mod-cg3`.
 > rather than failing it. Its `kind` is `cg3`, and a value that is not a
 > string fails.
 
+> [spec:drt:req:cg3.vislcg3.abandoned]
+> Once an input is cancelled, or whoever ran it has gone, `cg3.vislcg3` MUST
+> read no further line of its stream, so that it runs only the sentences it
+> has already read, and MUST NOT start on one that has not been started
+> (`module.worker.abandoned`). An input that is waited for gives what it
+> would if no other had been cancelled.
+
 > [spec:drt:req:cg3.vislcg3.model+1]
 > `cg3.vislcg3` MUST take a `model_path` argument, the path of a grammar
 > among the bundle's assets, textual or compiled, a compiled one being told

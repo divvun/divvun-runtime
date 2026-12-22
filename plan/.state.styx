@@ -86,6 +86,7 @@ rule_versions (
     {id drt:req:cg3.streamcmd.vars, version 0}
     {id drt:req:cg3.to-json, version 0}
     {id drt:req:cg3.vislcg3-config, version 0}
+    {id drt:req:cg3.vislcg3.abandoned, version 0}
     {id drt:req:cg3.vislcg3.cache, version 0}
     {id drt:req:cg3.vislcg3.external, version 0}
     {id drt:req:cg3.vislcg3.include, version 1}
@@ -121,6 +122,7 @@ rule_versions (
     {id drt:req:divvun.blanktag.model-errors, version 0}
     {id drt:req:divvun.blanktag.stream, version 0}
     {id drt:req:divvun.cgspell-config, version 0}
+    {id drt:req:divvun.cgspell.abandoned, version 0}
     {id drt:req:divvun.cgspell.check-first, version 0}
     {id drt:req:divvun.cgspell.config-errors, version 0}
     {id drt:req:divvun.cgspell.error-model, version 0}
@@ -168,6 +170,7 @@ rule_versions (
     {id drt:req:ffi.pipeline.first-value, version 0}
     {id drt:req:ffi.threads, version 0}
     {id drt:req:hfst.lookup, version 0}
+    {id drt:req:hfst.tokenize.abandoned, version 0}
     {id drt:req:hfst.tokenize.model, version 1}
     {id drt:req:hfst.tokenize.ssml, version 1}
     {id drt:req:hfst.tokenize.ssml.break, version 0}
@@ -193,6 +196,7 @@ rule_versions (
     {id drt:req:module.features, version 0}
     {id drt:req:module.init, version 0}
     {id drt:req:module.register, version 2}
+    {id drt:req:module.worker.abandoned, version 0}
     {id drt:req:module.worker.gone, version 0}
     {id drt:req:module.worker.in-place, version 0}
     {id drt:req:module.worker.reply, version 0}
@@ -349,6 +353,8 @@ derived_priorities (
     {id fixes.tts-pace, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.vislcg3-config, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.wasm-outputs-done, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
+    {id grammar-runs.cancel, priority 5, derived_at 2026-12-22T10:03:02.192225Z}
+    {id grammar-runs.error-order, priority 4, derived_at 2026-12-22T10:03:02.192225Z}
     {id grammar-runs.text, priority 3, derived_at 2026-12-22T09:32:31.745998Z}
     {id grammar-runs.tokenizer-in-place, priority 4, derived_at 2026-12-22T09:42:58.954797Z}
     {id hardening.bindings.header-nullable, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
@@ -881,6 +887,22 @@ impl_evidence (
         {impl_name ts, rule drt:req:wasm.package.outputs-done}
     ), rule_versions_seen (
         {id drt:req:wasm.package.outputs-done, version 0}
+    )}
+    {id grammar-runs.cancel, covered_rules (
+        drt:req:cg3.vislcg3.abandoned
+        drt:req:divvun.cgspell.abandoned
+        drt:req:hfst.tokenize.abandoned
+        drt:req:module.worker.abandoned
+    ), covered_claims (
+        {impl_name main, rule drt:req:cg3.vislcg3.abandoned}
+        {impl_name main, rule drt:req:divvun.cgspell.abandoned}
+        {impl_name main, rule drt:req:hfst.tokenize.abandoned}
+        {impl_name main, rule drt:req:module.worker.abandoned}
+    ), rule_versions_seen (
+        {id drt:req:cg3.vislcg3.abandoned, version 0}
+        {id drt:req:divvun.cgspell.abandoned, version 0}
+        {id drt:req:hfst.tokenize.abandoned, version 0}
+        {id drt:req:module.worker.abandoned, version 0}
     )}
     {id grammar-runs.text, covered_rules (
         drt:req:cg3.stream.text

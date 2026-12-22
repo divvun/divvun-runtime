@@ -3392,6 +3392,34 @@ children (
                     }
                 )
             }
+
+            {
+                id grammar-runs.cancel
+                title "Tokenizing, grammars and spelling searches stop once nobody waits for their input"
+                implements {
+                    main (
+                        [spec:drt:req:module.worker.abandoned]
+                        [spec:drt:req:cg3.vislcg3.abandoned]
+                        [spec:drt:req:hfst.tokenize.abandoned]
+                        [spec:drt:req:divvun.cgspell.abandoned]
+                    )
+                }
+                deps (grammar-runs.tokenizer-in-place)
+                log (
+                    {
+                        at 2026-12-22T09:44:37.998408Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id grammar-runs.error-order
+                title "A report's errors come in the same order every time"
+                deps (grammar-runs.text)
+            }
         )
     }
 )

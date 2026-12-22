@@ -103,6 +103,13 @@ builds with `mod-divvun`.
 > cohort changes. Without it, or with it false, the stream MUST be what it
 > is without the argument.
 
+> [spec:drt:req:divvun.cgspell.abandoned]
+> `divvun.cgspell` MUST check words and search for their suggestions off the
+> pipeline's async threads, where threads can start, so that a long search
+> holds up no other work. Once an input is cancelled, or whoever ran it has
+> gone, the command MUST NOT start to check another of its words or to search
+> for the suggestions of one; a search that is running runs to its end.
+
 > [spec:drt:def:divvun.cgspell.config]
 > `divvun.cgspell`'s `config` is a JSON object of suggestion-search
 > settings, which the speller reads under its own kebab-case names:

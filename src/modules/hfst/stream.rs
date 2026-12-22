@@ -17,14 +17,18 @@ use crate::util::cg_text::{escape_blank, line_end_letter};
 const NONMATCHING: &str = "@_NONMATCHING_@";
 
 // [spec:drt:sem:hfst.tokenize+1]
-/// The stream of `text`, matched a line at a time.
+// [spec:drt:req:hfst.tokenize.abandoned]
+/// The stream of `text`, matched a line at a time. It ends before the first
+/// line that starts when `awaited` says that nobody waits for it.
 pub(super) fn tokenize(
     container: &mut PmatchContainer,
     settings: &TokenizeSettings,
     text: &str,
+    awaited: &dyn Fn() -> bool,
 ) -> String {
     let mut stream = String::new();
-    for line in text.split_inclusive(['\n', '\0']) {
+    let lines = text.split_inclusive(['\n', '\0']);
+    for line in lines.take_while(|_| awaited()) {
         let (line, flushes) = match line.strip_suffix('\0') {
             Some(line) => (line, true),
             None => (line, false),
