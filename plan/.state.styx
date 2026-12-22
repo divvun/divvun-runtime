@@ -195,6 +195,7 @@ rule_versions (
     {id drt:req:jq.filter.results, version 0}
     {id drt:req:mobile.android.pages, version 0}
     {id drt:req:mobile.ios.framework, version 0}
+    {id drt:req:mobile.licences, version 0}
     {id drt:req:mobile.modules, version 0}
     {id drt:req:module.asset-cache.retry, version 0}
     {id drt:req:module.asset-cache.single-flight, version 0}
@@ -426,6 +427,7 @@ derived_priorities (
     {id mobile.ffi, priority 3, derived_at 2026-12-21T23:17:02.989704Z}
     {id mobile.java, priority 4, derived_at 2026-12-21T23:17:02.989704Z}
     {id mobile.latest, priority 2, derived_at 2026-12-21T23:17:02.989704Z}
+    {id mobile.licences, priority 6, derived_at 2026-12-22T00:07:23.51264Z}
     {id mobile.packages, priority 5, derived_at 2026-12-21T23:17:02.989704Z}
     {id mobile.swift, priority 4, derived_at 2026-12-21T23:17:02.989704Z}
     {id modules.cg3, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
@@ -629,6 +631,31 @@ impl_evidence (
         {impl_name main, rule drt:sem:cli.list}
         {impl_name main, rule drt:sem:cli.repl}
         {impl_name main, rule drt:sem:cli.repl.commands}
+    ), rule_versions_seen (
+        {id drt:def:cli, version 0}
+        {id drt:def:cli.ast, version 1}
+        {id drt:req:cli.bundle, version 1}
+        {id drt:req:cli.bundle.archive, version 0}
+        {id drt:req:cli.bundle.attributes, version 0}
+        {id drt:req:cli.bundle.dev, version 0}
+        {id drt:req:cli.bundle.missing-assets, version 0}
+        {id drt:req:cli.no-command, version 0}
+        {id drt:req:cli.repl.breakpoint, version 0}
+        {id drt:req:cli.repl.output, version 0}
+        {id drt:req:cli.repl.save, version 0}
+        {id drt:req:cli.repl.set, version 0}
+        {id drt:req:cli.repl.step, version 0}
+        {id drt:req:cli.run, version 3}
+        {id drt:req:cli.run.break-after, version 0}
+        {id drt:req:cli.run.config, version 0}
+        {id drt:req:cli.run.print, version 0}
+        {id drt:req:cli.run.stdin, version 0}
+        {id drt:req:cli.sync, version 1}
+        {id drt:sem:cli.external, version 1}
+        {id drt:sem:cli.highlight, version 0}
+        {id drt:sem:cli.list, version 1}
+        {id drt:sem:cli.repl, version 2}
+        {id drt:sem:cli.repl.commands, version 1}
     )}
     {id ffi, covered_rules (
         drt:def:ffi.abi
@@ -1257,6 +1284,13 @@ impl_evidence (
         {impl_name main, rule drt:req:pipeline.handle.latest}
     ), rule_versions_seen (
         {id drt:req:pipeline.handle.latest, version 0}
+    )}
+    {id mobile.licences, covered_rules (
+        drt:req:mobile.licences
+    ), covered_claims (
+        {impl_name mobile, rule drt:req:mobile.licences}
+    ), rule_versions_seen (
+        {id drt:req:mobile.licences, version 0}
     )}
     {id mobile.packages, covered_rules (
         drt:def:mobile.android

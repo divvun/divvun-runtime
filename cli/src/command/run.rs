@@ -11,7 +11,7 @@ use std::{
 use miette::IntoDiagnostic;
 
 use divvun_runtime::{
-    ast::{Command, ValueType},
+    ast::{Command, CommandColors, ValueType},
     bundle::Bundle,
     modules::{PipelineEvent, PipelineValue, TapOutput},
 };
@@ -45,7 +45,7 @@ struct ThemedHelper {
 }
 
 impl ThemedHelper {
-    fn new(colors: Option<&syntax_highlight::CommandColors>) -> Self {
+    fn new(colors: Option<&CommandColors>) -> Self {
         if let Some(colors) = colors {
             Self {
                 background: colors.background.clone(),
@@ -143,8 +143,7 @@ pub fn print_input_highlighted(
     command: Option<&Command>,
 ) -> miette::Result<()> {
     let theme_bg = shell.theme().and_then(|theme_name| {
-        syntax_highlight::get_theme_by_name(theme_name)
-            .map(|theme| syntax_highlight::extract_command_colors(theme).1)
+        syntax_highlight::get_theme_by_name(theme_name).map(syntax_highlight::theme_background)
     });
 
     let formatted = format_input_highlighted(input, command, shell.theme(), theme_bg);
@@ -636,20 +635,36 @@ fn reset_colours(out: &Mutex<dyn Write + Send>) {
 
 /// The colours the REPL prints commands in with the theme `shell` has, and
 /// the theme's background.
-fn command_colors(
-    shell: &Shell,
-) -> (
-    Option<syntax_highlight::CommandColors>,
-    Option<syntax_highlight::ThemeColor>,
-) {
+fn command_colors(shell: &Shell) -> (Option<CommandColors>, Option<syntax_highlight::ThemeColor>) {
     shell
         .theme()
-        .and_then(|theme_name| {
-            syntax_highlight::get_theme_by_name(theme_name)
-                .map(syntax_highlight::extract_command_colors)
+        .and_then(syntax_highlight::get_theme_by_name)
+        .map(|theme| {
+            let background = syntax_highlight::theme_background(theme);
+            (Some(themed_colors(theme)), Some(background))
         })
-        .map(|(colors, bg)| (Some(colors), Some(bg)))
         .unwrap_or((None, None))
+}
+
+// [spec:drt:sem:cli.repl+2]
+/// Themes colour code, and have no scope for the parts of a pipeline's
+/// command, so each borrows the nearest: a namespace's, a function's, and, for
+/// the type it gives, a comment's.
+fn themed_colors(theme: &syntax_highlight::Theme) -> CommandColors {
+    use syntax_highlight::{ansi_background, ansi_foreground, scope_color};
+
+    let scope = |scope: &str| ansi_foreground(scope_color(theme, scope));
+    CommandColors {
+        background: ansi_background(syntax_highlight::theme_background(theme)),
+        foreground: ansi_foreground(syntax_highlight::theme_foreground(theme)),
+        module: scope("entity.name.namespace"),
+        command: scope("entity.name.function"),
+        type_ann: scope("storage.type"),
+        string: scope("string"),
+        number: scope("constant.numeric"),
+        boolean: scope("constant.language"),
+        returns: scope("comment"),
+    }
 }
 
 /// Where the REPL reads its lines from, and keeps them as its history.

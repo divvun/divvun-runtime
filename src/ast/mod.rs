@@ -254,12 +254,37 @@ pub struct Command {
     pub kind: Option<String>,
 }
 
+/// The colours [`Command::as_str`] and [`Value::as_str`] write a command in,
+/// each as the ANSI escape that starts it.
+#[derive(Clone, Debug)]
+pub struct CommandColors {
+    /// What lies behind the text. The runtime never writes it: it is for
+    /// whoever prints the command to set first.
+    pub background: String,
+    /// Everything that has no colour of its own.
+    pub foreground: String,
+    /// The command's module.
+    pub module: String,
+    /// The command's name.
+    pub command: String,
+    /// An argument's type.
+    pub type_ann: String,
+    /// A string.
+    pub string: String,
+    /// A number.
+    pub number: String,
+    /// A boolean.
+    pub boolean: String,
+    /// The type of value the command gives.
+    pub returns: String,
+}
+
 impl Command {
     /// Formats the command as
     /// `module::command(name = <type>value, …) -> returns`, the arguments in
     /// no fixed order. With `colors`, the text is coloured, and ends without
     /// resetting the colour.
-    pub fn as_str(&self, colors: Option<&syntax_highlight::CommandColors>) -> String {
+    pub fn as_str(&self, colors: Option<&CommandColors>) -> String {
         let mut result = String::new();
 
         // Module and command
@@ -361,7 +386,7 @@ pub enum Value {
 impl Value {
     /// Formats the value as JSON-like text, strings quoted and `null` as
     /// `␀`. With `colors`, the text is coloured.
-    pub fn as_str(&self, colors: Option<&syntax_highlight::CommandColors>) -> String {
+    pub fn as_str(&self, colors: Option<&CommandColors>) -> String {
         match self {
             Value::Int(x) => {
                 if let Some(colors) = colors {

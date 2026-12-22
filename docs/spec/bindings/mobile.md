@@ -52,3 +52,13 @@ uses one sees C.
 > four commands, adds `mod-divvun`, and with it `mod-cg3` and `mod-hfst`.
 > Loading a pipeline that needs a module the package does not hold fails, as
 > `bundle.load` says.
+
+> [spec:drt:req:mobile.licences]
+> `./x build-ios` and `./x build-android`, and so the commands that test what
+> they build, MUST fail, naming each crate and its licence, when the native
+> library links a crate that can be used only under a GPL, LGPL or AGPL, or
+> that gives no licence. A crate that offers another licence beside one of
+> those, as `Apache-2.0 OR GPL-2.0-only` does, is not refused. Procedural
+> macros and build scripts are not linked, and are not looked at. With
+> `--grammar`, whose modules are such crates, the commands MUST name them and
+> go on.

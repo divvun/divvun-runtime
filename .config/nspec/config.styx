@@ -13,6 +13,6 @@ specs ({
         {name swift, languages (@swift),
             include (bindings/swift/Sources/**/*.swift bindings/swift/Tests/**/*.swift bindings/ios/Tests/**/*.swift)}
         {name mobile, languages (@typescript),
-            include (build/mobile.ts build/mobile.test.ts)}
+            include (build/mobile.ts build/mobile.test.ts build/licences.ts build/licences.test.ts)}
     )
 })

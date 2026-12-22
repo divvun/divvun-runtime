@@ -8,9 +8,10 @@
 // `./x test-ios` and `./x test-android` build them and run the packages' tests
 // on a simulator and on a connected device or emulator.
 
-import { bold, cyan, dim } from "jsr:@std/fmt@1/colors";
+import { bold, cyan, dim, yellow } from "jsr:@std/fmt@1/colors";
 import * as path from "jsr:@std/path@1";
 import { crateVersion } from "./fieldbook.ts";
+import { cratesOf, withoutGpl } from "./licences.ts";
 import { exec, getEnvVars, getRustflags } from "./util.ts";
 
 const root = path.join(import.meta.dirname ?? "", "..");
@@ -66,6 +67,29 @@ async function emptied(...dir: string[]): Promise<string> {
 function features(grammar: boolean): string[] {
   const names = grammar ? "ffi,mod-divvun" : "ffi";
   return ["--no-default-features", "--features", names];
+}
+
+// [spec:drt:req:mobile.licences]
+/**
+ * Fails if the library built for `target` links a crate that can be used only
+ * under a GPL, LGPL or AGPL. With `grammar`, which adds such crates, it says
+ * which they are instead.
+ */
+async function checkLicences(target: string, grammar: boolean) {
+  // Procedural macros run in the compiler, and are not linked.
+  const crates = cratesOf(await read([
+    "cargo", "tree", "--locked", "-p", "divvun-runtime", ...features(grammar), "--target", target,
+    "--edges", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}|{l}",
+  ]));
+  const refused = crates.filter(({ licence }) => !withoutGpl(licence))
+    .map(({ name, licence }) => `  ${name}: ${licence || "no licence given"}`);
+  if (refused.length === 0) {
+    console.log(dim(`${crates.length} crates linked for ${target}, none under a GPL, LGPL or AGPL`));
+    return;
+  }
+  const found = `linked for ${target} under a GPL, LGPL or AGPL:\n${refused.join("\n")}`;
+  if (!grammar) throw new Error(found);
+  console.log(yellow(found));
 }
 
 function cargoEnv(target: string): Record<string, string> {
@@ -232,6 +256,7 @@ export async function buildIos(grammar: boolean): Promise<string> {
     throw new Error("the iOS package is built on macOS, with Xcode");
   }
   Deno.chdir(root);
+  for (const slice of SLICES) await checkLicences(slice.target, grammar);
   const version = crateVersion();
   const out = await emptied("ios");
   const frameworks: string[] = [];
@@ -352,6 +377,7 @@ export function unalignedSegments(headers: string): string[] {
 /** Builds the native library, then runs `tasks` of the Android project. */
 async function android(grammar: boolean, tasks: string[]): Promise<string> {
   Deno.chdir(root);
+  await checkLicences(ANDROID_TARGET, grammar);
   const out = await emptied("android");
   const home = ndk();
   step(`${LIBRARY}.so for ${ANDROID_TARGET}`);

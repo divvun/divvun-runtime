@@ -59,7 +59,6 @@ facet = "0.31.4"
 
 [dependencies]
 divvun-runtime-macros = { path = "macros" }
-syntax-highlight = { path = "crates/syntax-highlight", default-features = false }
 
 cg3 = { workspace = true, optional = true }
 divvun-speech = { workspace = true, optional = true }

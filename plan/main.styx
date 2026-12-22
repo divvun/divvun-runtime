@@ -3327,6 +3327,15 @@ children (
                 }
                 deps (mobile.swift mobile.java)
             }
+
+            {
+                id mobile.licences
+                title "Phone packages link no crate under a GPL, and their builds check it"
+                implements {
+                    mobile ([spec:drt:req:mobile.licences])
+                }
+                deps (mobile.packages)
+            }
         )
     }
 )
