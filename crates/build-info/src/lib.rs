@@ -9,7 +9,17 @@ use vergen_gitcl::{Build, Cargo, Emitter, Gitcl, Rustc};
 /// instructions that set the `VERGEN_*` variables of its crate: when and with
 /// what it is built, from which commit, and with which dependencies. A warning
 /// takes the place of each that cannot be told.
+///
+/// The script must have no other thread that reads the environment, as this
+/// takes `CARGO_ENCODED_RUSTFLAGS` out of it.
 pub fn emit(out: &mut impl Write) -> Result<(), Box<dyn std::error::Error>> {
+    // The dependencies come from `cargo metadata`, which runs the host's rustc
+    // with the flags this variable holds. Cargo gives a build script its
+    // target's flags there, and the host's rustc refuses some that a
+    // cross-compile needs, such as the linker flavour cargo-xwin sets.
+    // SAFETY: no other thread reads the environment, as documented.
+    unsafe { std::env::remove_var("CARGO_ENCODED_RUSTFLAGS") };
+
     Emitter::default()
         .add_instructions(&Build::all_build())?
         .add_instructions(&Cargo::all_cargo())?
@@ -37,9 +47,10 @@ mod tests {
     // The crate has this one test, so that nothing else reads the environment it
     // changes.
     #[test]
-    fn the_build_and_its_dependencies_are_told() -> Result<(), String> {
+    fn a_flag_only_the_target_takes_is_harmless() -> Result<(), String> {
         fn step() -> String {
             for (name, value) in [
+                ("CARGO_ENCODED_RUSTFLAGS", "-Clinker-flavor=lld-link"),
                 ("TARGET", "x86_64-pc-windows-msvc"),
                 ("OPT_LEVEL", "3"),
                 ("DEBUG", "false"),
