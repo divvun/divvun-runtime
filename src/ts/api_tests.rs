@@ -171,7 +171,7 @@ fn each_command_is_a_function_of_its_options() -> Result<(), String> {
 fn assert_a_function_per_command(
     Generated { files, read }: Generated<Vec<(Ty, String)>>,
 ) -> Result<(), String> {
-    ensure!(read.len() == 12, "{read:?}");
+    ensure!(read.len() == 13, "{read:?}");
     for (ty, typescript) in &read {
         ensure!(
             *typescript == ts_type(ty),

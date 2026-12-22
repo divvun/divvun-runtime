@@ -307,6 +307,7 @@ derived_priorities (
     {id dhfst-spellers.check-first, priority 5, derived_at 2026-12-22T00:30:30.08605Z}
     {id dhfst-spellers.real-models, priority 5, derived_at 2026-12-21T23:45:08.174778Z}
     {id dhfst-spellers.suggest, priority 4, derived_at 2026-12-21T23:45:08.174778Z}
+    {id dhfst-spellers.windows-cross, priority 5, derived_at 2026-12-22T01:51:42.741148Z}
     {id docs.fieldbook, priority 0, derived_at 2026-11-21T02:27:17.206996Z}
     {id docs.fieldbook-ci, priority 2, derived_at 2026-12-03T09:50:21.617169Z}
     {id docs.fieldbook-gaps.package-names, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
@@ -494,6 +495,8 @@ assertions (
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
     {id fixes.suggest-combine-suggestwf, kind @complete, author "brendan@necessary.nu", at 2026-12-14T14:37:47.464633Z}
     {id hardening.modules.suggest.upstream-parity, kind @complete, author "brendan@necessary.nu", at 2026-12-14T16:12:06.367662Z}
+    {id dhfst-spellers.windows-cross, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:29.905151Z}
+    {id dhfst-spellers.real-models, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:30.285282Z}
 )
 
 impl_evidence (

@@ -3295,6 +3295,22 @@ children (
                 title "Compare both commands' results on the published crk, kl and se models across the formats"
                 kind @test
                 deps (dhfst-spellers.suggest dhfst-spellers.cgspell)
+                sealed true
+                log (
+                    {
+                        at 2026-12-22T00:39:30.139522Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "Compared on 2026-12-21 with the published crk, kl and se bundles and desktop .zhfst spellers, over words from each language's typo list and corpus.\n- Default pipelines with the HFST error model, before and after this work, and with the DHFST one: the same reports for 1,627 words and 972 sentences, but for the order of errors on one span in 4 se sentences, which divvun.suggest also changes from run to run on its own.\n- spell.suggest on the DHFST models against the divvunspell CLI (e64fc28) on the .zhfst files: the same words, weights and correctness for 1,638 words.\n- spell.suggest in THFST and DHFST, from a file and in memory, and built without `fs` (crk): the same output.\nThe kl and se bundles' .bin grammars were compiled by a cg3-rs before 40d846d, which this runtime's cg3-rs refuses, so those two ran with cg3 bdae5cd. Left out: 8 kl words of 16 capitals or more and one sentence with such a word, as one of them kept hfst.tokenize busy for minutes, with the old code too."
+                    }
+
+                    {
+                        at 2026-12-22T00:39:30.285282Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Done (nplan complete)"
+                    }
+                )
             }
 
             {
@@ -3310,6 +3326,22 @@ children (
                         author "brendan@necessary.nu"
                         kind @status
                         text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+
+            {
+                id dhfst-spellers.windows-cross
+                title "The build script fails when cargo-xwin cross-compiles a program that uses the runtime"
+                kind @fix
+                deps (dhfst-spellers.suggest)
+                sealed true
+                log (
+                    {
+                        at 2026-12-22T00:39:29.905151Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Done (nplan complete)"
                     }
                 )
             }
