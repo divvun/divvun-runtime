@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-22T09:32:31.745998Z
+last_sync_at 2026-12-22T09:42:58.954797Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -168,7 +168,7 @@ rule_versions (
     {id drt:req:ffi.pipeline.first-value, version 0}
     {id drt:req:ffi.threads, version 0}
     {id drt:req:hfst.lookup, version 0}
-    {id drt:req:hfst.tokenize.model, version 0}
+    {id drt:req:hfst.tokenize.model, version 1}
     {id drt:req:hfst.tokenize.ssml, version 1}
     {id drt:req:hfst.tokenize.ssml.break, version 0}
     {id drt:req:hfst.tokenize.ssml.breaks-only, version 0}
@@ -350,6 +350,7 @@ derived_priorities (
     {id fixes.vislcg3-config, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id fixes.wasm-outputs-done, priority 3, derived_at 2026-11-21T02:27:17.206996Z}
     {id grammar-runs.text, priority 3, derived_at 2026-12-22T09:32:31.745998Z}
+    {id grammar-runs.tokenizer-in-place, priority 4, derived_at 2026-12-22T09:42:58.954797Z}
     {id hardening.bindings.header-nullable, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.bindings.java-json, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.bindings.panic-abort, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
@@ -500,6 +501,7 @@ assertions (
     {id hardening.modules.suggest.upstream-parity, kind @complete, author "brendan@necessary.nu", at 2026-12-14T16:12:06.367662Z}
     {id dhfst-spellers.windows-cross, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:29.905151Z}
     {id dhfst-spellers.real-models, kind @complete, author "brendan@necessary.nu", at 2026-12-22T00:39:30.285282Z}
+    {id grammar-runs.tokenizer-in-place, kind @complete, author "brendan@necessary.nu", at 2026-12-22T09:42:58.765094Z}
 )
 
 impl_evidence (

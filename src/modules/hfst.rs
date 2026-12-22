@@ -36,26 +36,62 @@ fn giellacg_settings() -> TokenizeSettings {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model]
-/// Load a pmatch (`.pmhfst`) tokenizer archive. What comes back is the core:
-/// everything fixed at load, `Send + Sync`, and shareable by `Arc` across any
-/// number of concurrent runs. Nothing can tokenize with it until a run state is
-/// made from it — see [`tokenizer_run_state`].
+// [spec:drt:req:hfst.tokenize.model+1]
+/// Load a pmatch (`.pmhfst`) tokenizer archive, whose tables, nearly all of
+/// it, are read where they lie for as long as the core lives. What comes back
+/// is the core: everything fixed at load, `Send + Sync`, and shareable by `Arc`
+/// across any number of concurrent runs. Nothing can tokenize with it until a
+/// run state is made from it — see [`tokenizer_run_state`].
 fn load_tokenizer_core(
-    mapped: AssetBytes,
+    archive: Archive,
     label: &str,
 ) -> Result<Arc<PmatchCore>, crate::modules::Error> {
-    let bytes = mapped
-        .as_slice()
-        .map_err(|e| crate::modules::Error::msg(format!("failed to map tokenizer {label}: {e}")))?;
-    let mut stream = std::io::Cursor::new(bytes);
-    let core = PmatchCore::from_stream(&mut stream).map_err(|e| {
+    let core = PmatchCore::from_bytes(archive).map_err(|e| {
         crate::modules::Error::msg(format!("failed to load tokenizer {label}: {e}"))
     })?;
     Ok(Arc::new(core))
 }
 
-// [spec:drt:req:hfst.tokenize.model]
+/// The bytes of a tokenizer archive, held for as long as its tokenizer lives.
+/// The map in an [`AssetBytes`] lends its bytes only for as long as it is
+/// borrowed, so a file of the host has one of its own here.
+enum Archive {
+    #[cfg(feature = "fs")]
+    Mapped(memmap2::Mmap),
+    Memory(divvun_fst::vfs::Bytes),
+}
+
+impl AsRef<[u8]> for Archive {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            #[cfg(feature = "fs")]
+            Archive::Mapped(map) => map,
+            Archive::Memory(bytes) => bytes,
+        }
+    }
+}
+
+#[cfg(feature = "fs")]
+impl super::FstLoader for Archive {
+    fn from_files<FS: divvun_fst::vfs::Filesystem>(
+        files: &FS,
+        path: &std::path::Path,
+    ) -> Result<Self, divvun_fst::transducer::TransducerError> {
+        use divvun_fst::vfs::File as _;
+        // SAFETY: as in `Context::memory_map_file`: the runtime only reads
+        // assets, and a model is not rewritten while a pipeline that loaded it
+        // runs.
+        (files.open_file(path))
+            .and_then(|file| unsafe { file.memory_map() })
+            .map(Archive::Mapped)
+            .map_err(|source| divvun_fst::transducer::TransducerError::Io {
+                path: path.to_owned(),
+                source,
+            })
+    }
+}
+
+// [spec:drt:req:hfst.tokenize.model+1]
 /// Process-wide cache of loaded tokenizer cores, keyed by
 /// [`Context::file_identity`]. A `Context`-level cache would miss the point:
 /// every pipeline handle owns its own `Context` over the same bundle, so
@@ -112,7 +148,7 @@ pub struct Tokenize {
     worker: Worker<String, String>,
 }
 
-// [spec:drt:req:hfst.tokenize.model]
+// [spec:drt:req:hfst.tokenize.model+1]
 #[rt_command(
     module = "hfst",
     name = "tokenize",
@@ -145,7 +181,11 @@ impl Tokenize {
                 core
             }
             None => {
-                let mapped_model = context.memory_map_file(&model_path).await?;
+                let archive = match context.memory_map_file(&model_path).await? {
+                    #[cfg(feature = "fs")]
+                    AssetBytes::Mapped(_) => context.load_fst(&model_path)?,
+                    AssetBytes::Memory(bytes) => Archive::Memory(bytes),
+                };
 
                 // Loading on the pipeline's own thread, rather than on the
                 // worker below, is what lets a bad archive fail this call: the
@@ -157,7 +197,7 @@ impl Tokenize {
                 let label = model_path.clone();
                 crate::util::spawn_blocking(move || {
                     cache_get_or_load(&CORE_CACHE, identity, || {
-                        let core = load_tokenizer_core(mapped_model, &label)?;
+                        let core = load_tokenizer_core(archive, &label)?;
                         tracing::debug!("loaded hfst tokenizer core: {label}");
                         Ok(core)
                     })

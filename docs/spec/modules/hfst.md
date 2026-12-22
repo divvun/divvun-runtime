@@ -20,7 +20,7 @@ builds with `mod-hfst`.
 > worker of its own, keeping a single tokenizer run state across all of
 > them. A value that is not a string fails.
 
-> [spec:drt:req:hfst.tokenize.model]
+> [spec:drt:req:hfst.tokenize.model+1]
 > `hfst.tokenize` MUST take one argument, `model_path`, the path of a pmatch
 > tokenizer archive (`.pmhfst`) among the bundle's assets, and MUST load the
 > tokenizer while the command is built, off the pipeline's async threads, so
@@ -30,7 +30,10 @@ builds with `mod-hfst`.
 > located at `/args/model_path`. Every command built over the same file
 > MUST share one loaded tokenizer for as long as any of them holds it:
 > loaded tokenizers are cached process-wide by the file's identity, and two
-> commands built at once over one file load it once.
+> commands built at once over one file load it once. A loaded tokenizer MUST
+> read its tables, nearly all of the archive, where they lie, in a memory map
+> of the file or in the bundle held in memory, and take memory of its own only
+> for what it builds from its alphabet.
 
 > [spec:drt:req:hfst.tokenize.ssml+1]
 > In a build with `mod-ssml`, `hfst.tokenize` MUST read input that starts

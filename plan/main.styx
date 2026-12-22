@@ -3369,6 +3369,29 @@ children (
                     }
                 )
             }
+
+            {
+                id grammar-runs.tokenizer-in-place
+                title "A loaded tokenizer reads its archive where it lies instead of copying it"
+                kind @perf
+                deps (grammar-runs.text)
+                sealed true
+                log (
+                    {
+                        at 2026-12-22T09:39:15.190535Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-22T09:42:58.765094Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
         )
     }
 )
