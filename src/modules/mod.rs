@@ -1190,7 +1190,7 @@ pub struct CommandDef {
     pub config_shape: Option<&'static facet::Shape>,
 }
 
-// [spec:drt:def:module.arg+2]
+// [spec:drt:def:module.arg+3]
 /// An argument a command takes in its pipeline definition.
 #[derive(Debug, Clone)]
 pub struct Arg {
@@ -1230,7 +1230,7 @@ pub struct StructField {
     pub optional: bool,
 }
 
-// [spec:drt:def:module.ty+2]
+// [spec:drt:def:module.ty+3]
 /// The type of a command's output or of one of its arguments. A pipeline's
 /// JSON and the TypeScript API name it by [`as_dr_type`](Self::as_dr_type).
 #[derive(Debug, Clone)]
@@ -1245,6 +1245,8 @@ pub enum Ty {
     Bytes,
     /// An integer: `int`.
     Int,
+    /// True or false, for an argument: `bool`.
+    Bool,
     /// A list of strings: `[string]`.
     ArrayString,
     /// A list of byte strings: `[bytes]`.
@@ -1263,7 +1265,7 @@ pub enum Ty {
 }
 
 impl Ty {
-    // [spec:drt:def:module.ty+2]
+    // [spec:drt:def:module.ty+3]
     /// The type's name in a pipeline's JSON, such as `string`, `[string]` or
     /// `{path}`.
     pub fn as_dr_type(&self) -> Cow<'static, str> {
@@ -1273,6 +1275,7 @@ impl Ty {
             Ty::Json => "json".into(),
             Ty::Bytes => "bytes".into(),
             Ty::Int => "int".into(),
+            Ty::Bool => "bool".into(),
             Ty::ArrayString => "[string]".into(),
             Ty::ArrayBytes => "[bytes]".into(),
             Ty::MapPath => "{path}".into(),

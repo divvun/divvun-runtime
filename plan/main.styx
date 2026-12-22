@@ -3296,6 +3296,23 @@ children (
                 kind @test
                 deps (dhfst-spellers.suggest dhfst-spellers.cgspell)
             }
+
+            {
+                id dhfst-spellers.check-first
+                title "cgspell can say an unknown word is correct instead of searching for suggestions"
+                implements {
+                    main ([spec:drt:req:divvun.cgspell.check-first])
+                }
+                deps (dhfst-spellers.cgspell)
+                log (
+                    {
+                        at 2026-12-22T00:30:02.142304Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
         )
     }
 )

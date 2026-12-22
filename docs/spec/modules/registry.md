@@ -60,11 +60,11 @@ configuration, and the errors commands fail with.
 > `Result<Arc<dyn CommandRunner + Send + Sync>, Error>`, which becomes the
 > command's `init`; a `config` type MUST implement `facet::Facet` too.
 
-> [spec:drt:def:module.arg+2]
+> [spec:drt:def:module.arg+3]
 > An *argument* of a command is declared by an `Arg`: its `name`, its type
 > `ty`, and whether it is `optional`, a pipeline being free to leave it out.
-> In `#[rt_command]` an argument's type is one of the eleven names `output`
-> takes, read as the `Ty` of that name, or any other name, read as
+> In `#[rt_command]` an argument's type is `Bool` or one of the eleven names
+> `output` takes, read as the `Ty` of that name, or any other name, read as
 > `Ty::Struct` of it, which names an `#[rt_struct]` type. A pipeline's
 > definition gives each argument under its name as
 > `{ "type": <tag>, "value": <value> }`, the tag being the type's tag. The
@@ -75,18 +75,19 @@ configuration, and the errors commands fail with.
 
 ## Types
 
-> [spec:drt:def:module.ty+2]
+> [spec:drt:def:module.ty+3]
 > A `Ty` is the type of a command's output or of one of its arguments:
 > `Path`, the path of an asset of the bundle, given as a string; `String`,
 > text; `Json`, a JSON value; `Bytes`, raw bytes; `Int`, a whole number;
-> `ArrayString` and `ArrayBytes`, lists of strings and of byte strings;
-> `MapPath`, `MapString` and `MapBytes`, maps from strings to asset paths,
-> strings and byte strings; `Struct(name)`, the `#[rt_struct]` type `name`;
-> and `Any`, a value of any of these types, known only when the pipeline
-> runs, such as what another bundle's pipeline gives. Each type has a name,
-> its *tag*, which `as_dr_type` gives: `path`, `string`, `json`, `bytes`,
-> `int`, `[string]`, `[bytes]`, `{path}`, `{string}` and `{bytes}`, a
-> struct's own name, and `any`.
+> `Bool`, true or false, which only an argument may be; `ArrayString` and
+> `ArrayBytes`, lists of strings and of byte strings; `MapPath`, `MapString`
+> and `MapBytes`, maps from strings to asset paths, strings and byte
+> strings; `Struct(name)`, the `#[rt_struct]` type `name`; and `Any`, a value
+> of any of these types, known only when the pipeline runs, such as what
+> another bundle's pipeline gives. Each type has a name, its *tag*, which
+> `as_dr_type` gives: `path`, `string`, `json`, `bytes`, `int`, `bool`,
+> `[string]`, `[bytes]`, `{path}`, `{string}` and `{bytes}`, a struct's own
+> name, and `any`.
 
 > [spec:drt:def:module.struct]
 > `#[rt_struct(module = "m")]` on a struct with named fields derives

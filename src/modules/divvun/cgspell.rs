@@ -37,6 +37,10 @@ use super::super::{CommandRunner, Context, FstLoader, PipelineValue, PipelineVal
 /// `acc_model_path` names the acceptor, the lexicon that analyses correct
 /// words, an HFST transducer in the bundle's assets, and `err_model_path` the
 /// error model, an HFST or a DHFST one.
+///
+/// With `check_first`, an unknown word the speller accepts gets one reading,
+/// `"word" <correct>`, and no suggestions, for a pipeline whose tokenizer
+/// gives every word as unknown.
 #[derive(facet::Facet)]
 pub struct Cgspell {
     #[facet(opaque)]
@@ -46,6 +50,9 @@ pub struct Cgspell {
     /// Settings for the suggestion search. Any left out keep their defaults.
     #[facet(opaque)]
     config: SpellerConfig,
+    /// Whether an unknown word the speller accepts is said to be correct
+    /// rather than given suggestions; false by default.
+    check_first: bool,
 }
 
 /// An acceptor and an error model loaded as one speller, with what the
@@ -190,7 +197,7 @@ impl TagSymbols {
     name = "cgspell",
     output = "String",
     kind = "cg3",
-    args = [err_model_path = "Path", acc_model_path = "Path", config? = "SpellerConfig"]
+    args = [err_model_path = "Path", acc_model_path = "Path", config? = "SpellerConfig", check_first? = "Bool"]
 )]
 impl Cgspell {
     // [spec:drt:req:divvun.cgspell.models-errors+1]
@@ -198,10 +205,12 @@ impl Cgspell {
     // [spec:drt:def:divvun.cgspell.models+1]
     // [spec:drt:req:divvun.cgspell.error-model]
     // [spec:drt:def:divvun.cgspell.config]
+    // [spec:drt:req:divvun.cgspell.check-first]
     /// Builds the command from its `acc_model_path`, `err_model_path` and
-    /// optional `config` arguments, loading the speller or sharing one already
-    /// loaded from the same two files. Fails if a path is missing, a model does
-    /// not load, or `config` is not a speller configuration.
+    /// optional `config` and `check_first` arguments, loading the speller or
+    /// sharing one already loaded from the same two files. Fails if a path is
+    /// missing, a model does not load, `config` is not a speller configuration,
+    /// or `check_first` is not a boolean.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -221,6 +230,13 @@ impl Cgspell {
                 Error::msg("err_model_path missing").at("pipeline.json", "/args/err_model_path")
             })?;
         let mut config = speller_config(kwargs.remove("config").and_then(|x| x.value))?;
+        let check_first = match kwargs.remove("check_first").and_then(|x| x.value) {
+            None => false,
+            Some(value) => value.try_as_bool().ok_or_else(|| {
+                Error::msg("check_first is neither true nor false")
+                    .at("pipeline.json", "/args/check_first")
+            })?,
+        };
 
         // Enable verbose mode so each suggestion carries its weight breakdown
         // (lexicon/mutator/reweight). The lexicon component feeds the <WA:> tag
@@ -247,6 +263,7 @@ impl Cgspell {
             _context: context,
             speller,
             config,
+            check_first,
         }) as _)
     }
 
@@ -406,7 +423,7 @@ pub(super) fn print_readings(
     ret
 }
 
-// [spec:drt:sem:divvun.cgspell]
+// [spec:drt:sem:divvun.cgspell+1]
 /// Rewrite a CG stream, replacing the readings of unknown cohorts with whatever
 /// `spell` produces for their word form. Every emitted line is newline
 /// terminated exactly once, so cohorts stay flush against the blank that follows
@@ -464,7 +481,8 @@ pub(super) fn render_stream(
     Ok(out)
 }
 
-// [spec:drt:sem:divvun.cgspell]
+// [spec:drt:sem:divvun.cgspell+1]
+// [spec:drt:req:divvun.cgspell.check-first]
 #[async_trait]
 impl CommandRunner for Cgspell {
     async fn forward(
@@ -475,6 +493,9 @@ impl CommandRunner for Cgspell {
         let input = input.try_into_string()?;
 
         let out = render_stream(&input, |word_form| {
+            if self.check_first && self.is_correct(word_form).unwrap_or(false) {
+                return format!("\t\"{word_form}\" <correct>\n");
+            }
             do_cgspell(&self.speller, word_form, &self.config)
         })?;
 
@@ -502,7 +523,7 @@ mod tests {
         ":\\n\n",
     );
 
-    // [spec:drt:sem:divvun.cgspell/test]
+    // [spec:drt:sem:divvun.cgspell+1/test]
     /// `is_unknown` must not fire on a `?` the grammar already removed.
     #[test]
     fn a_removed_unknown_reading_does_not_trigger_the_speller() -> Result<(), String> {

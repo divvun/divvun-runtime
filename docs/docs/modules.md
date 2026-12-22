@@ -151,6 +151,10 @@ The error model is an HFST or a DHFST transducer; the command tells which
 from the file. The acceptor is always an HFST one, as a DHFST acceptor has no
 analyses.
 
+In a pipeline whose tokenizer knows no words, and so gives every one as
+unknown, add `check_first: true`. An unknown word the speller accepts then gets
+the one reading `"word" <correct>`, and only the others get suggestions.
+
 **Input**: String (CG3) | **Output**: String (CG3 with suggestions)
 
 :end

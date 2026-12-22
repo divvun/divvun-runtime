@@ -23,13 +23,13 @@ rule_versions (
     {id drt:def:java.bundle, version 0}
     {id drt:def:java.pipeline, version 0}
     {id drt:def:module, version 0}
-    {id drt:def:module.arg, version 2}
+    {id drt:def:module.arg, version 3}
     {id drt:def:module.asset-cache, version 0}
     {id drt:def:module.command, version 1}
     {id drt:def:module.error, version 0}
     {id drt:def:module.struct, version 0}
     {id drt:def:module.struct.shared, version 0}
-    {id drt:def:module.ty, version 2}
+    {id drt:def:module.ty, version 3}
     {id drt:def:module.worker, version 1}
     {id drt:def:pipeline.definition, version 1}
     {id drt:def:pipeline.definition.arg, version 1}
@@ -45,7 +45,7 @@ rule_versions (
     {id drt:def:swift.bundle, version 1}
     {id drt:def:swift.pipeline, version 0}
     {id drt:def:ts-api, version 1}
-    {id drt:def:ts-api.command-fn, version 2}
+    {id drt:def:ts-api.command-fn, version 3}
     {id drt:def:ts-api.core, version 1}
     {id drt:def:ts-api.core.ref, version 0}
     {id drt:def:wasm, version 1}
@@ -120,6 +120,7 @@ rule_versions (
     {id drt:req:divvun.blanktag.model-errors, version 0}
     {id drt:req:divvun.blanktag.stream, version 0}
     {id drt:req:divvun.cgspell-config, version 0}
+    {id drt:req:divvun.cgspell.check-first, version 0}
     {id drt:req:divvun.cgspell.config-errors, version 0}
     {id drt:req:divvun.cgspell.error-model, version 0}
     {id drt:req:divvun.cgspell.is-correct, version 1}
@@ -274,7 +275,7 @@ rule_versions (
     {id drt:sem:cli.repl.commands, version 1}
     {id drt:sem:debug.trickle, version 0}
     {id drt:sem:divvun.blanktag, version 0}
-    {id drt:sem:divvun.cgspell, version 0}
+    {id drt:sem:divvun.cgspell, version 1}
     {id drt:sem:divvun.suggest, version 3}
     {id drt:sem:example.text, version 0}
     {id drt:sem:ffi.bundle, version 0}
@@ -303,6 +304,7 @@ derived_priorities (
     {id bundle, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
     {id cli, priority 2, derived_at 2026-11-21T02:27:17.206996Z}
     {id dhfst-spellers.cgspell, priority 4, derived_at 2026-12-21T23:45:08.174778Z}
+    {id dhfst-spellers.check-first, priority 5, derived_at 2026-12-22T00:30:30.08605Z}
     {id dhfst-spellers.real-models, priority 5, derived_at 2026-12-21T23:45:08.174778Z}
     {id dhfst-spellers.suggest, priority 4, derived_at 2026-12-21T23:45:08.174778Z}
     {id docs.fieldbook, priority 0, derived_at 2026-11-21T02:27:17.206996Z}
@@ -621,6 +623,13 @@ impl_evidence (
         {impl_name main, rule drt:req:divvun.cgspell.error-model}
     ), rule_versions_seen (
         {id drt:req:divvun.cgspell.error-model, version 0}
+    )}
+    {id dhfst-spellers.check-first, covered_rules (
+        drt:req:divvun.cgspell.check-first
+    ), covered_claims (
+        {impl_name main, rule drt:req:divvun.cgspell.check-first}
+    ), rule_versions_seen (
+        {id drt:req:divvun.cgspell.check-first, version 0}
     )}
     {id dhfst-spellers.suggest, covered_rules (
         drt:def:module.struct.shared

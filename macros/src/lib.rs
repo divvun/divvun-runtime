@@ -34,7 +34,7 @@ pub fn rt_command(args: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 // [spec:drt:req:module.register+2]
-// [spec:drt:def:module.arg+2]
+// [spec:drt:def:module.arg+3]
 fn expand_divvun_command(
     args: TokenStream,
     input_impl: ItemImpl,
@@ -87,6 +87,7 @@ fn expand_divvun_command(
             "Json" => quote! { crate::modules::Ty::Json },
             "Path" => quote! { crate::modules::Ty::Path },
             "Int" => quote! { crate::modules::Ty::Int },
+            "Bool" => quote! { crate::modules::Ty::Bool },
             "ArrayString" => quote! { crate::modules::Ty::ArrayString },
             "ArrayBytes" => quote! { crate::modules::Ty::ArrayBytes },
             "MapPath" => quote! { crate::modules::Ty::MapPath },

@@ -32,7 +32,7 @@ every generated module file imports as `mod.ts`.
 > The `mod.ts` that `generate` writes MUST NOT carry the runtime's own spec
 > annotations.
 
-> [spec:drt:def:ts-api.command-fn+2]
+> [spec:drt:def:ts-api.command-fn+3]
 > Each command becomes an exported function of its name with two overloads,
 > `(id: string, input: PipelineValue, …)` and `(input: PipelineValue, …)`, told
 > apart by whether the first argument is a string. A command with arguments also
@@ -41,10 +41,10 @@ every generated module file imports as `mod.ts`.
 > is an exported interface named for the command with its first letter in upper
 > case, with a property per argument, optional (`?`) when the argument is, and
 > typed by the argument's type: `string` for a path or a string, `any` for
-> JSON, `Uint8Array` for bytes, `number` for an int, `string[]` and
-> `Uint8Array[]` for arrays, `Record<string, string>` for a map of paths or
-> strings, `Record<string, Uint8Array>` for a map of bytes, a struct's own
-> name, and `unknown` for `any`. The function returns
+> JSON, `Uint8Array` for bytes, `number` for an int, `boolean` for a bool,
+> `string[]` and `Uint8Array[]` for arrays, `Record<string, string>` for a map
+> of paths or strings, `Record<string, Uint8Array>` for a map of bytes, a
+> struct's own name, and `unknown` for `any`. The function returns
 > `new Command({ id, module, command, input, returns, … })`, with the command's
 > runtime return type, its `schema`, `config` and `kind` when it has them, and
 > each argument as `new Arg("<runtime type>", options.<name>)`. Each struct a

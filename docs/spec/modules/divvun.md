@@ -48,11 +48,13 @@ builds with `mod-divvun`.
 
 ## divvun.cgspell
 
-> [spec:drt:sem:divvun.cgspell]
+> [spec:drt:sem:divvun.cgspell+1]
 > Running `divvun.cgspell` on a CG-3 stream outputs the stream with the
 > readings of each unknown cohort, one with a kept reading tagged `?` or
 > `+?`, replaced by readings for the speller's suggestions for the cohort's
-> word form (`divvun.cgspell.readings`). A `?` on a removed reading does not
+> word form (`divvun.cgspell.readings`), or, when the command checks words
+> first, by one that says the word is correct
+> (`divvun.cgspell.check-first`). A `?` on a removed reading does not
 > make a cohort unknown. An unknown cohort the speller gives no readings for
 > keeps its own, as does every other cohort, removed readings still behind
 > their `;`. Blanks, stream commands and text lines pass through as they
@@ -86,6 +88,17 @@ builds with `mod-divvun`.
 > its multi-character symbols and whether it has a space, MUST be the
 > acceptor's own: a symbol that only the error model has is no tag, and a
 > lemma that ends in its text stays whole.
+
+> [spec:drt:req:divvun.cgspell.check-first]
+> `divvun.cgspell` MUST take an optional argument `check_first`, true or
+> false, and false when it is left out; anything else MUST fail building the
+> command, with an error located at `/args/check_first`. With it true, the
+> readings of an unknown cohort whose word form `Cgspell::is_correct`
+> accepts MUST be replaced by one, `"form" <correct>`, `form` being the word
+> form, without searching for suggestions, so that a pipeline whose tokenizer
+> knows no words leaves telling right from wrong to the speller. No other
+> cohort changes. Without it, or with it false, the stream MUST be what it
+> is without the argument.
 
 > [spec:drt:def:divvun.cgspell.config]
 > `divvun.cgspell`'s `config` is a JSON object of suggestion-search

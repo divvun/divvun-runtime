@@ -109,6 +109,7 @@ fn ts_type(ty: &Ty) -> String {
         Ty::Json => "any".into(),
         Ty::Bytes => "Uint8Array".into(),
         Ty::Int => "number".into(),
+        Ty::Bool => "boolean".into(),
         Ty::ArrayString => "string[]".into(),
         Ty::ArrayBytes => "Uint8Array[]".into(),
         Ty::MapPath | Ty::MapString => "Record<string, string>".into(),
@@ -132,7 +133,7 @@ fn declaration<'a>(file: &'a str, start: &str, end: &str) -> Result<&'a str, Str
     Ok(&file[at..at + length + end.len()])
 }
 
-// [spec:drt:def:ts-api.command-fn+2/test]
+// [spec:drt:def:ts-api.command-fn+3/test]
 #[test]
 fn each_command_is_a_function_of_its_options() -> Result<(), String> {
     /// The files, and the TypeScript type of each type an argument has.
@@ -143,6 +144,7 @@ fn each_command_is_a_function_of_its_options() -> Result<(), String> {
             Ty::Json,
             Ty::Bytes,
             Ty::Int,
+            Ty::Bool,
             Ty::ArrayString,
             Ty::ArrayBytes,
             Ty::MapPath,
@@ -595,7 +597,7 @@ fn made_from_options(made: serde_json::Value) -> Result<(), String> {
     Ok(())
 }
 
-// [spec:drt:def:ts-api.command-fn+2/test]
+// [spec:drt:def:ts-api.command-fn+3/test]
 #[cfg(all(feature = "deno", feature = "mod-divvun"))]
 #[test]
 fn command_functions_make_commands_of_their_options() -> Result<(), String> {
@@ -755,7 +757,7 @@ fn type_checked(error: Option<String>) -> Result<(), String> {
     }
 }
 
-// [spec:drt:def:ts-api.command-fn+2/test]
+// [spec:drt:def:ts-api.command-fn+3/test]
 #[cfg(all(feature = "deno", feature = "mod-cg3"))]
 #[test]
 fn overloads_type_check_with_and_without_an_id() -> Result<(), String> {

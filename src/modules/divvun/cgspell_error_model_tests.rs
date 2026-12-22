@@ -10,9 +10,9 @@ use super::Cgspell;
 use crate::modules::hfst::att_tests::{write_dhfst, write_hfstol};
 use crate::modules::{CommandRunner as _, Context, DataRef, Error, PipelineValue};
 
-/// The acceptor in AT&T format: `viessu`, whose analysis is `viessu+N+Sg`.
+/// The acceptor in AT&T format: `viessu`, whose analysis is `viessu N Sg`.
 const ACCEPTOR: &str = "0\t1\tv\tv\t0\n1\t2\ti\ti\t0\n2\t3\te\te\t0\n3\t4\ts\ts\t0\n\
-                        4\t5\ts\ts\t0\n5\t6\tu\tu\t2\n6\t7\t@0@\t+N\t0\n7\t8\t@0@\t+Sg\t0\n\
+                        4\t5\ts\ts\t0\n5\t6\tu\tu\t2\n6\t7\t@0@\t@_SPACE_@N\t0\n7\t8\t@0@\t@_SPACE_@Sg\t0\n\
                         8\t0\n";
 
 /// The error model in AT&T format, which keeps each letter and may insert one
@@ -31,7 +31,7 @@ fn error_model() -> String {
 
 /// A bundle directory with the acceptor, the error model as `one` in HFST and
 /// `other` in DHFST, and the start of a DHFST acceptor as `acceptor.dhfst`.
-fn bundle() -> (tempfile::TempDir, Arc<Context>) {
+pub(super) fn bundle() -> (tempfile::TempDir, Arc<Context>) {
     let dir = tempfile::tempdir().unwrap();
     let assets = dir.path().join("assets");
     std::fs::create_dir(&assets).unwrap();
@@ -47,14 +47,17 @@ fn bundle() -> (tempfile::TempDir, Arc<Context>) {
     (dir, Arc::new(context))
 }
 
-/// The command built with the two models.
-async fn build(
-    context: &Arc<Context>,
-    acceptor: &str,
-    error_model: &str,
-) -> Result<Arc<Cgspell>, Error> {
+/// The arguments that name the two models.
+pub(super) fn models(acceptor: &str, error_model: &str) -> serde_json::Value {
     let path = |value: &str| json!({ "type": "path", "value": value });
-    let args = json!({ "acc_model_path": path(acceptor), "err_model_path": path(error_model) });
+    json!({ "acc_model_path": path(acceptor), "err_model_path": path(error_model) })
+}
+
+/// The command built with `args`.
+pub(super) async fn build(
+    context: &Arc<Context>,
+    args: serde_json::Value,
+) -> Result<Arc<Cgspell>, Error> {
     let args = serde_json::from_value(args).unwrap();
     let built: Arc<dyn std::any::Any + Send + Sync> =
         Cgspell::new(Arc::clone(context), args).await?;
@@ -71,7 +74,8 @@ async fn either_error_model_format_gives_the_same() -> Result<(), String> {
         let (_dir, context) = bundle();
         let mut seen = Vec::new();
         for error_model in ["one", "other"] {
-            let cgspell = build(&context, "acceptor.hfst", error_model).await.unwrap();
+            let cgspell = build(&context, models("acceptor.hfst", error_model)).await;
+            let cgspell = cgspell.unwrap();
             let correct = ["viessu", "viessu viessu"].map(|word| cgspell.is_correct(word).unwrap());
             let input = "\"<viesu>\"\n\t\"viesu\" ?\n".to_string();
             let output = cgspell.forward(input.into(), Arc::default()).await;
@@ -89,7 +93,7 @@ async fn either_error_model_format_gives_the_same() -> Result<(), String> {
 fn both_read_the_acceptors_tags(seen: Vec<String>) -> Result<(), String> {
     let want = concat!(
         "\"<viesu>\"\n",
-        "\t\"viessu\"+N+Sg <W:3> <WA:2> <spelled> \"viessu\"S\n",
+        "\t\"viessu\" N Sg <W:3> <WA:2> <spelled> \"viessu\"S\n",
         "[true, false]",
     );
     if seen == [want, want] {
@@ -109,7 +113,7 @@ async fn a_dhfst_acceptor_is_refused_in_either_place() -> Result<(), String> {
             ("acceptor.dhfst", "other"),
             ("acceptor.hfst", "acceptor.dhfst"),
         ] {
-            let built = build(&context, acceptor, error_model).await;
+            let built = build(&context, models(acceptor, error_model)).await;
             let error = built.err().expect("the model is refused");
             let help = miette::Diagnostic::help(&error).map(|help| help.to_string());
             helps.push(help.unwrap_or_default());
