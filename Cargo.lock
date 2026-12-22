@@ -1524,6 +1524,7 @@ dependencies = [
  "cffi",
  "cg3",
  "divvun-fst",
+ "divvun-runtime-build-info",
  "divvun-runtime-macros",
  "divvun-runtime-test-fixtures",
  "divvun-speech",
@@ -1559,10 +1560,16 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unic-langid",
- "vergen-gitcl",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "divvun-runtime-build-info"
+version = "0.0.0"
+dependencies = [
+ "vergen-gitcl",
 ]
 
 [[package]]

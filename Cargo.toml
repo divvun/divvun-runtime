@@ -141,7 +141,7 @@ name = "tokenize_fixture"
 required-features = ["fs"]
 
 [build-dependencies]
-vergen-gitcl = { version = "10.0.0-beta", features = ["build", "cargo", "cargo_metadata", "rustc"] }
+divvun-runtime-build-info = { path = "crates/build-info" }
 
 [profile.dev]
 incremental = false
@@ -210,7 +210,7 @@ ffi = ["dep:cffi", "mod-divvun", "fs", "tokio/rt-multi-thread"]
 deno = ["dep:tempfile"]
 
 [workspace]
-members = [".", "cli", "macros", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "crates/test-fixtures", "playground/src-tauri"]
+members = [".", "cli", "macros", "crates/build-info", "crates/syntax-highlight", "crates/divvun-runtime-ffi", "crates/divvun-runtime-wasm", "crates/test-fixtures", "playground/src-tauri"]
 
 # Unused code fails every build, not only clippy's, so a test that leaves a
 # value it was given unused does not compile.
