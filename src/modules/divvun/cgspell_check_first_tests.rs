@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::cgspell_error_model_tests::{build, bundle, models};
 use crate::modules::cg3::Vislcg3;
+use crate::modules::hfst::att_tests::write_hfstol;
 use crate::modules::{CommandRunner, PipelineValue};
 
 /// An unknown word the acceptor has, one it has in another case, one without a
@@ -162,4 +163,29 @@ fn reports_the_rejected_word(seen: Vec<String>) -> Result<(), String> {
     } else {
         Err(format!("{seen:#?}"))
     }
+}
+
+fn is_an_entry(stream: String) -> Result<(), String> {
+    if stream == "\"<v\\\\u>\"\n\t\"v\\\\u\" <correct>\n" {
+        Ok(())
+    } else {
+        Err(format!("the stream was {stream:?}"))
+    }
+}
+
+// [spec:drt:req:cg3.stream.text/test]
+#[tokio::test]
+async fn a_word_is_checked_as_its_text() -> Result<(), String> {
+    async fn step() -> String {
+        let (dir, context) = bundle();
+        let acceptor = "0\t1\tv\tv\t0\n1\t2\t\\\t\\\t0\n2\t3\tu\tu\t0\n3\t0\n";
+        write_hfstol(&dir.path().join("assets/slash.hfst"), acceptor);
+        let mut args = models("slash.hfst", "one");
+        args["check_first"] = json!({ "type": "bool", "value": true });
+        let cgspell = build(&context, args).await.unwrap();
+        let stream = "\"<v\\\\u>\"\n\t\"v\\\\u\" ?\n".to_string();
+        let output = cgspell.forward(stream.into(), Arc::default()).await;
+        output.unwrap().0.remove(0).try_into_string().unwrap()
+    }
+    is_an_entry(step().await)
 }

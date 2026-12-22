@@ -17,6 +17,7 @@ use divvun_fst::{
 use divvun_runtime_macros::rt_command;
 use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
 
+use crate::util::cg_text::unescape_form;
 use crate::{ast, modules::Error, modules::spell::config::speller_config};
 
 use super::super::{CommandRunner, Context, FstLoader, PipelineValue, PipelineValues};
@@ -483,6 +484,7 @@ pub(super) fn render_stream(
 
 // [spec:drt:sem:divvun.cgspell+1]
 // [spec:drt:req:divvun.cgspell.check-first]
+// [spec:drt:req:cg3.stream.text]
 #[async_trait]
 impl CommandRunner for Cgspell {
     async fn forward(
@@ -493,10 +495,11 @@ impl CommandRunner for Cgspell {
         let input = input.try_into_string()?;
 
         let out = render_stream(&input, |word_form| {
-            if self.check_first && self.is_correct(word_form).unwrap_or(false) {
+            let word = unescape_form(word_form);
+            if self.check_first && self.is_correct(&word).unwrap_or(false) {
                 return format!("\t\"{word_form}\" <correct>\n");
             }
-            do_cgspell(&self.speller, word_form, &self.config)
+            do_cgspell(&self.speller, &word, &self.config)
         })?;
 
         Ok(out.into())

@@ -7,9 +7,7 @@ use divvun_runtime_macros::rt_command;
 
 use hfst::pmatch::PmatchContainer;
 use hfst::pmatch_core::PmatchCore;
-use hfst::pmatch_tokenize::{
-    OutputFormat, TokenizeInputSettings, TokenizeSettings, process_input_stream,
-};
+use hfst::pmatch_tokenize::{OutputFormat, TokenizeSettings};
 
 use crate::ast;
 use crate::util::asset_cache::{AssetCache, cache_get_or_load, cache_peek};
@@ -19,10 +17,11 @@ use super::{AssetBytes, CommandRunner, Context, PipelineValue, PipelineValues};
 
 #[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
 mod lookup;
+mod stream;
 #[cfg(any(feature = "mod-divvun", feature = "mod-speech"))]
 pub(crate) use lookup::{load_lookup, lookup_tags};
 
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 /// The giellacg tokenizer settings divvun-runtime uses — mirrors the C++
 /// `hfst-tokenize --giella-cg` `init_settings()` the old FFI wrapper hard-coded.
 fn giellacg_settings() -> TokenizeSettings {
@@ -66,7 +65,7 @@ fn load_tokenizer_core(
 static CORE_CACHE: std::sync::LazyLock<AssetCache<PmatchCore>> =
     std::sync::LazyLock::new(Default::default);
 
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 /// A run state over an already-loaded tokenizer core, with single-codepoint
 /// tokenization (i.e. `tokenize_multichar == false`). Cheap: it allocates only
 /// this run's scratch — the tables stay in the shared core. The state carries
@@ -79,35 +78,7 @@ fn tokenizer_run_state(core: Arc<PmatchCore>) -> PmatchContainer {
     container
 }
 
-// [spec:drt:sem:hfst.tokenize]
-/// Tokenize a single input string into CG3 (giellacg) output. Drives the same
-/// `process_input_0delim` path the C++ wrapper used (newline-delimited
-/// `match_and_print`, `<STREAMCMD:FLUSH>` on NUL).
-fn run_tokenizer(
-    container: &mut PmatchContainer,
-    settings: &TokenizeSettings,
-    input: &str,
-) -> String {
-    let input_settings = TokenizeInputSettings {
-        superblanks: false,
-        verbose: false,
-        ..TokenizeInputSettings::default()
-    };
-    let mut output: Vec<u8> = Vec::new();
-    let mut msg = std::io::sink();
-    let mut reader = std::io::Cursor::new(input.as_bytes());
-    process_input_stream(
-        container,
-        &mut reader,
-        &mut output,
-        &mut msg,
-        settings,
-        &input_settings,
-    );
-    String::from_utf8_lossy(&output).into_owned()
-}
-
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 /// Tokenizes and analyses text with an HFST pmatch tokenizer, and outputs the
 /// result as a CG3 stream: a cohort for each token, with every analysis the
 /// tokenizer gives it and its weight, in the format of
@@ -207,7 +178,7 @@ impl Tokenize {
             let settings = giellacg_settings();
             let mut container = tokenizer_run_state(worker_core);
 
-            move |input: String| run_tokenizer(&mut container, &settings, &input)
+            move |input: String| stream::tokenize(&mut container, &settings, &input)
         })
         .map_err(crate::modules::Error::wrap)?;
 
@@ -416,7 +387,7 @@ impl Tokenize {
     }
 }
 
-// [spec:drt:sem:hfst.tokenize]
+// [spec:drt:sem:hfst.tokenize+1]
 // [spec:drt:req:hfst.tokenize.ssml+1]
 #[async_trait]
 impl CommandRunner for Tokenize {

@@ -12,6 +12,7 @@ use crate::util::worker::Worker;
 
 use super::{CommandRunner, Context, Error, PipelineValue, PipelineValues};
 
+mod forms;
 mod includes;
 
 // [spec:drt:req:cg3.vislcg3.cache]
@@ -192,7 +193,7 @@ impl Applicator {
         };
 
         match self.grammar.run(input.as_bytes(), &options) {
-            Ok(out) => String::from_utf8(out).ok(),
+            Ok(out) => Some(forms::after_grammar(input, String::from_utf8(out).ok()?)),
             Err(e) => {
                 // The engine names the rule and input a runtime failure came
                 // from; dropping the stream without saying why hides that.
@@ -228,7 +229,7 @@ impl MweSplit {
     /// logging why, or its output is not UTF-8.
     pub fn run(&self, input: &str) -> Option<String> {
         match ::cg3::mwesplit(input.as_bytes()) {
-            Ok(out) => String::from_utf8(out).ok(),
+            Ok(out) => Some(forms::after_split(input, String::from_utf8(out).ok()?)),
             Err(e) => {
                 tracing::error!("CG-3 mwesplit failed on input: {e}");
                 None
@@ -372,7 +373,7 @@ impl std::fmt::Display for Cohort<'_> {
     }
 }
 
-// [spec:drt:req:cg3.stream.iter+1]
+// [spec:drt:req:cg3.stream.iter+2]
 /// Why a line of a CG3 stream did not parse. Each gives the line whole, as it
 /// came.
 #[derive(Debug, thiserror::Error)]
@@ -442,8 +443,8 @@ impl<'a> Output<'a> {
     }
 
     // [spec:drt:def:cg3.stream]
-    // [spec:drt:req:cg3.stream.iter+1]
-    // [spec:drt:syn:cg3.stream.reading]
+    // [spec:drt:req:cg3.stream.iter+2]
+    // [spec:drt:syn:cg3.stream.reading+1]
     // [spec:drt:req:cg3.parse-advances]
     // [spec:drt:req:cg3.reading-depth]
     /// Iterates the stream's blocks in order, skipping empty lines. A line
@@ -477,7 +478,8 @@ impl<'a> Output<'a> {
                                 return Some(Ok(Block::Cohort(cohort)));
                             }
 
-                            let (Some(start), Some(end)) = (x.find("\"<"), x.find(">\"")) else {
+                            let (Some(start), Some(end)) = (x.find("\"<"), forms::form_end(x))
+                            else {
                                 break 'line Some(Err(ParseError::InvalidLine(x.to_string())));
                             };
                             let Some(word_form) = x.get(start + 2..end) else {
@@ -587,7 +589,7 @@ enum TokenizeState {
     EndOfString,
 }
 
-// [spec:drt:syn:cg3.stream.reading]
+// [spec:drt:syn:cg3.stream.reading+1]
 // [spec:drt:req:cg3.parse-advances]
 fn tokenize_tags(input: &str) -> Vec<&str> {
     let mut tokens = Vec::new();
@@ -875,9 +877,10 @@ impl Sentences {
 
 // [spec:drt:req:cg3.sentences.mode+1]
 // [spec:drt:req:cg3.phon-tag]
-fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
+// [spec:drt:req:cg3.stream.text]
+fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> std::borrow::Cow<'a, str> {
     match mode {
-        SentenceMode::SurfaceForm => cohort.word_form,
+        SentenceMode::SurfaceForm => cohort.plain_form(),
         SentenceMode::PhonologicalForm => cohort
             .kept()
             .next()
@@ -887,7 +890,7 @@ fn cohort_text<'a>(cohort: &Cohort<'a>, mode: SentenceMode) -> &'a str {
                     .copied()
                     .find_map(crate::modules::cg3_util::phon_text)
             })
-            .unwrap_or(cohort.word_form),
+            .map_or_else(|| cohort.plain_form(), Into::into),
     }
 }
 
@@ -1416,6 +1419,9 @@ mod phon_tag_tests;
 mod display_tests;
 
 #[cfg(test)]
+mod forms_tests;
+
+#[cfg(test)]
 mod break_before_tests;
 
 #[cfg(test)]
@@ -1581,7 +1587,7 @@ mod trace_tests {
     use super::*;
 
     // [spec:drt:def:cg3.stream.blocks/test]
-    // [spec:drt:req:cg3.stream.iter+1/test]
+    // [spec:drt:req:cg3.stream.iter+2/test]
     /// `;\t…` is CG_LINE group 8 — a reading a rule removed under `--trace`,
     /// not a foreign line. It belongs to its cohort, in stream position.
     #[test]

@@ -1,5 +1,6 @@
 use super::super::{CommandRunner, Context, PipelineValue, PipelineValues};
 use crate::modules::cg3;
+use crate::util::cg_text::{unescape_blank, unescape_form};
 use crate::{ast, modules::Error, util::fluent_loader::FluentLoader};
 use async_trait::async_trait;
 use divvun_runtime_macros::{rt_command, rt_struct};
@@ -401,7 +402,7 @@ struct Cohort {
     errtypes: HashSet<String>, // the error tag(s) of all readings (without leading ampersand)
     coerrtypes: HashSet<String>, // the COERROR error tag(s) of all readings (without leading ampersand)
     added: AddedStatus,
-    pre_blank: String, // blank before cohort, each of its lines unescaped by clean_blank
+    pre_blank: String, // blank before cohort, each of its lines unescaped
     errs: Vec<GrammarErr>,
 }
 
@@ -998,7 +999,7 @@ fn with_casing(fixedcase: bool, input_casing: Casing, input: &str) -> String {
 // [spec:drt:req:divvun.suggest.span.tidy]
 // [spec:drt:req:divvun.suggest-span-cohorts]
 // [spec:drt:req:divvun.suggest.suggestwf-span+3]
-// [spec:drt:req:divvun.suggest.blank-lines+1]
+// [spec:drt:req:divvun.suggest.blank-lines+2]
 fn build_squiggle_replacement(
     r: &Reading,
     err_id: &str,
@@ -1160,37 +1161,6 @@ fn build_squiggle_replacement(
         tracing::debug!("reps sf=\t'{}'\t{},{}", sf, beg, end);
     }
     Some(((beg, end), reps))
-}
-
-// [spec:drt:req:divvun.suggest.blank-lines+1]
-/// The text of one blank line, given its text after the `:` that begins it,
-/// unescaped as libdivvun's `clean_blank` unescapes it. A blank of several
-/// lines is each of its lines unescaped on its own, put together.
-fn clean_blank(raw: &str) -> String {
-    let mut escaped = false;
-    let mut bol = true; // at beginning of line
-    let mut text = String::new();
-    for c in raw.chars() {
-        if bol && c == ':' {
-            bol = false; // skip initial :
-        } else if escaped {
-            if c == 'n' {
-                text.push('\n');
-            } else {
-                text.push(c);
-            }
-            escaped = false;
-        } else if c == '\\' {
-            escaped = true;
-        } else if c != '[' && c != ']' {
-            text.push(c);
-            escaped = false;
-        } else if c == '\n' {
-            text.push(c);
-            bol = true;
-        }
-    }
-    text
 }
 
 // [spec:drt:def:divvun.suggest.error-tags+1]
@@ -1373,7 +1343,7 @@ impl<'a> Suggester<'a> {
     fn run_cg(&self, text: &str) -> String {
         use std::fmt::Write as _;
         let mut out = String::new();
-        let input = cg3::Output::new(text.trim());
+        let input = cg3::Output::new(text);
         for block in input.iter() {
             let Ok(block) = block else { continue };
             match &block {
@@ -1604,8 +1574,9 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:sem:divvun.suggest+3]
     // [spec:drt:req:divvun.suggest.libdivvun-parity+2]
-    // [spec:drt:req:divvun.suggest.blank-lines+1]
+    // [spec:drt:req:divvun.suggest.blank-lines+2]
     // [spec:drt:req:divvun.suggest.added-blank]
+    // [spec:drt:req:divvun.suggest.text]
     fn run_sentence(&self, reader: &str, flush_on: FlushOn) -> Sentence {
         let input = cg3::Output::new(reader);
         let mut sentence = Sentence::default();
@@ -1678,18 +1649,10 @@ impl<'a> Suggester<'a> {
                         }
                     }
                 }
-                cg3::Block::StreamCmd(_text) | cg3::Block::Text(_text) => {
-                    // tracing::debug!("Accumulating text block: {:?}", text);
-                    // raw_blank.push_str(&text);
-
-                    // // Add to sentence text and update position
-                    // let clean = clean_blank(&text);
-                    // sentence.text.push_str(&clean);
-                    // pos += clean.len();
-                }
+                cg3::Block::StreamCmd(_) | cg3::Block::Text(_) => {}
                 cg3::Block::Escaped(escaped) => {
                     tracing::debug!("Accumulating escaped block: {:?}", escaped);
-                    blank.push_str(&clean_blank(escaped));
+                    blank.push_str(&unescape_blank(escaped));
                 }
             }
         }
@@ -1721,9 +1684,10 @@ impl<'a> Suggester<'a> {
 
     // [spec:drt:def:divvun.suggest.error-tags+1]
     // [spec:drt:req:divvun.suggest.per-reading]
+    // [spec:drt:req:cg3.stream.text]
     fn process_cohort(&self, cg_cohort: &cg3::Cohort, pos: usize, pre_blank: String) -> Cohort {
         let mut cohort = Cohort {
-            form: cg_cohort.word_form.to_string(),
+            form: unescape_form(cg_cohort.word_form),
             pos,
             pre_blank,
             ..Default::default()

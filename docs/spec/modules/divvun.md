@@ -9,12 +9,15 @@ builds with `mod-divvun`.
 
 ## divvun.blanktag
 
-> [spec:drt:sem:divvun.blanktag]
+> [spec:drt:sem:divvun.blanktag+1]
 > Running `divvun.blanktag` on a CG-3 stream outputs the stream with each
 > cohort's readings tagged with what the whitespace analyser makes of the
 > blanks around the cohort. For each cohort it looks up one string: the
-> blanks before it and any text lines among them (each blank's text after
-> its `:`, still escaped, run together), then `"<form>"`, then the blanks
+> blanks before it and any text lines among them, run together, each blank
+> as `hfst-tokenize` writes it after its `:`, which the analysers are made
+> for: a newline as `\n` and a carriage return as `\r`, every other
+> character of its text as it is, and a NUL left out; then `"<form>"`, as
+> the stream has it; then the blanks
 > and text after it up to the next cohort, with `__DIVVUN_BOS__` in front
 > of the first cohort's and `__DIVVUN_EOS__` after the last cohort's.
 > Stream commands take no part in the lookup. Each result of the lookup, its
@@ -185,13 +188,22 @@ builds with `mod-divvun`.
 > warning. (What a word-form line that does not parse does is not settled
 > here: see `cg3.parse-advances`.)
 
-> [spec:drt:req:divvun.suggest.blank-lines+1]
+> [spec:drt:req:divvun.suggest.blank-lines+2]
 > `divvun.suggest` MUST unescape each line of a blank on its own, as
 > libdivvun does, and put the lines' texts together in order. A line's text
-> is what follows the `:` that begins it, with the first `:` in it dropped
-> too, `\n` made a newline, any other `\x` made its `x`, a `\` that ends it
-> dropped, and `[` and `]` dropped. That is the blank both in the report's
-> `text` and where a suggestion puts it (`divvun.suggest.span.blanks`).
+> is what follows the `:` that begins it, with the first bare `:` in it
+> dropped too, `\n` made a newline, the other letters of `cg3.stream.text`
+> the characters they stand for, which libdivvun has none of, any other `\x`
+> made its `x`, a `\` that ends it dropped, and a bare `[` or `]` dropped.
+> That is the blank both in the report's `text` and where a suggestion puts
+> it (`divvun.suggest.span.blanks`).
+
+> [spec:drt:req:divvun.suggest.text]
+> In a pipeline that starts with `hfst.tokenize` and whose grammars neither
+> add, remove nor move cohorts, the `text` of the report MUST be the text
+> the pipeline was given, byte for byte, whatever it holds, and `text` from
+> an error's `start` to its `end`, in the unit the report's `encoding`
+> names, MUST be that error's `form`.
 
 > [spec:drt:req:divvun.suggest.added-blank]
 > The blank after an added cohort MUST be in the report's `text`, as

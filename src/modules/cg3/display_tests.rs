@@ -30,7 +30,7 @@ fn written_as_they_came(written: String) -> Result<(), String> {
 
 // [spec:drt:req:cg3.stream.display-total/test]
 // [spec:drt:req:cg3.stream.display+1/test]
-// [spec:drt:req:cg3.stream.iter+1/test]
+// [spec:drt:req:cg3.stream.iter+2/test]
 #[test]
 fn a_bad_reading_comes_before_its_open_cohort() -> Result<(), String> {
     fn step() -> Vec<String> {

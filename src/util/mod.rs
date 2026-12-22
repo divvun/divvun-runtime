@@ -6,6 +6,8 @@
 pub(crate) mod asset_cache;
 pub(crate) mod asset_glob;
 pub(crate) mod asset_path;
+#[cfg(feature = "mod-hfst")]
+pub(crate) mod cg_text;
 /// Fluent message files (`errors-<locale>.ftl`) loaded from a bundle, and
 /// messages looked up in them by locale.
 pub mod fluent_loader;

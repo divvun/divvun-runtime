@@ -90,9 +90,11 @@ impl Phon {
 
     // [spec:drt:sem:speech.phon]
     // [spec:drt:req:cg3.phon-tag]
+    // [spec:drt:req:cg3.stream.text]
     fn process_cohort(&self, cohort: &Cohort) -> Option<String> {
         let reading = cohort.kept().next()?;
-        let mut phon = cohort.word_form;
+        let form = cohort.plain_form();
+        let mut phon = &*form;
         tracing::debug!("Reading tags: {:?}", reading.tags);
         if let Some(cand) = reading
             .tags
@@ -110,7 +112,7 @@ impl Phon {
             tracing::debug!("Found re-analysed surface form: {}", cand);
             phon = &cand[2..cand.len() - 2];
         } else {
-            tracing::debug!("No phon tag found, using word form: {}", cohort.word_form);
+            tracing::debug!("No phon tag found, using word form: {}", form);
         }
 
         let mut model = &self.model;

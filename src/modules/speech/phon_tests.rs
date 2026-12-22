@@ -166,3 +166,31 @@ fn refuses_each_bad_model(seen: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+
+// [spec:drt:req:cg3.stream.text/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_no_break_space_is_looked_up_plain() -> Result<(), String> {
+    async fn step() -> String {
+        let spaced = |assets: &Path| {
+            let symbols = ["1", "@_SPACE_@", "0"].map(String::from).to_vec();
+            write_paths(
+                &assets.join("model.hfstol"),
+                &[(symbols, vec![("TEN", 0.0)])],
+            );
+        };
+        let args = phon_args("model.hfstol", json!({}));
+        let (_dir, bundle) = load_with_assets("speech.phon", args, spaced).await;
+        let bundle = bundle.expect("it loads");
+        let (_, phon) = bundle.command::<Phon>(Some("c")).expect("a speech.phon");
+        phon.process_cg3("\"<1\u{a0}0>\"\n\t\"1 0\" Num\n")
+    }
+    is_ten_with_its_form_kept(step().await)
+}
+
+fn is_ten_with_its_form_kept(stream: String) -> Result<(), String> {
+    if stream == "\"<1\u{a0}0>\"\n\t\"1 0\" Num \"TEN\"phon\n" {
+        Ok(())
+    } else {
+        Err(format!("the stream was {stream:?}"))
+    }
+}

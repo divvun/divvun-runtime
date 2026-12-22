@@ -5,14 +5,15 @@ use super::FlushOn;
 use super::test_support::{no_messages, plain_suggester, spans};
 
 fn unescaped_one_by_one(texts: Vec<String>) -> Result<(), String> {
-    if texts == ["a \nb", "axyzwb", "axnb"] {
+    let escaped = "a[x]:y\r\0\u{b}\u{c}\u{2028}\u{2029}b";
+    if texts == ["a \nb", "axyzwb", "axnb", escaped] {
         Ok(())
     } else {
         Err(format!("the texts were {texts:?}"))
     }
 }
 
-// [spec:drt:req:divvun.suggest.blank-lines+1/test]
+// [spec:drt:req:divvun.suggest.blank-lines+2/test]
 #[tokio::test]
 async fn each_blank_line_is_unescaped_on_its_own() -> Result<(), String> {
     async fn step() -> Vec<String> {
@@ -23,6 +24,7 @@ async fn each_blank_line_is_unescaped_on_its_own() -> Result<(), String> {
             ":x:y\n:z:w\n",
             // A `\` that ends a line escapes nothing on the next.
             ":x\\\n:n\n",
+            ":\\[x\\]\\::y\\r\\0\\v\\f\\L\\P\n",
         ]
         .into_iter()
         .map(|blanks| {
@@ -42,7 +44,7 @@ fn suggested_over_the_blanks(suggestions: Vec<Vec<String>>) -> Result<(), String
     }
 }
 
-// [spec:drt:req:divvun.suggest.blank-lines+1/test]
+// [spec:drt:req:divvun.suggest.blank-lines+2/test]
 #[tokio::test]
 async fn suggestions_take_blanks_unescaped_line_by_line() -> Result<(), String> {
     async fn step() -> Vec<Vec<String>> {

@@ -186,7 +186,7 @@ fn a_later_tab_leaves_depth_and_base_form() -> Result<(), String> {
     tabs_only_lead(step())
 }
 
-// [spec:drt:syn:cg3.stream.reading/test]
+// [spec:drt:syn:cg3.stream.reading+1/test]
 #[test]
 fn readings_are_a_quoted_base_form_and_tags() -> Result<(), String> {
     fn step() -> Vec<Vec<String>> {
@@ -203,4 +203,22 @@ fn readings_are_a_quoted_base_form_and_tags() -> Result<(), String> {
             .collect()
     }
     quoted_base_forms_read(step())
+}
+
+fn holds_the_quote(read: Vec<String>) -> Result<(), String> {
+    if read == ["a>\"b: N", "invalid line"] {
+        Ok(())
+    } else {
+        Err(format!("read {read:?}"))
+    }
+}
+
+// [spec:drt:syn:cg3.stream.reading+1/test]
+#[test]
+fn a_word_form_ends_before_whitespace() -> Result<(), String> {
+    fn step() -> Vec<String> {
+        let stream = "\"<a>\"b>\"\u{a0}<st>\n\t\"a\" N\n\"<a>\"b\n";
+        Output::new(stream).iter().take(16).map(described).collect()
+    }
+    holds_the_quote(step())
 }

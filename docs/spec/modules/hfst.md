@@ -5,14 +5,17 @@ tokenizer into a CG-3 stream, reading SSML in builds that have `mod-ssml`,
 and the lookup the `speech` and `divvun` modules share. The module is in
 builds with `mod-hfst`.
 
-> [spec:drt:sem:hfst.tokenize]
+> [spec:drt:sem:hfst.tokenize+1]
 > Running `hfst.tokenize` on a string tokenizes and analyses it with the
 > command's pmatch tokenizer and gives a string: a CG-3 stream in the format
 > of `hfst-tokenize --giella-cg`, with a cohort for each token holding every
 > analysis the tokenizer gives it, each with its weight, duplicates left
 > out, and no limit on the number of weight classes. The input is matched a
 > code point at a time, not split into the tokenizer's multi-character
-> symbols, and a NUL in it gives a `<STREAMCMD:FLUSH>` line. The command's
+> symbols, and a line at a time, each with the newline that ends it. What
+> lies between tokens is a blank, and the tokens and blanks of a stream hold
+> the whole of the input, written as `cg3.stream.text` says. A NUL is a blank
+> of its own with a `<STREAMCMD:FLUSH>` line after it. The command's
 > `kind` is `cg3`. A built command tokenizes its inputs one at a time, on a
 > worker of its own, keeping a single tokenizer run state across all of
 > them. A value that is not a string fails.

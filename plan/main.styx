@@ -3347,4 +3347,28 @@ children (
             }
         )
     }
+
+    {
+        id grammar-runs
+        title "Grammar runs keep the text they are given, stop when nobody waits, and report in one order"
+        kind @fix
+        children (
+            {
+                id grammar-runs.text
+                title "The text a report gives is the text that went in, with every error where it lies in it"
+                implements {
+                    main ([spec:drt:req:cg3.stream.text] [spec:drt:req:divvun.suggest.text])
+                }
+                deps (modules.hfst modules.cg3 modules.divvun)
+                log (
+                    {
+                        at 2026-12-22T09:24:09.385334Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+                )
+            }
+        )
+    }
 )
