@@ -47,8 +47,8 @@ class PhoneTest {
         }
     }
 
-    // [spec:drt:def:mobile.android/test]
-    // [spec:drt:req:mobile.modules/test]
+    // [spec:drt:def:mobile.android+1/test]
+    // [spec:drt:req:mobile.modules+1/test]
     // [spec:drt:req:java.json/test]
     @Test
     fun theSpellerInAPackagesBoxSuggests() {
@@ -61,7 +61,7 @@ class PhoneTest {
         assertTrue("${suggestion["weight"]}", suggestion["weight"] is Number)
     }
 
-    // [spec:drt:def:mobile.android/test]
+    // [spec:drt:def:mobile.android+1/test]
     /**
      * The bundle's default pipeline cannot load, for want of its grammar or of
      * the module that runs it, and nothing but naming it finds that out.
@@ -74,7 +74,7 @@ class PhoneTest {
         assertTrue(absent.message, absent.message!!.contains("Pipeline 'absent' not found"))
     }
 
-    // [spec:drt:def:mobile.android/test]
+    // [spec:drt:def:mobile.android+1/test]
     @Test
     fun aSpellerChecksOnTwoThreads() {
         val word = """{"index": 0, "word": "viesu", "is_correct": false, "suggestions": [{"value": "viessu", "weight": 1.5}]}"""
@@ -96,7 +96,7 @@ class PhoneTest {
         threads.shutdown()
     }
 
-    // [spec:drt:def:mobile.android/test]
+    // [spec:drt:def:mobile.android+1/test]
     @Test
     fun theLatestInputReplacesTheOneBefore() {
         val threads = Executors.newFixedThreadPool(2)
@@ -114,7 +114,24 @@ class PhoneTest {
         threads.shutdown()
     }
 
-    // [spec:drt:def:mobile.android/test]
+    // [spec:drt:def:mobile.notices.list/test]
+    @Test
+    fun thePackageListsItsNotices() {
+        val notices = Notice.all()
+        assertTrue("${notices.size}", notices.size > 100)
+        for (notice in notices) {
+            assertFalse(notice.name(), notice.text().isEmpty() || notice.licence().isEmpty())
+        }
+        assertEquals(notices.size, notices.distinctBy { it.name() to it.version() }.size)
+        val named = notices.associateBy { it.name() }
+        for (name in listOf("divvun-runtime", "Rust standard library", "XZ Utils (liblzma)", "Java Native Access (JNA)")) {
+            assertTrue(name, named.getValue(name).version().isPresent)
+        }
+        assertEquals("BSD-3-Clause", named.getValue("Zstandard").licence())
+        assertFalse(named.getValue("libffi (in JNA)").version().isPresent)
+    }
+
+    // [spec:drt:def:mobile.android+1/test]
     @Test
     fun theWordAtTheCursor() {
         val words = CursorContext.at("Mun lean oaidnán bo", "azu ja guoli.")

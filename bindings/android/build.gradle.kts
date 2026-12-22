@@ -1,7 +1,7 @@
 // The Android library of the Java binding: the binding's own sources
 // (bindings/java/src/main/java), a `Json` on Android's JSON classes, and the
-// runtime's native library, which `./x build-android` builds and puts in
-// target/android/jniLibs before it runs this.
+// runtime's native library and notices, which `./x build-android` makes and
+// puts in target/android before it runs this.
 plugins {
     id("com.android.library") version "9.2.0"
     `maven-publish`
@@ -35,6 +35,7 @@ android {
         getByName("main") {
             java.directories += "../java/src/main/java"
             jniLibs.directories += "../../target/android/jniLibs"
+            resources.directories += "../../target/android/resources"
         }
         // The bundles the desktop package's tests load.
         getByName("androidTest").assets.directories += "../fixtures"

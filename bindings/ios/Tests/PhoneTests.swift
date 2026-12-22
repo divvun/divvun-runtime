@@ -15,8 +15,8 @@ final class PhoneTests: XCTestCase {
         try .fromBundle(fixture("proofing.pkt.box"), member: member, pipeline: pipeline)
     }
 
-    // [spec:drt:def:mobile.ios/test]
-    // [spec:drt:req:mobile.modules/test]
+    // [spec:drt:def:mobile.ios+1/test]
+    // [spec:drt:req:mobile.modules+1/test]
     func testTheSpellerInABoxSuggests() throws {
         let pipeline = try load("speller").create()
         let output = try pipeline.forward("viesu").json()
@@ -26,7 +26,7 @@ final class PhoneTests: XCTestCase {
         XCTAssertEqual(suggestions.first?["value"] as? String, "viessu")
     }
 
-    // [spec:drt:def:mobile.ios/test]
+    // [spec:drt:def:mobile.ios+1/test]
     /// The bundle's default pipeline cannot load, for want of its grammar or
     /// of the module that runs it, and nothing but naming it finds that out.
     func testOnlyTheNamedPipelineIsLoaded() throws {
@@ -39,7 +39,7 @@ final class PhoneTests: XCTestCase {
         }
     }
 
-    // [spec:drt:def:mobile.ios/test]
+    // [spec:drt:def:mobile.ios+1/test]
     func testASpellerChecksOnTwoThreads() async throws {
         let word = #"{"index": 0, "word": "viesu", "is_correct": false, "suggestions": []}"#
         // `echo` gives its input back: what a speller's pipeline would give.
@@ -55,7 +55,7 @@ final class PhoneTests: XCTestCase {
         }
     }
 
-    // [spec:drt:def:mobile.ios/test]
+    // [spec:drt:def:mobile.ios+1/test]
     func testTheLatestInputReplacesTheOneBefore() async throws {
         // Its first output comes ten seconds after the input.
         let pipeline = try PipelineBundle.fromPath(fixture("trickle")).create()
@@ -70,7 +70,23 @@ final class PhoneTests: XCTestCase {
         XCTAssertNil(cancelled)
     }
 
-    // [spec:drt:def:mobile.ios/test]
+    // [spec:drt:def:mobile.notices.list/test]
+    func testThePackageListsItsNotices() throws {
+        let notices = try Notice.all()
+        XCTAssertGreaterThan(notices.count, 100)
+        for notice in notices {
+            XCTAssertFalse(notice.text.isEmpty || notice.licence.isEmpty, notice.name)
+        }
+        XCTAssertEqual(Set(notices.map(\.id)).count, notices.count)
+        let named = Dictionary(grouping: notices, by: \.name)
+        for name in ["divvun-runtime", "Rust standard library", "XZ Utils (liblzma)", "Zstandard"] {
+            XCTAssertNotNil(named[name]?.first?.version, name)
+        }
+        XCTAssertEqual(named["Zstandard"]?.first?.licence, "BSD-3-Clause")
+        XCTAssertNil(named["Java Native Access (JNA)"])
+    }
+
+    // [spec:drt:def:mobile.ios+1/test]
     func testTheWordAtTheCursor() throws {
         let words = try CursorContext(before: "Mun lean oaidnán bo", after: "azu ja guoli.")
         XCTAssertEqual(words.current, "boazu")

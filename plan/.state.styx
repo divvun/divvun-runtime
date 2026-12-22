@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-14T16:19:13.84952Z
+last_sync_at 2026-12-22T01:35:47.743475Z
 
 rule_versions (
     {id drt:def:bundle, version 0}
@@ -24,8 +24,9 @@ rule_versions (
     {id drt:def:java.cursor-context, version 0}
     {id drt:def:java.pipeline, version 1}
     {id drt:def:java.speller, version 0}
-    {id drt:def:mobile.android, version 0}
-    {id drt:def:mobile.ios, version 0}
+    {id drt:def:mobile.android, version 1}
+    {id drt:def:mobile.ios, version 1}
+    {id drt:def:mobile.notices.list, version 0}
     {id drt:def:module, version 0}
     {id drt:def:module.arg, version 2}
     {id drt:def:module.asset-cache, version 0}
@@ -195,8 +196,9 @@ rule_versions (
     {id drt:req:jq.filter.results, version 0}
     {id drt:req:mobile.android.pages, version 0}
     {id drt:req:mobile.ios.framework, version 0}
-    {id drt:req:mobile.licences, version 0}
-    {id drt:req:mobile.modules, version 0}
+    {id drt:req:mobile.licences, version 1}
+    {id drt:req:mobile.modules, version 1}
+    {id drt:req:mobile.notices, version 0}
     {id drt:req:module.asset-cache.retry, version 0}
     {id drt:req:module.asset-cache.single-flight, version 0}
     {id drt:req:module.asset-cache.weak, version 0}
@@ -428,6 +430,7 @@ derived_priorities (
     {id mobile.java, priority 4, derived_at 2026-12-21T23:17:02.989704Z}
     {id mobile.latest, priority 2, derived_at 2026-12-21T23:17:02.989704Z}
     {id mobile.licences, priority 6, derived_at 2026-12-22T00:07:23.51264Z}
+    {id mobile.notices, priority 7, derived_at 2026-12-22T01:35:47.743475Z}
     {id mobile.packages, priority 5, derived_at 2026-12-21T23:17:02.989704Z}
     {id mobile.swift, priority 4, derived_at 2026-12-21T23:17:02.989704Z}
     {id modules.cg3, priority 1, derived_at 2026-11-21T02:27:17.206996Z}
@@ -1290,7 +1293,18 @@ impl_evidence (
     ), covered_claims (
         {impl_name mobile, rule drt:req:mobile.licences}
     ), rule_versions_seen (
-        {id drt:req:mobile.licences, version 0}
+        {id drt:req:mobile.licences, version 1}
+    )}
+    {id mobile.notices, covered_rules (
+        drt:def:mobile.notices.list
+        drt:req:mobile.notices
+    ), covered_claims (
+        {impl_name java, rule drt:def:mobile.notices.list}
+        {impl_name mobile, rule drt:req:mobile.notices}
+        {impl_name swift, rule drt:def:mobile.notices.list}
+    ), rule_versions_seen (
+        {id drt:def:mobile.notices.list, version 0}
+        {id drt:req:mobile.notices, version 0}
     )}
     {id mobile.packages, covered_rules (
         drt:def:mobile.android
@@ -1305,11 +1319,11 @@ impl_evidence (
         {impl_name mobile, rule drt:req:mobile.ios.framework}
         {impl_name mobile, rule drt:req:mobile.modules}
     ), rule_versions_seen (
-        {id drt:def:mobile.android, version 0}
-        {id drt:def:mobile.ios, version 0}
+        {id drt:def:mobile.android, version 1}
+        {id drt:def:mobile.ios, version 1}
         {id drt:req:mobile.android.pages, version 0}
         {id drt:req:mobile.ios.framework, version 0}
-        {id drt:req:mobile.modules, version 0}
+        {id drt:req:mobile.modules, version 1}
     )}
     {id mobile.swift, covered_rules (
         drt:def:swift.cursor-context

@@ -8,10 +8,11 @@
 // `./x test-ios` and `./x test-android` build them and run the packages' tests
 // on a simulator and on a connected device or emulator.
 
-import { bold, cyan, dim, yellow } from "jsr:@std/fmt@1/colors";
+import { bold, cyan, dim } from "jsr:@std/fmt@1/colors";
 import * as path from "jsr:@std/path@1";
 import { crateVersion } from "./fieldbook.ts";
-import { cratesOf, withoutGpl } from "./licences.ts";
+import { agreed, type Crate, cratesOf, withoutGpl } from "./licences.ts";
+import { androidNotices, crateNotices, type Notice, type Package, standardNotices, written } from "./notices.ts";
 import { exec, getEnvVars, getRustflags } from "./util.ts";
 
 const root = path.join(import.meta.dirname ?? "", "..");
@@ -23,6 +24,8 @@ const ANDROID_TARGET = "aarch64-linux-android";
 // The library's name, and the name of the framework and its Swift module.
 const LIBRARY = "libdivvun_runtime";
 const FRAMEWORK = "DivvunRuntime";
+// The file of notices, in the framework and in the AAR's Java resources.
+const NOTICES = "notices.json";
 
 function mb(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(2)} MB`;
@@ -58,7 +61,7 @@ async function emptied(...dir: string[]): Promise<string> {
   return at;
 }
 
-// [spec:drt:req:mobile.modules]
+// [spec:drt:req:mobile.modules+1]
 /**
  * The runtime's features in a phone package: the C ABI over the modules a
  * bundle's `speller` pipeline uses, which are in every build, and with
@@ -69,27 +72,46 @@ function features(grammar: boolean): string[] {
   return ["--no-default-features", "--features", names];
 }
 
-// [spec:drt:req:mobile.licences]
+/** The crates the library built for `target` links. */
+async function linkedCrates(target: string, grammar: boolean): Promise<Crate[]> {
+  // Procedural macros run in the compiler, and are not linked.
+  return cratesOf(await read([
+    "cargo", "tree", "--locked", "-p", "divvun-runtime", ...features(grammar), "--target", target,
+    "--edges", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}|{l}|{r}",
+  ]));
+}
+
+// [spec:drt:req:mobile.licences+1]
 /**
  * Fails if the library built for `target` links a crate that can be used only
- * under a GPL, LGPL or AGPL. With `grammar`, which adds such crates, it says
- * which they are instead.
+ * under a GPL, LGPL or AGPL.
  */
 async function checkLicences(target: string, grammar: boolean) {
-  // Procedural macros run in the compiler, and are not linked.
-  const crates = cratesOf(await read([
-    "cargo", "tree", "--locked", "-p", "divvun-runtime", ...features(grammar), "--target", target,
-    "--edges", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}|{l}",
-  ]));
-  const refused = crates.filter(({ licence }) => !withoutGpl(licence))
-    .map(({ name, licence }) => `  ${name}: ${licence || "no licence given"}`);
-  if (refused.length === 0) {
-    console.log(dim(`${crates.length} crates linked for ${target}, none under a GPL, LGPL or AGPL`));
-    return;
+  const crates = await linkedCrates(target, grammar);
+  const refused = crates.filter(({ name, licence, repository }) =>
+    !agreed(name.split(" ")[0], repository) && !withoutGpl(licence)
+  ).map(({ name, licence }) => `  ${name}: ${licence || "no licence given"}`);
+  if (refused.length > 0) {
+    throw new Error(`linked for ${target} under a GPL, LGPL or AGPL:\n${refused.join("\n")}`);
   }
-  const found = `linked for ${target} under a GPL, LGPL or AGPL:\n${refused.join("\n")}`;
-  if (!grammar) throw new Error(found);
-  console.log(yellow(found));
+  console.log(dim(`${crates.length} crates linked for ${target}, none used under a GPL, LGPL or AGPL`));
+}
+
+// [spec:drt:req:mobile.notices]
+/** The notices of what the library built for `target` links, and of `others`. */
+async function notices(target: string, grammar: boolean, others: Notice[] = []): Promise<string> {
+  const { packages }: { packages: Package[] } = JSON.parse(
+    await read(["cargo", "metadata", "--locked", "--format-version", "1"]),
+  );
+  const crates = (await linkedCrates(target, grammar)).flatMap((crate) => {
+    const [name, version] = crate.name.split(" ");
+    const found = packages.filter((p) => p.name === name && `v${p.version}` === version);
+    if (found.length !== 1) throw new Error(`${found.length} packages are ${crate.name}`);
+    return crateNotices(found[0]);
+  });
+  const sysroot = path.dirname(path.dirname(await read(["rustup", "which", "rustc"])));
+  const version = (await read(["cargo", "--version"])).split(" ")[1];
+  return written([...crates, ...standardNotices(sysroot, target, version), ...others]);
 }
 
 function cargoEnv(target: string): Record<string, string> {
@@ -153,15 +175,17 @@ ${entries}\t<key>CFBundleSupportedPlatforms</key>
 `;
 }
 
-// [spec:drt:def:mobile.ios]
+// [spec:drt:def:mobile.ios+1]
 // [spec:drt:req:mobile.ios.framework]
 /**
  * Builds the framework for `slice` in `dir`: the runtime's static library and
- * the Swift sources of bindings/swift, linked into one dynamic library that
- * exports the Swift module alone. Its symbols go beside it.
+ * the Swift sources of bindings/swift and bindings/ios, linked into one dynamic
+ * library that exports the Swift module alone. Its symbols go beside it.
  */
 async function framework(slice: Slice, dir: string, version: string, grammar: boolean) {
   step(`${FRAMEWORK}.framework for ${slice.target}`);
+  // Before the library, which takes minutes to build.
+  const listed = await notices(slice.target, grammar);
   await exec([
     "cargo", "rustc", "-p", "divvun-runtime", "--lib", "--profile", "phone", "--locked",
     "--target", slice.target, "--crate-type", "staticlib", ...features(grammar),
@@ -178,10 +202,12 @@ async function framework(slice: Slice, dir: string, version: string, grammar: bo
     path.join(libs, `${LIBRARY}.a`),
   );
 
-  const sources: string[] = [];
   const swift = path.join(root, "bindings/swift/Sources");
-  for await (const entry of Deno.readDir(path.join(swift, FRAMEWORK))) {
-    if (entry.name.endsWith(".swift")) sources.push(path.join(swift, FRAMEWORK, entry.name));
+  const sources: string[] = [];
+  for (const from of [path.join(swift, FRAMEWORK), path.join(root, "bindings/ios/Sources")]) {
+    for await (const entry of Deno.readDir(from)) {
+      if (entry.name.endsWith(".swift")) sources.push(path.join(from, entry.name));
+    }
   }
   // Linked beside the framework, not in it, since the compiler puts the
   // library's .dSYM next to it.
@@ -218,6 +244,7 @@ async function framework(slice: Slice, dir: string, version: string, grammar: bo
   if (exported.length > 0) {
     throw new Error(`the framework exports more than Swift: ${exported.slice(0, 5).join(", ")}`);
   }
+  await Deno.writeTextFile(path.join(at, NOTICES), listed);
   await exec(["xcrun", "strip", "-x", "-S", linked, "-o", path.join(at, FRAMEWORK)]);
   await exec(["codesign", "--force", "--sign", "-", at]);
 }
@@ -250,7 +277,7 @@ export async function showingC(packaged: string): Promise<string[]> {
   return found;
 }
 
-// [spec:drt:def:mobile.ios]
+// [spec:drt:def:mobile.ios+1]
 export async function buildIos(grammar: boolean): Promise<string> {
   if (Deno.build.os !== "darwin") {
     throw new Error("the iOS package is built on macOS, with Xcode");
@@ -305,7 +332,7 @@ async function simulator(major: string): Promise<string> {
   throw new Error(`no iPhone simulator with iOS ${major}`);
 }
 
-// [spec:drt:def:mobile.ios/test]
+// [spec:drt:def:mobile.ios+1/test]
 export async function testIos(grammar: boolean, udid?: string) {
   const packaged = await buildIos(grammar);
   const id = udid ?? await simulator(IOS_MINIMUM.split(".")[0]);
@@ -372,7 +399,7 @@ export function unalignedSegments(headers: string): string[] {
   return segments.filter((line) => Number(line.trim().split(/\s+/).at(-1)) < 0x4000);
 }
 
-// [spec:drt:def:mobile.android]
+// [spec:drt:def:mobile.android+1]
 // [spec:drt:req:mobile.android.pages]
 /** Builds the native library, then runs `tasks` of the Android project. */
 async function android(grammar: boolean, tasks: string[]): Promise<string> {
@@ -380,6 +407,18 @@ async function android(grammar: boolean, tasks: string[]): Promise<string> {
   await checkLicences(ANDROID_TARGET, grammar);
   const out = await emptied("android");
   const home = ndk();
+  const resources = path.join(out, "resources/no/divvun/runtime");
+  await Deno.mkdir(resources, { recursive: true });
+  const gradle = await Deno.readTextFile(path.join(root, "bindings/android/build.gradle.kts"));
+  const revision = /^Pkg\.Revision = (.+)$/m.exec(
+    await Deno.readTextFile(path.join(home, "source.properties")),
+  );
+  if (!revision) throw new Error(`${home} does not say its version`);
+  await Deno.writeTextFile(
+    path.join(resources, NOTICES),
+    await notices(ANDROID_TARGET, grammar, androidNotices(gradle, revision[1])),
+  );
+
   step(`${LIBRARY}.so for ${ANDROID_TARGET}`);
   await exec([
     "cargo", "ndk", "-t", "arm64-v8a", "-P", ANDROID_MINIMUM, "rustc",
@@ -428,7 +467,7 @@ export async function buildAndroid(grammar: boolean) {
   await android(grammar, ["lintRelease", "assembleRelease"]);
 }
 
-// [spec:drt:def:mobile.android/test]
+// [spec:drt:def:mobile.android+1/test]
 export async function testAndroid(grammar: boolean) {
   await android(grammar, ["lintRelease", "assembleRelease", "connectedDebugAndroidTest"]);
 }

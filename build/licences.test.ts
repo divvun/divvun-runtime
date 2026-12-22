@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { cratesOf, withoutGpl } from "./licences.ts";
+import { agreed, cratesOf, withoutGpl } from "./licences.ts";
 
-// [spec:drt:req:mobile.licences/test]
+// [spec:drt:req:mobile.licences+1/test]
 function onlyALicenceWithNoWayRoundTheGplIsRefused() {
   const free = [
     "MIT",
@@ -28,16 +28,29 @@ function onlyALicenceWithNoWayRoundTheGplIsRefused() {
   assertThrows(() => withoutGpl("MIT Apache-2.0"));
 }
 
-// [spec:drt:req:mobile.licences/test]
+// [spec:drt:req:mobile.licences+1/test]
 function eachCrateOfATreeIsListedOnce() {
-  const tree = "zstd v1.0.0|MIT\ncffi v0.2.0 (https://github.com/x)|Apache-2.0 OR MIT\n" +
-    "zstd v1.0.0|MIT (*)\nbare v1.0.0|\n";
+  const tree = "zstd v1.0.0|MIT|https://z\ncffi v0.2.0 (https://github.com/x)|Apache-2.0 OR MIT|https://x\n" +
+    "zstd v1.0.0|MIT|https://z (*)\nbare v1.0.0||\n";
   assertEquals(cratesOf(tree), [
-    { name: "bare v1.0.0", licence: "" },
-    { name: "cffi v0.2.0 (https://github.com/x)", licence: "Apache-2.0 OR MIT" },
-    { name: "zstd v1.0.0", licence: "MIT" },
+    { name: "bare v1.0.0", licence: "", repository: "" },
+    { name: "cffi v0.2.0 (https://github.com/x)", licence: "Apache-2.0 OR MIT", repository: "https://x" },
+    { name: "zstd v1.0.0", licence: "MIT", repository: "https://z" },
   ]);
 }
 
+// [spec:drt:req:mobile.licences+1/test]
+function divvunsOwnLicenceIsForItsCratesAlone() {
+  const cg3 = "https://github.com/divvun/cg3-rs";
+  const hfst = "https://github.com/divvun/hfst-rs";
+  assertEquals([agreed("cg3", cg3), agreed("hfst", hfst), agreed("hfst-openfst", hfst)], [true, true, true]);
+  assertEquals([agreed("cg3-cli", cg3), agreed("cg3", "https://example.org"), agreed("cg3", null)], [
+    false,
+    false,
+    false,
+  ]);
+}
+
+Deno.test(divvunsOwnLicenceIsForItsCratesAlone);
 Deno.test(onlyALicenceWithNoWayRoundTheGplIsRefused);
 Deno.test(eachCrateOfATreeIsListedOnce);

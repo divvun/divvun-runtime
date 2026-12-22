@@ -3322,7 +3322,7 @@ children (
                         [spec:drt:req:mobile.ios.framework]
                         [spec:drt:def:mobile.android]
                         [spec:drt:req:mobile.android.pages]
-                        [spec:drt:req:mobile.modules]
+                        [spec:drt:req:mobile.modules+1]
                     )
                 }
                 deps (mobile.swift mobile.java)
@@ -3332,9 +3332,20 @@ children (
                 id mobile.licences
                 title "Phone packages link no crate under a GPL, and their builds check it"
                 implements {
-                    mobile ([spec:drt:req:mobile.licences])
+                    mobile ([spec:drt:req:mobile.licences+1])
                 }
                 deps (mobile.packages)
+            }
+
+            {
+                id mobile.notices
+                title "Phone packages carry the notices of what they link"
+                implements {
+                    java ([spec:drt:def:mobile.notices.list])
+                    mobile ([spec:drt:req:mobile.notices])
+                    swift ([spec:drt:def:mobile.notices.list])
+                }
+                deps (mobile.licences)
             }
         )
     }

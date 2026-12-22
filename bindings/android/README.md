@@ -49,8 +49,22 @@ take a new version of a package, make a speller of it and close the old one;
 closing waits for the checks still running, and cancels those it can.
 
 The library holds the runtime's `spell` module. One built with
-`./x build-android --grammar` runs grammar checkers' pipelines as well, and
-holds code under the GPL.
+`./x build-android --grammar` runs grammar checkers' pipelines as well.
+
+## Notices
+
+`Notice.all()` gives everything linked into the library, and JNA, with the
+licence each is used under and that licence's text, for the app to show: most
+of those licences ask for that.
+
+```kotlin
+for (notice in Notice.all()) {
+    println("${notice.name()} ${notice.version().orElse("")}: ${notice.licence()}")
+}
+```
+
+The same list is the Java resource `/no/divvun/runtime/notices.json`, an array
+of objects with `name`, `version`, `licence`, `url` and `text`.
 
 ## What it depends on
 
@@ -68,8 +82,9 @@ gives, such as `Map` and `List`.
 ```
 
 Both need the Android SDK (`ANDROID_HOME`) with an NDK of version 28 or later,
-[cargo-ndk](https://github.com/bbqsrc/cargo-ndk), JDK 17 or later, and the Rust
-target `aarch64-linux-android`. To publish the library to a Maven repository
+[cargo-ndk](https://github.com/bbqsrc/cargo-ndk), JDK 17 or later, the Rust
+target `aarch64-linux-android`, and the component `rust-src`, which has the
+standard library's licences. To publish the library to a Maven repository
 of the machine's own, which an app can then depend on:
 
 ```sh

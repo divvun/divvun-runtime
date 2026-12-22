@@ -11,8 +11,8 @@ specs ({
         {name java, languages (@java @kotlin),
             include (bindings/java/src/**/*.java bindings/android/src/**/*.java bindings/android/src/**/*.kt)}
         {name swift, languages (@swift),
-            include (bindings/swift/Sources/**/*.swift bindings/swift/Tests/**/*.swift bindings/ios/Tests/**/*.swift)}
+            include (bindings/swift/Sources/**/*.swift bindings/swift/Tests/**/*.swift bindings/ios/Sources/**/*.swift bindings/ios/Tests/**/*.swift)}
         {name mobile, languages (@typescript),
-            include (build/mobile.ts build/mobile.test.ts build/licences.ts build/licences.test.ts)}
+            include (build/mobile.ts build/mobile.test.ts build/licences.ts build/licences.test.ts build/notices.ts build/notices.test.ts)}
     )
 })

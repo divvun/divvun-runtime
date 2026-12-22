@@ -42,8 +42,22 @@ of it and let go of the old one; checks still running keep the old one until
 they end.
 
 The package holds the runtime's `spell` module. One built with
-`./x build-ios --grammar` runs grammar checkers' pipelines as well, and holds
-code under the GPL.
+`./x build-ios --grammar` runs grammar checkers' pipelines as well.
+
+## Notices
+
+`Notice.all()` gives everything linked into the package, with the licence it
+is used under and that licence's text, for the app to show: most of those
+licences ask for that.
+
+```swift
+List(try Notice.all()) { notice in
+    NavigationLink(notice.id) { ScrollView { Text(notice.text) } }
+}
+```
+
+The same list is `notices.json` in the framework, an array of objects with
+`name`, `version`, `licence`, `url` and `text`.
 
 ## In an app with a keyboard extension
 
@@ -59,6 +73,7 @@ depends on it, Xcode puts it nowhere, and the keyboard fails to start.
 ./x test-ios    # and test it on a simulator
 ```
 
-Both need Xcode 26 or later, and the Rust targets `aarch64-apple-ios` and
-`aarch64-apple-ios-sim`. An app can depend on `target/ios/DivvunRuntime` by its
+Both need Xcode 26 or later, the Rust targets `aarch64-apple-ios` and
+`aarch64-apple-ios-sim`, and the component `rust-src`, which has the standard
+library's licences. An app can depend on `target/ios/DivvunRuntime` by its
 path. The API is that of `bindings/swift`, whose sources this builds.
