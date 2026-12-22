@@ -36,7 +36,7 @@ fn giellacg_settings() -> TokenizeSettings {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model+1]
+// [spec:drt:req:hfst.tokenize.model+2]
 /// Load a pmatch (`.pmhfst`) tokenizer archive, whose tables, nearly all of
 /// it, are read where they lie for as long as the core lives. What comes back
 /// is the core: everything fixed at load, `Send + Sync`, and shareable by `Arc`
@@ -91,7 +91,7 @@ impl super::FstLoader for Archive {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model+1]
+// [spec:drt:req:hfst.tokenize.model+2]
 /// Process-wide cache of loaded tokenizer cores, keyed by
 /// [`Context::file_identity`]. A `Context`-level cache would miss the point:
 /// every pipeline handle owns its own `Context` over the same bundle, so
@@ -100,6 +100,10 @@ impl super::FstLoader for Archive {
 /// uses it.
 static CORE_CACHE: std::sync::LazyLock<AssetCache<PmatchCore>> =
     std::sync::LazyLock::new(Default::default);
+
+/// The `max_word_length` of a command that is given none. No word is as long,
+/// and the slowest tokenizer published takes under a second for one that is.
+const MAX_WORD_LENGTH: usize = 250;
 
 // [spec:drt:sem:hfst.tokenize+1]
 /// A run state over an already-loaded tokenizer core, with single-codepoint
@@ -135,6 +139,13 @@ fn tokenizer_run_state(core: Arc<PmatchCore>) -> PmatchContainer {
 /// `cg3.sentences` turns these tags into instructions for `speech.tts`.
 ///
 /// `model_path` names the tokenizer, a `.pmhfst` file in the bundle's assets.
+///
+/// A run of more than `max_word_length` characters without whitespace, 250
+/// when it is left out, is not tokenized: it stays in the text, no error is
+/// found in it, and what stands before and after it is analysed as if a
+/// sentence ended there. The time some tokenizers take grows with the cube of
+/// a word's length, so that without a limit one long string of letters, which
+/// is no word, holds up every input after it.
 #[derive(facet::Facet)]
 pub struct Tokenize {
     #[facet(opaque)]
@@ -148,19 +159,21 @@ pub struct Tokenize {
     worker: Worker<String, String>,
 }
 
-// [spec:drt:req:hfst.tokenize.model+1]
+// [spec:drt:req:hfst.tokenize.model+2]
+// [spec:drt:req:hfst.tokenize.max-word-length]
 #[rt_command(
     module = "hfst",
     name = "tokenize",
     output = "String",
     kind = "cg3",
-    args = [model_path = "Path"]
+    args = [model_path = "Path", max_word_length? = "Int"]
 )]
 impl Tokenize {
-    /// Builds the command from its `model_path` argument, loading the
-    /// tokenizer or sharing one already loaded from the same file, and starts
-    /// the worker thread it runs on. Fails if the argument is missing or the
-    /// file is not a tokenizer that loads.
+    /// Builds the command from its `model_path` and optional
+    /// `max_word_length` arguments, loading the tokenizer or sharing one
+    /// already loaded from the same file, and starts the worker thread it runs
+    /// on. Fails if `model_path` is missing or not a tokenizer that loads, or
+    /// `max_word_length` is not a whole number above 0.
     pub async fn new(
         context: Arc<Context>,
         mut kwargs: HashMap<String, ast::Arg>,
@@ -174,6 +187,16 @@ impl Tokenize {
                 crate::modules::Error::msg("model_path missing")
                     .at("pipeline.json", "/args/model_path")
             })?;
+        let max_word_length = match kwargs.remove("max_word_length").and_then(|x| x.value) {
+            None => MAX_WORD_LENGTH,
+            Some(value) => (value.try_as_int())
+                .and_then(|length| usize::try_from(length).ok())
+                .filter(|length| *length > 0)
+                .ok_or_else(|| {
+                    crate::modules::Error::msg("max_word_length is not a whole number above 0")
+                        .at("pipeline.json", "/args/max_word_length")
+                })?,
+        };
         let identity = context.file_identity(&model_path)?;
         let core = match cache_peek(&CORE_CACHE, &identity) {
             Some(core) => {
@@ -219,7 +242,7 @@ impl Tokenize {
             let mut container = tokenizer_run_state(worker_core);
 
             move |input: String, awaited| {
-                stream::tokenize(&mut container, &settings, &input, awaited)
+                stream::tokenize(&mut container, &settings, max_word_length, &input, awaited)
             }
         })
         .map_err(crate::modules::Error::wrap)?;

@@ -139,7 +139,7 @@ async fn tokens_become_cohorts_of_weighted_analyses() -> Result<(), String> {
     cohorts_of_weighted_analyses(step().await)
 }
 
-// [spec:drt:req:hfst.tokenize.model+1/test]
+// [spec:drt:req:hfst.tokenize.model+2/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
     async fn step() -> Vec<[String; 2]> {
@@ -202,4 +202,36 @@ async fn what_ends_a_line_or_blank_is_escaped() -> Result<(), String> {
         streams
     }
     every_character_is_in_the_stream(step().await)
+}
+
+fn each_is_located_at_the_limit(helps: Vec<String>) -> Result<(), String> {
+    let located = "at pipeline.json:/args/max_word_length";
+    if helps.len() == 3 && helps.iter().all(|help| help == located) {
+        Ok(())
+    } else {
+        Err(format!("the helps were {helps:?}"))
+    }
+}
+
+// [spec:drt:req:hfst.tokenize.max-word-length/test]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_length_is_a_number_above_0() -> Result<(), String> {
+    async fn step() -> Vec<String> {
+        let (_dir, bundle) = load("string", model("tok.pmhfst")).await;
+        let context = Arc::clone(bundle.unwrap().context());
+        let mut helps = Vec::new();
+        for (kind, value) in [
+            ("int", json!(0)),
+            ("int", json!(-1)),
+            ("string", json!("9")),
+        ] {
+            let mut args = model("tok.pmhfst");
+            args["max_word_length"] = json!({ "type": kind, "value": value });
+            let built = Tokenize::new(Arc::clone(&context), serde_json::from_value(args).unwrap());
+            let error = built.await.err().expect("building fails");
+            helps.push(error.help().map(|h| h.to_string()).unwrap_or_default());
+        }
+        helps
+    }
+    each_is_located_at_the_limit(step().await)
 }

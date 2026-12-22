@@ -26,8 +26,22 @@ builds with `mod-hfst`.
 > input that has not been started (`module.worker.abandoned`). An input that
 > is waited for gives what it would if no other had been cancelled.
 
-> [spec:drt:req:hfst.tokenize.model+1]
-> `hfst.tokenize` MUST take one argument, `model_path`, the path of a pmatch
+> [spec:drt:req:hfst.tokenize.max-word-length]
+> `hfst.tokenize` MUST leave each run of more than `max_word_length`
+> characters without whitespace untokenized: it is a blank, whole and
+> written as `cg3.stream.text` says, with a `<STREAMCMD:FLUSH>` line after it,
+> so that it stays in a report's text and no error covers it, and the text on
+> either side is tokenized as it is beside whitespace. A character is a code
+> point, so that a combining mark counts as one, as the tokenizer takes a step
+> for each. A run of `max_word_length` characters or fewer is tokenized as it
+> would be without the limit. `max_word_length` is an optional argument, 250
+> when it is left out, and one that is not a whole number above 0 MUST fail
+> building the command with an error located at `/args/max_word_length`. The
+> limit is there because the time a tokenizer takes can grow with the cube of
+> a word's length: Greenlandic's takes 0.7 s for 250 letters and 5 s for 500.
+
+> [spec:drt:req:hfst.tokenize.model+2]
+> `hfst.tokenize` MUST take an argument `model_path`, the path of a pmatch
 > tokenizer archive (`.pmhfst`) among the bundle's assets, and MUST load the
 > tokenizer while the command is built, off the pipeline's async threads, so
 > that a file that cannot be read or does not load as a tokenizer fails

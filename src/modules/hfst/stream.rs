@@ -18,11 +18,15 @@ const NONMATCHING: &str = "@_NONMATCHING_@";
 
 // [spec:drt:sem:hfst.tokenize+1]
 // [spec:drt:req:hfst.tokenize.abandoned]
-/// The stream of `text`, matched a line at a time. It ends before the first
-/// line that starts when `awaited` says that nobody waits for it.
+// [spec:drt:req:hfst.tokenize.max-word-length]
+/// The stream of `text`, matched a line at a time, with every run of more than
+/// `max_word_length` characters without whitespace left as a blank. It ends
+/// before the first line that starts when `awaited` says that nobody waits for
+/// it.
 pub(super) fn tokenize(
     container: &mut PmatchContainer,
     settings: &TokenizeSettings,
+    max_word_length: usize,
     text: &str,
     awaited: &dyn Fn() -> bool,
 ) -> String {
@@ -33,8 +37,15 @@ pub(super) fn tokenize(
             Some(line) => (line, true),
             None => (line, false),
         };
-        if !line.is_empty() {
-            tokenize_line(container, settings, line, &mut stream);
+        for (part, overlong) in parts(line, max_word_length) {
+            if overlong {
+                // The flush keeps a rule from an error over the words on
+                // either side, which would be one over this too.
+                let blank = escape_blank(part);
+                let _ = writeln!(stream, ":{blank}\n<STREAMCMD:FLUSH>");
+            } else {
+                tokenize_part(container, settings, part, &mut stream);
+            }
         }
         if flushes {
             stream.push_str(":\\0\n<STREAMCMD:FLUSH>\n");
@@ -43,17 +54,36 @@ pub(super) fn tokenize(
     stream
 }
 
+// [spec:drt:req:hfst.tokenize.max-word-length]
+/// `line` in parts: each run of more than `max` characters without
+/// whitespace, with true, and what lies before, between and after those.
+fn parts(line: &str, max: usize) -> Vec<(&str, bool)> {
+    let mut parts = Vec::new();
+    let (mut rest_from, mut at) = (0, 0);
+    for piece in line.split_inclusive(char::is_whitespace) {
+        let run = piece.trim_end_matches(char::is_whitespace);
+        if run.chars().nth(max).is_some() {
+            parts.extend([(&line[rest_from..at], false), (run, true)]);
+            rest_from = at + run.len();
+        }
+        at += piece.len();
+    }
+    parts.push((&line[rest_from..], false));
+    parts.retain(|(part, _)| !part.is_empty());
+    parts
+}
+
 // [spec:drt:sem:hfst.tokenize+1]
 // [spec:drt:req:cg3.stream.text]
-/// Adds the cohorts and blanks of `line` to `stream`.
-fn tokenize_line(
+/// Adds the cohorts and blanks of `part`, all or some of a line, to `stream`.
+fn tokenize_part(
     container: &mut PmatchContainer,
     settings: &TokenizeSettings,
-    line: &str,
+    part: &str,
     stream: &mut String,
 ) {
     let mut token_number = 1;
-    for readings in container.locate(line, settings.time_cutoff, INFINITE_WEIGHT) {
+    for readings in container.locate(part, settings.time_cutoff, INFINITE_WEIGHT) {
         if let [blank] = readings.as_slice()
             && blank.output == NONMATCHING
         {

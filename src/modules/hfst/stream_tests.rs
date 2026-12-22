@@ -39,7 +39,13 @@ fn an_unawaited_text_is_tokenized_no_further() -> Result<(), String> {
         let awaited = || lines.replace(lines.get() + 1) < 2;
         let mut container = tokenizer_run_state(core);
         let settings = giellacg_settings();
-        stream::tokenize(&mut container, &settings, &"cat\n".repeat(5), &awaited)
+        stream::tokenize(
+            &mut container,
+            &settings,
+            MAX_WORD_LENGTH,
+            &"cat\n".repeat(5),
+            &awaited,
+        )
     }
     holds_two_lines(step())
 }
