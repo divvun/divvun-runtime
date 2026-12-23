@@ -414,6 +414,7 @@ derived_priorities (
     {id hardening.modules.cg3-display, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.cg3-external, priority 3, derived_at 2026-12-03T09:59:17.478128Z}
     {id hardening.modules.cg3-include, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.modules.cg3-shared-readings, priority 0, derived_at 2026-12-23T21:52:44.250964Z}
     {id hardening.modules.cg3-tag-hash, priority 0, derived_at 2026-12-09T14:24:31.436137Z}
     {id hardening.modules.is-correct-input, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.normalize-tags, priority 0, derived_at 2026-12-03T23:08:54.819387Z}
@@ -542,6 +543,7 @@ assertions (
     {id tests.shape.round2-crate, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:42:58.817046Z}
     {id tests.shape.round2-tests, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:41:14.409241Z}
     {id tests.ts-api, kind @complete, author "brendan@necessary.nu", at 2026-12-04T10:23:14.085069Z}
+    {id hardening.modules.cg3-shared-readings, kind @doing, author "brendan@necessary.nu", at 2026-12-23T19:17:42.242714Z}
 )
 
 impl_evidence (

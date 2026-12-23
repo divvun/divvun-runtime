@@ -2040,6 +2040,20 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.cg3-shared-readings
+                        title "A grammar rule that lists a reading twice does not crash the run"
+                        kind @fix
+                        log (
+                            {
+                                at 2026-12-23T19:17:42.242714Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
                 )
             }
 

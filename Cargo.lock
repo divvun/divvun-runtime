@@ -844,7 +844,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 [[package]]
 name = "cg3"
 version = "0.5.0"
-source = "git+https://github.com/divvun/cg3-rs#40d846d36535db4dd5b97d1d1835b0e450b86963"
+source = "git+https://github.com/divvun/cg3-rs#4c4e0467eea2e2a677024975b6afa135461ee1c9"
 dependencies = [
  "ariadne 0.6.0",
  "bitflags 2.13.2",
