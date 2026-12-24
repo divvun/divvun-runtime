@@ -6,7 +6,7 @@ there is nothing else to install.
 
 ```kotlin
 dependencies {
-    implementation("no.divvun:divvun-runtime-android:0.4.0")
+    implementation("no.divvun:divvun-runtime-android:0.4.1")
 }
 ```
 

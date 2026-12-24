@@ -2091,6 +2091,20 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.speller-lexicon-symbols
+                        title "The speller accepts every word its lexicon spells with marks apart or with letters of several characters"
+                        kind @fix
+                        log (
+                            {
+                                at 2026-12-24T02:09:52.446342Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
                 )
             }
 

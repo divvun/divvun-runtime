@@ -36,7 +36,7 @@ libdir=/path/to/divvun-runtime/target/release
 
 Name: divvun-runtime
 Description: Divvun Runtime
-Version: 0.4.0
+Version: 0.4.1
 Libs: -L${libdir} -ldivvun_runtime
 ```
 
