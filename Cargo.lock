@@ -1454,7 +1454,7 @@ dependencies = [
 [[package]]
 name = "divvun-fst"
 version = "1.0.0-beta.13"
-source = "git+https://github.com/divvun/divvunspell#cc8c04a344ab15d7eb9cc33e882f25e287a93788"
+source = "git+https://github.com/divvun/divvunspell#e1520dc502be4062e49d2e43d6ff6b1fc317fb0f"
 dependencies = [
  "box-format",
  "byteorder",
@@ -1483,12 +1483,13 @@ dependencies = [
  "unic-segment",
  "unic-ucd-category",
  "unic-ucd-common",
+ "unicode-normalization",
  "zip",
 ]
 
 [[package]]
 name = "divvun-rt-playground"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64 0.22.1",
  "divvun-runtime",
@@ -1516,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "divvun-runtime"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1573,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "divvun-runtime-cli"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "box-format",
  "clap",
@@ -1604,14 +1605,14 @@ dependencies = [
 
 [[package]]
 name = "divvun-runtime-ffi"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "divvun-runtime",
 ]
 
 [[package]]
 name = "divvun-runtime-macros"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7480,6 +7481,15 @@ name = "unicode-ident"
 version = "1.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-segmentation"

@@ -2105,6 +2105,21 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.speller-letter-forms
+                        title "The speller accepts a correct word in either Unicode form of its letters"
+                        kind @fix
+                        deps (dhfst-spellers.cgspell)
+                        log (
+                            {
+                                at 2026-12-24T06:01:07.693762Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
                 )
             }
 

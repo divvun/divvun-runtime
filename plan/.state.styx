@@ -422,6 +422,7 @@ derived_priorities (
     {id hardening.modules.runtime-forward, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.runtime-forward-cache, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
     {id hardening.modules.speech-blanks, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.modules.speller-letter-forms, priority 5, derived_at 2026-12-24T06:05:57.400067Z}
     {id hardening.modules.speller-lexicon-symbols, priority 0, derived_at 2026-12-24T02:22:59.691743Z}
     {id hardening.modules.ssml-breaks-only, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
     {id hardening.modules.ssml-leading-break, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
@@ -548,6 +549,7 @@ assertions (
     {id hardening.modules.cg3-shared-readings, kind @doing, author "brendan@necessary.nu", at 2026-12-23T19:17:42.242714Z}
     {id hardening.modules.cgspell-letter-symbols, kind @complete, author "brendan@necessary.nu", at 2026-12-24T01:38:32.787851Z}
     {id hardening.modules.speller-lexicon-symbols, kind @doing, author "brendan@necessary.nu", at 2026-12-24T02:09:52.446342Z}
+    {id hardening.modules.speller-letter-forms, kind @doing, author "brendan@necessary.nu", at 2026-12-24T06:01:07.693762Z}
 )
 
 impl_evidence (
