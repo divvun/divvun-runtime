@@ -2855,7 +2855,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hfst"
 version = "0.1.0"
-source = "git+https://github.com/divvun/hfst-rs#77d994324606d19b41c8cbebec0b00b4fedadb16"
+source = "git+https://github.com/divvun/hfst-rs#e49917e59c2b917757ee18a32bd773d0802c7c1b"
 dependencies = [
  "ariadne 0.5.1",
  "bytes",
@@ -2881,7 +2881,7 @@ dependencies = [
 [[package]]
 name = "hfst-openfst"
 version = "0.1.0"
-source = "git+https://github.com/divvun/hfst-rs#77d994324606d19b41c8cbebec0b00b4fedadb16"
+source = "git+https://github.com/divvun/hfst-rs#e49917e59c2b917757ee18a32bd773d0802c7c1b"
 dependencies = [
  "anyhow",
  "rustfst",

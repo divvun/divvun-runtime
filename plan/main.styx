@@ -2120,6 +2120,21 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.tokenizer-letter-forms
+                        title "The grammar checker finds misspelt words typed with decomposed letters"
+                        kind @fix
+                        deps (modules.hfst)
+                        log (
+                            {
+                                at 2026-12-24T11:51:10.067031Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
                 )
             }
 
