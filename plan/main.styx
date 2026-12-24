@@ -2054,6 +2054,43 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.cgspell-letter-symbols
+                        title "A misspelt word whose suggestion ends in a letter with a mark is marked as an error"
+                        kind @fix
+                        deps (dhfst-spellers.cgspell)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-24T01:32:46.272081Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-24T01:32:47.06896Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "cgspell took every acceptor symbol of more than one character for a tag. Kildin... Ter Sami (sjt) and Selkup (sel) spell е̄ and ті̄ with such symbols, so the suggestion ке̄ for кее̄ gave the reading \"к\"е̄, which CG-3 does not read, and the default pipeline of the spelling-only .drbs marked no error, while the speller pipeline refused the word. Every tag in the acceptors of lang-sme, lang-kal and lang-crk has a separator in it, and none is letters alone."
+                            }
+
+                            {
+                                at 2026-12-24T01:32:57.130181Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "Correction to the note above: sjt is Ter Sami, not Kildin Sami, and е̄ and і̄ are the symbols."
+                            }
+
+                            {
+                                at 2026-12-24T01:38:32.787851Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Doing → Done (nplan complete)"
+                            }
+                        )
+                    }
                 )
             }
 

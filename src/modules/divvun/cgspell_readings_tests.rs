@@ -36,7 +36,7 @@ fn lemma_then_tags((lemma, tags): (&str, Vec<&str>)) -> Vec<String> {
         .collect()
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn splits_lemma_from_tags() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -52,7 +52,7 @@ fn splits_lemma_from_tags() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn keeps_multiword_lemma_intact() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -70,7 +70,7 @@ fn keeps_multiword_lemma_intact() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn splits_multiword_lemma_from_its_tags() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -86,7 +86,7 @@ fn splits_multiword_lemma_from_its_tags() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn handles_tags_without_a_leading_space() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -102,7 +102,7 @@ fn handles_tags_without_a_leading_space() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn treats_everything_as_lemma_without_a_symbol_table() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -118,7 +118,32 @@ fn treats_everything_as_lemma_without_a_symbol_table() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
+#[test]
+fn keeps_letters_of_several_characters_in_the_lemma() -> Result<(), String> {
+    fn step() -> Vec<Vec<String>> {
+        let tags = TagSymbols::new(["к", "е\u{304}", "a", "ng", " N", " Sg"]);
+        ["ке\u{304}", "ке\u{304} N Sg", "aang", "aang N"]
+            .map(|analysis| lemma_then_tags(tags.split_lemma(analysis)))
+            .into()
+    }
+    fn assert(split: Vec<Vec<String>>) -> Result<(), String> {
+        let want: [&[&str]; 4] = [
+            &["ке\u{304}"],
+            &["ке\u{304}", " N", " Sg"],
+            &["aang"],
+            &["aang", " N"],
+        ];
+        if split == want {
+            Ok(())
+        } else {
+            Err(format!("split into {split:?}"))
+        }
+    }
+    assert(step())
+}
+
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn splits_on_multibyte_boundaries() -> Result<(), String> {
     fn step() -> Vec<String> {
@@ -134,7 +159,7 @@ fn splits_on_multibyte_boundaries() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn prints_reading_with_multiword_lemma() -> Result<(), String> {
     fn step() -> String {
@@ -154,7 +179,7 @@ fn prints_reading_with_multiword_lemma() -> Result<(), String> {
     assert(step())
 }
 
-// [spec:drt:req:divvun.cgspell.readings/test]
+// [spec:drt:req:divvun.cgspell.readings+1/test]
 #[test]
 fn prints_subreadings_deepest_first() -> Result<(), String> {
     fn step() -> String {

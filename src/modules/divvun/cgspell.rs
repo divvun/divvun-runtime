@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     fmt::Write as _,
     path::Path,
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 use crate::modules::cg3::{self, Block};
@@ -16,6 +16,7 @@ use divvun_fst::{
 };
 use divvun_runtime_macros::rt_command;
 use rayon::iter::{IntoParallelRefIterator as _, ParallelIterator as _};
+use regex::Regex;
 
 use crate::util::cg_text::unescape_form;
 use crate::{ast, modules::Error, modules::spell::config::speller_config};
@@ -104,9 +105,11 @@ impl FstLoader for ErrorModel {
 ///
 /// An analysis reaches us as one joined string ("viessu N Sg Nom"), so the only
 /// reliable way to tell a tag from literal lemma text is to check it against
-/// the transducer's own symbol table. This mirrors divvun-gramcheck's
-/// `is_cg_tag`, which treats every symbol longer than one codepoint as a tag
-/// and everything else as lemma material.
+/// the transducer's own symbol table. divvun-gramcheck's `is_cg_tag` takes
+/// every symbol longer than one codepoint for a tag, but some lexicons spell
+/// words with such symbols: Ter Sami's `е̄`, Yup'ik's `ng`. A tag has a
+/// separator in it (" Sg", "+Sg"), so a symbol of letters and marks alone is
+/// lemma material.
 #[derive(Debug)]
 pub(super) struct TagSymbols {
     symbols: HashSet<String>,
@@ -118,9 +121,12 @@ pub(super) struct TagSymbols {
 
 impl TagSymbols {
     pub(super) fn new<'a>(key_table: impl IntoIterator<Item = &'a str>) -> Self {
+        static LETTERS: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^[\p{L}\p{M}]+$").expect("the pattern is valid"));
+
         let symbols: HashSet<String> = key_table
             .into_iter()
-            .filter(|sym| sym.chars().count() > 1)
+            .filter(|sym| sym.chars().count() > 1 && !LETTERS.is_match(sym))
             .map(str::to_string)
             .collect();
 
@@ -137,7 +143,7 @@ impl TagSymbols {
         }
     }
 
-    // [spec:drt:req:divvun.cgspell.readings]
+    // [spec:drt:req:divvun.cgspell.readings+1]
     /// Split an analysis into its lemma and its trailing tags.
     ///
     /// Tags only ever follow the lemma, so the lemma ends at the first position
@@ -308,7 +314,7 @@ fn may_be_entry(word: &str, lexicon_has_space: bool) -> bool {
 static SPELLER_CACHE: std::sync::LazyLock<crate::util::asset_cache::AssetCache<LoadedSpeller>> =
     std::sync::LazyLock::new(Default::default);
 
-// [spec:drt:req:divvun.cgspell.readings]
+// [spec:drt:req:divvun.cgspell.readings+1]
 fn do_cgspell(loaded: &LoadedSpeller, word: &str, config: &SpellerConfig) -> String {
     tracing::debug!("cgspell processing word: {}", word);
     let LoadedSpeller { speller, tags, .. } = loaded;
@@ -353,7 +359,7 @@ fn do_cgspell(loaded: &LoadedSpeller, word: &str, config: &SpellerConfig) -> Str
         .join("")
 }
 
-// [spec:drt:req:divvun.cgspell.readings]
+// [spec:drt:req:divvun.cgspell.readings+1]
 /// Lower-case the first character, or the whole string when it is all upper
 /// case. Returns `None` when the form is already lower case.
 fn decapitalise(form: &str) -> Option<String> {
@@ -369,7 +375,7 @@ fn decapitalise(form: &str) -> Option<String> {
     Some(first.to_lowercase().collect::<String>() + &rest)
 }
 
-// [spec:drt:req:divvun.cgspell.readings]
+// [spec:drt:req:divvun.cgspell.readings+1]
 pub(super) fn print_readings(
     analyses: &[Suggestion],
     sugg: &Suggestion,

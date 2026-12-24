@@ -143,7 +143,7 @@ builds with `mod-divvun`.
 > configuration MUST fail building the command, with an error located at
 > `/args/config`, before either model is loaded.
 
-> [spec:drt:req:divvun.cgspell.readings]
+> [spec:drt:req:divvun.cgspell.readings+1]
 > For each suggestion, in the order the speller gives them, `divvun.cgspell`
 > MUST write a reading for each analysis the acceptor alone (without the
 > error model) gives the suggested form, or, when it gives none and the form
@@ -152,10 +152,12 @@ builds with `mod-divvun`.
 > An analysis whose parts are joined with `#` MUST give its last part as a
 > reading at depth 1 and each earlier part as a subreading one tab deeper
 > than the part after it. A part MUST be split into lemma and tags at the
-> first position from which the rest of it is nothing but multi-character
-> symbols of the acceptor, so a lemma with spaces in it stays whole; the
-> lemma is written quoted and the tags after it verbatim, each carrying its
-> own separator. The depth-1 reading MUST end in
+> first position from which the rest of it is nothing but tags, so a lemma
+> with spaces in it stays whole; the lemma is written quoted and the tags
+> after it verbatim, each carrying its own separator. The tags are the
+> acceptor's multi-character symbols, but for those of letters and
+> combining marks alone, such as a letter with its mark or Yup'ik's `ng`,
+> which spell the lemma. The depth-1 reading MUST end in
 > ` <W:w> <WA:l> <spelled> "form"S`: `w` the suggestion's weight, `l` the
 > acceptor's share of it (the analysis's weight when the speller gives no
 > breakdown), and `form` the suggestion.
