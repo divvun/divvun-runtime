@@ -13,7 +13,7 @@ finds the library. For Android 8 or later there is
 
 ```kotlin
 dependencies {
-    implementation("no.divvun:divvun-runtime:0.4.2")
+    implementation("no.divvun:divvun-runtime:0.4.3")
 }
 ```
 

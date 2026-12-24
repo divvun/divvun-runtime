@@ -40,10 +40,11 @@ builds with `mod-hfst`.
 > limit is there because the time a tokenizer takes can grow with the cube of
 > a word's length: Greenlandic's takes 0.7 s for 250 letters and 5 s for 500.
 
-> [spec:drt:req:hfst.tokenize.model+2]
+> [spec:drt:req:hfst.tokenize.model+3]
 > `hfst.tokenize` MUST take an argument `model_path`, the path of a pmatch
-> tokenizer archive (`.pmhfst`) among the bundle's assets, and MUST load the
-> tokenizer while the command is built, off the pipeline's async threads, so
+> tokenizer archive (`.pmhfst`) among the bundle's assets, in HFST's optimized
+> lookup or as a DHFST tokenizer, whichever its first bytes say, and MUST load
+> the tokenizer while the command is built, off the pipeline's async threads, so
 > that a file that cannot be read or does not load as a tokenizer fails
 > building the command with an error naming the file, rather than failing
 > its inputs. A missing `model_path` MUST fail building it with an error

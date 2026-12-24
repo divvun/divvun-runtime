@@ -36,7 +36,7 @@ fn giellacg_settings() -> TokenizeSettings {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model+2]
+// [spec:drt:req:hfst.tokenize.model+3]
 /// Load a pmatch (`.pmhfst`) tokenizer archive, whose tables, nearly all of
 /// it, are read where they lie for as long as the core lives. What comes back
 /// is the core: everything fixed at load, `Send + Sync`, and shareable by `Arc`
@@ -91,7 +91,7 @@ impl super::FstLoader for Archive {
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model+2]
+// [spec:drt:req:hfst.tokenize.model+3]
 /// Process-wide cache of loaded tokenizer cores, keyed by
 /// [`Context::file_identity`]. A `Context`-level cache would miss the point:
 /// every pipeline handle owns its own `Context` over the same bundle, so
@@ -159,7 +159,7 @@ pub struct Tokenize {
     worker: Worker<String, String>,
 }
 
-// [spec:drt:req:hfst.tokenize.model+2]
+// [spec:drt:req:hfst.tokenize.model+3]
 // [spec:drt:req:hfst.tokenize.max-word-length]
 #[rt_command(
     module = "hfst",

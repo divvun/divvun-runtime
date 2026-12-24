@@ -139,7 +139,7 @@ async fn tokens_become_cohorts_of_weighted_analyses() -> Result<(), String> {
     cohorts_of_weighted_analyses(step().await)
 }
 
-// [spec:drt:req:hfst.tokenize.model+2/test]
+// [spec:drt:req:hfst.tokenize.model+3/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn building_fails_on_a_missing_or_bad_model() -> Result<(), String> {
     async fn step() -> Vec<[String; 2]> {

@@ -73,7 +73,7 @@ fn far_less_than_its_archive([archive, file, memory]: [isize; 3]) -> Result<(), 
     }
 }
 
-// [spec:drt:req:hfst.tokenize.model+2/test]
+// [spec:drt:req:hfst.tokenize.model+3/test]
 #[tokio::test]
 async fn a_tokenizer_reads_its_tables_in_place() -> Result<(), String> {
     async fn step() -> [isize; 3] {

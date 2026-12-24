@@ -2135,6 +2135,20 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.tokenizer-shared-rows
+                        title "Tokenizers load as DHFST too, whose states share the arcs they repeat"
+                        kind @feat
+                        log (
+                            {
+                                at 2026-12-24T20:07:38.586305Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+                        )
+                    }
                 )
             }
 

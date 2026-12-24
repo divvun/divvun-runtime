@@ -8,7 +8,7 @@ same sources, which has the runtime built in.
 
 ```kotlin
 dependencies {
-    implementation("no.divvun:divvun-runtime:0.4.2")
+    implementation("no.divvun:divvun-runtime:0.4.3")
 }
 ```
 

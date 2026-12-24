@@ -184,7 +184,7 @@ rule_versions (
     {id drt:req:hfst.lookup, version 0}
     {id drt:req:hfst.tokenize.abandoned, version 0}
     {id drt:req:hfst.tokenize.max-word-length, version 0}
-    {id drt:req:hfst.tokenize.model, version 2}
+    {id drt:req:hfst.tokenize.model, version 3}
     {id drt:req:hfst.tokenize.ssml, version 1}
     {id drt:req:hfst.tokenize.ssml.break, version 0}
     {id drt:req:hfst.tokenize.ssml.breaks-only, version 0}
@@ -439,6 +439,7 @@ derived_priorities (
     {id hardening.modules.suggest.weights, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.suggestion-order, priority 1, derived_at 2026-12-09T14:24:31.436137Z}
     {id hardening.modules.tokenizer-letter-forms, priority 2, derived_at 2026-12-24T12:26:06.731114Z}
+    {id hardening.modules.tokenizer-shared-rows, priority 0, derived_at 2026-12-24T20:26:38.052883Z}
     {id hardening.modules.trickle-args, priority 2, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.tts-recover, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.pipeline.asset-paths, priority 0, derived_at 2026-12-03T11:06:47.760728Z}
@@ -552,6 +553,7 @@ assertions (
     {id hardening.modules.speller-lexicon-symbols, kind @doing, author "brendan@necessary.nu", at 2026-12-24T02:09:52.446342Z}
     {id hardening.modules.speller-letter-forms, kind @doing, author "brendan@necessary.nu", at 2026-12-24T06:01:07.693762Z}
     {id hardening.modules.tokenizer-letter-forms, kind @doing, author "brendan@necessary.nu", at 2026-12-24T11:51:10.067031Z}
+    {id hardening.modules.tokenizer-shared-rows, kind @doing, author "brendan@necessary.nu", at 2026-12-24T20:07:38.586305Z}
 )
 
 impl_evidence (
