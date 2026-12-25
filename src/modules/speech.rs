@@ -204,7 +204,8 @@ impl CommandRunner for Phon {
 /// A reading is expanded when it has a tag `normalizers` has a transducer for.
 /// Its text (its `"..."phon` tag, else a `"<form>"` tag, else its base form if
 /// it is a compound part and the cohort's word form if not) is looked up in
-/// that transducer, and each expansion is inflected with `generator` to carry
+/// that transducer, or in the first that knows it if the reading has several
+/// such tags, and each expansion is inflected with `generator` to carry
 /// the reading's tags, then checked with `analyzer`. The cohort's readings are
 /// replaced by one with the expansion as its base form, the inflected form as
 /// its `"..."phon` tag and the old base form as its `"..."oldlemma` tag,
@@ -329,22 +330,19 @@ impl Normalize {
         }))
     }
 
-    // [spec:drt:req:speech.normalize.expansion]
-    fn needs_expansion(&self, reading: &Reading) -> Option<&AnyTransducer> {
-        if self.normalizers.is_empty() {
-            return None;
-        }
-
-        self.normalizers.iter().find_map(|(tag, normalizer)| {
-            if reading.tags.contains(&&**tag) {
+    // [spec:drt:req:speech.normalize.expansion+1]
+    fn normalizers_for(&self, reading: &Reading) -> Vec<&AnyTransducer> {
+        let tagged = self.normalizers.iter().filter(|(tag, _)| {
+            let has = reading.tags.contains(&&***tag);
+            if has {
                 tracing::debug!("Expanding because of {}", tag);
-                return Some(&**normalizer);
             }
-            None
-        })
+            has
+        });
+        tagged.map(|(_, normalizer)| &**normalizer).collect()
     }
 
-    // [spec:drt:req:speech.normalize.expansion]
+    // [spec:drt:req:speech.normalize.expansion+1]
     // [spec:drt:req:cg3.phon-tag]
     fn extract_surface_form<'a>(&self, cohort: &'a Cohort, reading: &'a Reading) -> &'a str {
         // Try to find existing "phon tag first
@@ -382,7 +380,7 @@ impl Normalize {
         }
     }
 
-    // [spec:drt:req:speech.normalize.expansion]
+    // [spec:drt:req:speech.normalize.expansion+1]
     fn extract_regentags(&self, reading: &Reading) -> String {
         let mut regentags = String::new();
 
@@ -446,7 +444,7 @@ impl Normalize {
         s
     }
 
-    // [spec:drt:req:speech.normalize.expansion]
+    // [spec:drt:req:speech.normalize.expansion+1]
     fn try_regenerate_and_reanalyze(
         &self,
         normalized_form: &str,
@@ -576,37 +574,23 @@ impl Normalize {
         None
     }
 
-    // [spec:drt:req:speech.normalize.expansion]
+    // [spec:drt:req:speech.normalize.expansion+1]
     fn process_expansion(
         &self,
-        normalizer: &AnyTransducer,
+        normalizers: &[&AnyTransducer],
         surface_form: &str,
         reading: &Reading,
     ) -> Option<NormalizedReading> {
-        tracing::debug!(
-            "1. looking up {} normaliser for {}",
-            "[normalizer]",
-            surface_form
-        );
-
-        let expansions = crate::modules::hfst::lookup_tags(normalizer, surface_form, false);
-
-        tracing::debug!("Expansions: {:?}", expansions);
-
-        let mut all_expansions = expansions;
-
-        if all_expansions.is_empty() {
-            tracing::debug!("Normaliser results empty.");
-            // Try with extra full stop as in C++ version
-            let expansions_dot =
-                crate::modules::hfst::lookup_tags(normalizer, &format!("{surface_form}."), false);
-            if !expansions_dot.is_empty() {
-                tracing::debug!("Normalised with extra full stop!");
-                all_expansions = expansions_dot;
-            } else {
-                return None;
-            }
-        }
+        let with_full_stop = format!("{surface_form}.");
+        let all_expansions = normalizers.iter().find_map(|normalizer| {
+            [surface_form, &with_full_stop]
+                .into_iter()
+                .find_map(|form| {
+                    let expansions = crate::modules::hfst::lookup_tags(normalizer, form, false);
+                    tracing::debug!("1. expansions of {}: {:?}", form, expansions);
+                    (!expansions.is_empty()).then_some(expansions)
+                })
+        })?;
 
         let regentags = self.extract_regentags(reading);
 
@@ -783,14 +767,12 @@ impl Normalize {
             all_readings.push(subreading_normalized);
         }
 
-        // Check if this reading needs expansion due to normalizer tags
-        let normalizer = self.needs_expansion(reading);
+        let normalizers = self.normalizers_for(reading);
         let mut result = None;
 
-        if let Some(normalizer) = normalizer {
-            // Process with normalizer expansion
+        if !normalizers.is_empty() {
             let surface_form = self.extract_surface_form(cohort, reading);
-            result = self.process_expansion(normalizer, surface_form, reading);
+            result = self.process_expansion(&normalizers, surface_form, reading);
         } else if !node.subreadings.is_empty() {
             // Process main reading when subreadings exist (expandmain logic)
             let surface_form = reading.base_form.trim_matches('"');
@@ -853,19 +835,12 @@ impl Normalize {
         }
 
         // Process this subreading
-        let normalizer = self.needs_expansion(reading);
+        let normalizers = self.normalizers_for(reading);
         let surface_form = self.extract_surface_form(cohort, reading);
 
-        let normalized_form = if let Some(normalizer) = normalizer {
-            // Try to get normalized form from expansion
-            if let Some(result) = self.process_expansion(normalizer, surface_form, reading) {
-                result.phonological_form
-            } else {
-                surface_form.to_string()
-            }
-        } else {
-            surface_form.to_string()
-        };
+        let normalized_form = self
+            .process_expansion(&normalizers, surface_form, reading)
+            .map_or_else(|| surface_form.to_string(), |r| r.phonological_form);
 
         prefix.push_str(&normalized_form);
         tracing::debug!("Built prefix from subreading: {}", prefix);

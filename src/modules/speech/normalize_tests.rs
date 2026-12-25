@@ -7,7 +7,8 @@ use serde_json::json;
 use super::test_support::{AttPath, chars, load_with_assets, one_string, path, run, write_paths};
 use super::*;
 
-/// `Num` expands `3` to `three`, `4` to `four` and `5.` to `five`. The
+/// `Num` expands `3` to `three`, `4` to `four` and `5.` to `five`, and `Clock`,
+/// which comes before it, expands `4` to `clockfour` only. The
 /// generator spells `three+Num+Sg` as `THREE`, which the analyser reads as
 /// `three+Num+Sg`; it knows no form of `four` or `five`, which the analyser
 /// reads with no tags.
@@ -21,6 +22,7 @@ fn models(assets: &Path) {
             (chars("5."), vec![("five", 0.0)]),
         ],
     );
+    write("clock.hfstol", &[(chars("4"), vec![("clockfour", 0.0)])]);
     write(
         "gen.hfstol",
         &[(chars("three+Num+Sg"), vec![("THREE", 0.0)])],
@@ -36,7 +38,7 @@ fn models(assets: &Path) {
 }
 
 // [spec:drt:sem:speech.normalize+1/test]
-// [spec:drt:req:speech.normalize.expansion/test]
+// [spec:drt:req:speech.normalize.expansion+1/test]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tagged_reading_is_expanded_and_regenerated() -> Result<(), String> {
     /// What each stream gives through the pipeline, then from a command
@@ -44,7 +46,9 @@ async fn a_tagged_reading_is_expanded_and_regenerated() -> Result<(), String> {
     /// stream, what expanding each reading with a normalizer tag gives.
     async fn step() -> Vec<String> {
         let args = json!({
-            "normalizers": { "type": "{path}", "value": { "Num": "num.hfstol" } },
+            "normalizers": { "type": "{path}", "value": {
+                "Clock": "clock.hfstol", "Num": "num.hfstol"
+            } },
             "generator": path("gen.hfstol"),
             "analyzer": path("ana.hfstol")
         });
@@ -55,6 +59,8 @@ async fn a_tagged_reading_is_expanded_and_regenerated() -> Result<(), String> {
             "\"<4>\"\n\t\"4\" N\n\t\"4\" Num Sg\n",
             "\"<5>\"\n\t\"5\" Num Sg\n",
             "\"<x>\"\n\t\"x\" N Sg\n",
+            "\"<3>\"\n\t\"3\" Num Clock Sg\n",
+            "\"<4>\"\n\t\"4\" Num Clock Sg\n",
         ];
         let mut seen = Vec::new();
         for stream in streams {
@@ -80,11 +86,12 @@ async fn a_tagged_reading_is_expanded_and_regenerated() -> Result<(), String> {
                     continue;
                 };
                 for reading in &cohort.readings {
-                    let Some(normalizer) = normalize.needs_expansion(reading) else {
+                    let normalizers = normalize.normalizers_for(reading);
+                    if normalizers.is_empty() {
                         continue;
-                    };
+                    }
                     let text = normalize.extract_surface_form(&cohort, reading);
-                    let result = normalize.process_expansion(normalizer, text, reading);
+                    let result = normalize.process_expansion(&normalizers, text, reading);
                     expanded.push(result.map_or("not expanded".into(), |r| r.to_cg3_format()));
                 }
             }
@@ -101,12 +108,16 @@ fn expands_and_regenerates(seen: Vec<String>) -> Result<(), String> {
         "\"<4>\"\n\t\"four\" Num Sg \"four\"phon \"4\"oldlemma\n",
         "\"<5>\"\n\t\"five\" Num Sg \"five\"phon \"5\"oldlemma\n",
         "\"<x>\"\n\t\"x\" N Sg\n",
+        "\"<3>\"\n\t\"three\" Num Sg \"THREE\"phon \"3\"oldlemma\n",
+        "\"<4>\"\n\t\"clockfour\" Num Sg \"clockfour\"phon \"4\"oldlemma\n",
     ];
     let readings = [
         "\t\"three\" Num Sg \"THREE\"phon \"3\"oldlemma",
         "\t\"four\" Num Sg \"four\"phon \"4\"oldlemma",
         "\t\"five\" Num Sg \"five\"phon \"5\"oldlemma",
         "",
+        "\t\"three\" Num Sg \"THREE\"phon \"3\"oldlemma",
+        "\t\"clockfour\" Num Sg \"clockfour\"phon \"4\"oldlemma",
     ];
     let want: Vec<&str> = (expected.iter().chain(&expected).chain(&readings))
         .copied()

@@ -250,7 +250,7 @@ rule_versions (
     {id drt:req:runtime.forward.reuse, version 1}
     {id drt:req:runtime.forward.run, version 0}
     {id drt:req:speech.normalize.drt-tags, version 0}
-    {id drt:req:speech.normalize.expansion, version 0}
+    {id drt:req:speech.normalize.expansion, version 1}
     {id drt:req:speech.phon.models-errors, version 0}
     {id drt:req:speech.stream-blanks, version 0}
     {id drt:req:speech.tts-config, version 0}
@@ -418,6 +418,7 @@ derived_priorities (
     {id hardening.modules.cg3-tag-hash, priority 0, derived_at 2026-12-09T14:24:31.436137Z}
     {id hardening.modules.cgspell-letter-symbols, priority 5, derived_at 2026-12-24T01:55:32.160438Z}
     {id hardening.modules.is-correct-input, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
+    {id hardening.modules.normalize-next-tag, priority 3, derived_at 2026-12-25T11:36:16.596669Z}
     {id hardening.modules.normalize-tags, priority 0, derived_at 2026-12-03T23:08:54.819387Z}
     {id hardening.modules.runtime-forward, priority 3, derived_at 2026-11-21T13:51:46.272446Z}
     {id hardening.modules.runtime-forward-cache, priority 0, derived_at 2026-12-03T09:50:21.617169Z}
@@ -554,6 +555,7 @@ assertions (
     {id hardening.modules.speller-letter-forms, kind @doing, author "brendan@necessary.nu", at 2026-12-24T06:01:07.693762Z}
     {id hardening.modules.tokenizer-letter-forms, kind @doing, author "brendan@necessary.nu", at 2026-12-24T11:51:10.067031Z}
     {id hardening.modules.tokenizer-shared-rows, kind @doing, author "brendan@necessary.nu", at 2026-12-24T20:07:38.586305Z}
+    {id hardening.modules.normalize-next-tag, kind @doing, author "brendan@necessary.nu", at 2026-12-25T11:31:00.987787Z}
 )
 
 impl_evidence (

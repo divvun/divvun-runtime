@@ -2149,6 +2149,29 @@ children (
                             }
                         )
                     }
+
+                    {
+                        id hardening.modules.normalize-next-tag
+                        title "speech.normalize leaves a number as digits when the first of its tags has no expansion for it"
+                        kind @fix
+                        deps (modules.speech)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-25T11:31:00.987787Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan start)"
+                            }
+
+                            {
+                                at 2026-12-25T11:36:10.280988Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
                 )
             }
 

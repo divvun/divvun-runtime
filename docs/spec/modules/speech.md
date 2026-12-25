@@ -71,13 +71,15 @@ module is in builds with `mod-speech`.
 > prosody and other settings, reach `cg3.sentences` on that cohort as they
 > would have on the word.
 
-> [spec:drt:req:speech.normalize.expansion]
+> [spec:drt:req:speech.normalize.expansion+1]
 > Expanding a reading MUST look up its text, the value of its first
 > `"…"phon` tag, else of its first `"<…>"` tag, else its base form for a
 > compound part and the cohort's word form otherwise, in the transducer of
-> the first `normalizers` entry, in map order, whose tag the reading has,
-> and again with `.` added when that gives nothing; with neither giving
-> anything the reading is not expanded. Its regeneration tags MUST be its
+> each `normalizers` entry whose tag the reading has, in map order, and
+> again with `.` added when that gives nothing, until one gives something:
+> in Northern Sámi `25` has the tags of a time and of a number, and is only
+> a number. With none giving anything the reading is not expanded. Its
+> regeneration tags MUST be its
 > tags, in order, up to the first that starts with `#` or contains
 > `SELECT:`, `MAP:`, `SETPARENT:` or `Cmp`, leaving out those that start
 > with `"` or contain `@`, `<` or `/`, joined with `+`, and with `+ABBR`,
